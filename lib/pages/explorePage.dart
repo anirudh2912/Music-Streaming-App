@@ -9,7 +9,7 @@ class _ExplorePageState extends State<ExplorePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
+      // backgroundColor: Color(),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -33,23 +33,7 @@ class _ExplorePageState extends State<ExplorePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Category buttons
-              // Row(
-              //   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              //   children: [
-              //     _buildCategoryButton("Music"),
-              //     _buildCategoryButton("Games"),
-              //   ],
-              // ),
-              // SizedBox(height: 10),
-              // Row(
-              //   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              //   children: [
-              //     _buildCategoryButton("Live Events", isHighlighted: true),
-              //     _buildCategoryButton("Rooms"),
-              //   ],
-              // ),
-        
+
               _buildSectionsGrid(),
               SizedBox(height: 20),
               // Discover section

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:marquee/marquee.dart';
+import 'package:websonix/pages/artist_details.dart';
 
 class Homepage extends StatefulWidget {
   const Homepage({super.key});
@@ -11,13 +12,12 @@ class Homepage extends StatefulWidget {
 class _HomepageState extends State<Homepage> {
   @override
   Widget build(BuildContext context) {
-
-
-        List<Map<String, String>> songs = [
+    List<Map<String, String>> songs = [
       {
         "title": "Kaavaala",
         "artist": "Anirudh Ravichander",
-        "image": "https://via.placeholder.com/150" // Replace with actual image URL
+        "image":
+            "https://via.placeholder.com/150" // Replace with actual image URL
       },
       {
         "title": "Kaavaala",
@@ -35,7 +35,6 @@ class _HomepageState extends State<Homepage> {
         "image": "https://via.placeholder.com/150"
       },
     ];
-
 
     return SingleChildScrollView(
       child: Padding(
@@ -124,136 +123,155 @@ class _HomepageState extends State<Homepage> {
             const SizedBox(height: 10),
 
             SizedBox(
-            height: 180,
-            width: 800, // Adjust height as needed
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-                  shrinkWrap: true, // Allows ListView to be constrained inside a Column
+              height: 180,
+              width: 800, // Adjust height as needed
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                shrinkWrap:
+                    true, // Allows ListView to be constrained inside a Column
                 physics: BouncingScrollPhysics(),
-              itemCount: songs.length,
-              itemBuilder: (context, index) {
-                return Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: Card(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+                itemCount: songs.length,
+                itemBuilder: (context, index) {
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: GestureDetector(
+                      onTap: () {
+                        Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (context) => ArtistProfileScreen()));
+                      },
+                      child: Card(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        color: Colors.deepPurple.shade700,
+                        elevation: 4,
+                        child: SizedBox(
+                          width: 150, // Adjust width as needed
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: Image.asset(
+                                  'lib/assets/goa.jpg',
+                                  width: 100,
+                                  height: 100,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                songs[index]["title"]!,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              Text(
+                                songs[index]["artist"]!,
+                                style: TextStyle(
+                                  color: Colors.white.withOpacity(0.8),
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                    color: Colors.deepPurple.shade700,
-                    elevation: 4,
+                  );
+                },
+              ),
+            ),
+            SizedBox(
+              height: 10,
+            ),
+
+            Container(
+              height: 80,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(25),
+                gradient: const LinearGradient(
+                  colors: [
+                    Color(0xFF5E2B8F),
+                    Color(0xFF6F3FA9)
+                  ], // Purple gradient
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  // Album Art
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(50),
+                    child: Image.asset(
+                      'lib/assets/goa.jpg', // Replace with actual image URL
+                      width: 50,
+                      height: 50,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+
+                  // Song Title
+                  Expanded(
                     child: SizedBox(
-                      width: 150, // Adjust width as needed
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: Image.asset(
-                              'lib/assets/goa.jpg',
-                              width: 100,
-                              height: 100,
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            songs[index]["title"]!,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          Text(
-                            songs[index]["artist"]!,
-                            style: TextStyle(
-                              color: Colors.white.withOpacity(0.8),
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
+                      height: 20, // Adjust height as needed
+                      child: Marquee(
+                        text: 'Very Long Song Name',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        scrollAxis: Axis.horizontal,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        blankSpace: 50.0,
+                        velocity: 30.0, // Speed of scrolling
+                        pauseAfterRound:
+                            Duration(seconds: 1), // Pause before repeating
+                        startPadding: 10.0,
                       ),
                     ),
                   ),
-                );
-              },
-            ),
-          ),
-        SizedBox(height: 10,),
 
-      Container(
-      height: 80,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(25),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF5E2B8F), Color(0xFF6F3FA9)], // Purple gradient
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          // Album Art
-          ClipRRect(
-            borderRadius: BorderRadius.circular(50),
-            child: Image.asset(
-              'lib/assets/goa.jpg', // Replace with actual image URL
-              width: 50,
-              height: 50,
-              fit: BoxFit.cover,
-            ),
-          ),
-          const SizedBox(width: 12),
-          
-          // Song Title
-              Expanded(
-                child: SizedBox(
-                  height: 20, // Adjust height as needed
-                  child: Marquee(
-                    text: 'Very Long Song Name',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    scrollAxis: Axis.horizontal,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    blankSpace: 50.0,
-                    velocity: 30.0, // Speed of scrolling
-                    pauseAfterRound: Duration(seconds: 1), // Pause before repeating
-                    startPadding: 10.0,
+                  // Playback Controls
+                  IconButton(
+                    icon: const Icon(Icons.skip_previous,
+                        color: Colors.white, size: 30),
+                    onPressed: () {},
                   ),
-                ),
+                  IconButton(
+                    icon: const Icon(Icons.pause_circle_outline,
+                        color: Colors.white, size: 36),
+                    onPressed: () {},
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.skip_next,
+                        color: Colors.white, size: 30),
+                    onPressed: () {},
+                  ),
+
+                  // Repeat and Favorite Icons
+                  IconButton(
+                    icon:
+                        const Icon(Icons.repeat, color: Colors.white, size: 24),
+                    onPressed: () {},
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.favorite_border,
+                        color: Colors.white, size: 24),
+                    onPressed: () {},
+                  ),
+                ],
               ),
-
-          
-          // Playback Controls
-          IconButton(
-            icon: const Icon(Icons.skip_previous, color: Colors.white, size: 30),
-            onPressed: () {},
-          ),
-          IconButton(
-            icon: const Icon(Icons.pause_circle_outline, color: Colors.white, size: 36),
-            onPressed: () {},
-          ),
-          IconButton(
-            icon: const Icon(Icons.skip_next, color: Colors.white, size: 30),
-            onPressed: () {},
-          ),
-
-          // Repeat and Favorite Icons
-          IconButton(
-            icon: const Icon(Icons.repeat, color: Colors.white, size: 24),
-            onPressed: () {},
-          ),
-          IconButton(
-            icon: const Icon(Icons.favorite_border, color: Colors.white, size: 24),
-            onPressed: () {},
-          ),
-        ],
-      ),
-    )
+            )
             // Placeholder for new releases
           ],
         ),

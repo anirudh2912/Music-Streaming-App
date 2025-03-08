@@ -44,25 +44,24 @@ class _TabsScreenState extends State<TabsScreen> {
           padding: const EdgeInsets.only(top: 8, bottom: 8, left: 8),
           child: Row(
             children: [
-              Builder(
-                builder: (context) => IconButton(
-                  icon: Icon(Icons.menu, color: Colors.white),
-                  onPressed: () {
-                    Scaffold.of(context).openDrawer(); // Corrected context usage
-                  },
-                ),
-              ),
-
-              Icon(Icons.person, color: Colors.white,),
-              Icon(Icons.notifications_active, color: Colors.white)
+              Image.asset(
+              'lib/assets/logo.png',fit: BoxFit.fitHeight, // Replace with your actual logo path
+              // height: 30,
+            ),
+              Image.asset(
+              'lib/assets/websonix.png',fit: BoxFit.contain, // Replace with your actual logo path
+              height: 14,
+            ),
+            
             ],
           ),
         ),
         actions: [
+          Text('Premium', style: TextStyle(color: Colors.white),),
           Padding(
             padding: const EdgeInsets.all(8.0),
-            child: Icon(Icons.thunderstorm, color: Colors.white),
-          )
+            child: Icon(Icons.person, color: Colors.white),
+          ),
         ],
       ),
       drawer: Drawer(),
