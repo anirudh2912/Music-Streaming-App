@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:marquee/marquee.dart';
 import 'package:websonix/pages/artist_details.dart';
 
+import '../components/playlist_card.dart';
+
 class Homepage extends StatefulWidget {
   const Homepage({super.key});
 
@@ -12,29 +14,39 @@ class Homepage extends StatefulWidget {
 class _HomepageState extends State<Homepage> {
   @override
   Widget build(BuildContext context) {
-    List<Map<String, String>> songs = [
-      {
-        "title": "Kaavaala",
-        "artist": "Anirudh Ravichander",
-        "image":
-            "https://via.placeholder.com/150" // Replace with actual image URL
-      },
-      {
-        "title": "Kaavaala",
-        "artist": "Anirudh Ravichander",
-        "image": "https://via.placeholder.com/150"
-      },
-      {
-        "title": "Kaavaala",
-        "artist": "Anirudh Ravichander",
-        "image": "https://via.placeholder.com/150"
-      },
-      {
-        "title": "Kaavaala",
-        "artist": "Anirudh Ravichander",
-        "image": "https://via.placeholder.com/150"
-      },
-    ];
+
+    final List<Map<String, String>> playlists = List.generate(
+    10,
+    (index) => {
+      "title": index % 3 == 0 ? "Kabira" : index % 3 == 1 ? "Bunny Theme" : "Badtameez Dil",
+      "artist": "Arijit Singh, ARR",
+      "image": "lib/assets/am.jpg", // Replace with your asset image
+    },
+  );
+
+    // List<Map<String, String>> songs = [
+    //   {
+    //     "title": "Kaavaala",
+    //     "artist": "Anirudh Ravichander",
+    //     "image":
+    //         "https://via.placeholder.com/150" // Replace with actual image URL
+    //   },
+    //   {
+    //     "title": "Kaavaala",
+    //     "artist": "Anirudh Ravichander",
+    //     "image": "https://via.placeholder.com/150"
+    //   },
+    //   {
+    //     "title": "Kaavaala",
+    //     "artist": "Anirudh Ravichander",
+    //     "image": "https://via.placeholder.com/150"
+    //   },
+    //   {
+    //     "title": "Kaavaala",
+    //     "artist": "Anirudh Ravichander",
+    //     "image": "https://via.placeholder.com/150"
+    //   },
+    // ];
 
     return SingleChildScrollView(
       child: Padding(
@@ -112,7 +124,7 @@ class _HomepageState extends State<Homepage> {
 
             // New Releases Section
             const Text(
-              'NEW RELEASES',
+              'New Releases',
               style: TextStyle(
                 color: Colors.white,
                 fontSize: 22,
@@ -122,70 +134,42 @@ class _HomepageState extends State<Homepage> {
 
             const SizedBox(height: 10),
 
-            SizedBox(
-              height: 180,
-              width: 800, // Adjust height as needed
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                shrinkWrap:
-                    true, // Allows ListView to be constrained inside a Column
-                physics: BouncingScrollPhysics(),
-                itemCount: songs.length,
-                itemBuilder: (context, index) {
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) => ArtistProfileScreen()));
-                      },
-                      child: Card(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        color: Colors.deepPurple.shade700,
-                        elevation: 4,
-                        child: SizedBox(
-                          width: 150, // Adjust width as needed
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: Image.asset(
-                                  'lib/assets/goa.jpg',
-                                  width: 100,
-                                  height: 100,
-                                  fit: BoxFit.cover,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                songs[index]["title"]!,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              Text(
-                                songs[index]["artist"]!,
-                                style: TextStyle(
-                                  color: Colors.white.withOpacity(0.8),
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
+
+          SizedBox(
+  height: 320, // Adjust height as needed
+  child: ListView.builder(
+    scrollDirection: Axis.horizontal, // Enables horizontal scrolling
+    itemCount: (playlists.length / 2).ceil(), // Number of columns
+    itemBuilder: (context, colIndex) {
+      int firstIndex = colIndex * 2;
+      int secondIndex = firstIndex + 1;
+
+      return Padding(
+        padding: const EdgeInsets.only(right: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (firstIndex < playlists.length)
+              PlaylistCard(
+                title: playlists[firstIndex]["title"]!,
+                artist: playlists[firstIndex]["artist"]!,
+                image: playlists[firstIndex]["image"]!,
               ),
-            ),
+            const SizedBox(height: 10), // Spacing between rows
+            if (secondIndex < playlists.length)
+              PlaylistCard(
+                title: playlists[secondIndex]["title"]!,
+                artist: playlists[secondIndex]["artist"]!,
+                image: playlists[secondIndex]["image"]!,
+              ),
+          ],
+        ),
+      );
+    },
+  ),
+),
+
+
             SizedBox(
               height: 10,
             ),
@@ -197,8 +181,8 @@ class _HomepageState extends State<Homepage> {
                 borderRadius: BorderRadius.circular(25),
                 gradient: const LinearGradient(
                   colors: [
-                    Color(0xFF5E2B8F),
-                    Color(0xFF6F3FA9)
+                    Color(0xFF251440),
+                    Color(0xFF7447C0)
                   ], // Purple gradient
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
@@ -279,3 +263,5 @@ class _HomepageState extends State<Homepage> {
     );
   }
 }
+
+
