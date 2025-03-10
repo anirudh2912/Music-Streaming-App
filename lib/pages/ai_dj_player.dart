@@ -86,6 +86,7 @@ class _AiDjMusicPlayerState extends State<AiDjMusicPlayer> {
             ),
           ),
 
+
           SizedBox(height: 20),
 
           // Song Title and Artist Name

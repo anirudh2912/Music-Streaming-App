@@ -19,12 +19,13 @@ class MyApp extends StatelessWidget {
           bodyMedium: TextStyle(color: Colors.white),
           bodySmall: TextStyle(color: Colors.white)
         ),
-        appBarTheme: AppBarTheme(color: Color(0xff140a20), titleTextStyle: TextStyle(color: Colors.white)),
+        appBarTheme: AppBarTheme(color: Color(0xff140a20), titleTextStyle: TextStyle(color: Colors.white), iconTheme: IconThemeData(color: Colors.white)),
         scaffoldBackgroundColor: Color(0xFF140A20),
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
         useMaterial3: true,
         
       ),
+      debugShowCheckedModeBanner: false,
       home: TabsScreen(),
       // home: MusicApp(),
     );

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:marquee/marquee.dart';
-import 'package:websonix/pages/artist_details.dart';
 
 import '../components/playlist_card.dart';
 
@@ -14,15 +13,18 @@ class Homepage extends StatefulWidget {
 class _HomepageState extends State<Homepage> {
   @override
   Widget build(BuildContext context) {
-
     final List<Map<String, String>> playlists = List.generate(
-    10,
-    (index) => {
-      "title": index % 3 == 0 ? "Kabira" : index % 3 == 1 ? "Bunny Theme" : "Badtameez Dil",
-      "artist": "Arijit Singh, ARR",
-      "image": "lib/assets/am.jpg", // Replace with your asset image
-    },
-  );
+      10,
+      (index) => {
+        "title": index % 3 == 0
+            ? "Kabira"
+            : index % 3 == 1
+                ? "Bunny Theme"
+                : "Badtameez Dil",
+        "artist": "Arijit Singh, ARR",
+        "image": "lib/assets/am.jpg", // Replace with your asset image
+      },
+    );
 
     // List<Map<String, String>> songs = [
     //   {
@@ -98,24 +100,46 @@ class _HomepageState extends State<Homepage> {
             // Highlighted Section
             Container(
               decoration: BoxDecoration(
-                color: Colors.amber,
+                gradient: LinearGradient(
+                    colors: [Color(0xff4f4138), Color(0xff040404)]),
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.amber.withOpacity(0.5),
+                    // color: Colors.amber.withOpacity(0.5),
                     blurRadius: 8,
                     offset: const Offset(0, 4),
                   )
                 ],
               ),
               height: 150,
-              child: const Center(
-                child: Text(
-                  "Featured Content",
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
+              // child: const Center(
+              //   child: Text(
+              //     "Featured Content",
+              //     style: TextStyle(
+              //       fontSize: 20,
+              //       fontWeight: FontWeight.bold,
+              //     ),
+              //   ),
+              // ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    Expanded(
+                      flex: 2, // Takes 2/3rd of the available space
+                      child: Text(
+                        'Top Songs of the week...',
+                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold,),
+                      ),
+                    ),
+                    SizedBox(width: 10,),
+                    Expanded(
+                      flex: 1, // Takes 1/3rd of the available space
+                      child: Image.asset('lib/assets/dragons.png',height: 200,
+                          fit: BoxFit.fitHeight),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -134,41 +158,40 @@ class _HomepageState extends State<Homepage> {
 
             const SizedBox(height: 10),
 
+            SizedBox(
+              height: 320, // Adjust height as needed
+              child: ListView.builder(
+                scrollDirection:
+                    Axis.horizontal, // Enables horizontal scrolling
+                itemCount: (playlists.length / 2).ceil(), // Number of columns
+                itemBuilder: (context, colIndex) {
+                  int firstIndex = colIndex * 2;
+                  int secondIndex = firstIndex + 1;
 
-          SizedBox(
-  height: 320, // Adjust height as needed
-  child: ListView.builder(
-    scrollDirection: Axis.horizontal, // Enables horizontal scrolling
-    itemCount: (playlists.length / 2).ceil(), // Number of columns
-    itemBuilder: (context, colIndex) {
-      int firstIndex = colIndex * 2;
-      int secondIndex = firstIndex + 1;
-
-      return Padding(
-        padding: const EdgeInsets.only(right: 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (firstIndex < playlists.length)
-              PlaylistCard(
-                title: playlists[firstIndex]["title"]!,
-                artist: playlists[firstIndex]["artist"]!,
-                image: playlists[firstIndex]["image"]!,
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (firstIndex < playlists.length)
+                          PlaylistCard(
+                            title: playlists[firstIndex]["title"]!,
+                            artist: playlists[firstIndex]["artist"]!,
+                            image: playlists[firstIndex]["image"]!,
+                          ),
+                        const SizedBox(height: 10), // Spacing between rows
+                        if (secondIndex < playlists.length)
+                          PlaylistCard(
+                            title: playlists[secondIndex]["title"]!,
+                            artist: playlists[secondIndex]["artist"]!,
+                            image: playlists[secondIndex]["image"]!,
+                          ),
+                      ],
+                    ),
+                  );
+                },
               ),
-            const SizedBox(height: 10), // Spacing between rows
-            if (secondIndex < playlists.length)
-              PlaylistCard(
-                title: playlists[secondIndex]["title"]!,
-                artist: playlists[secondIndex]["artist"]!,
-                image: playlists[secondIndex]["image"]!,
-              ),
-          ],
-        ),
-      );
-    },
-  ),
-),
-
+            ),
 
             SizedBox(
               height: 10,
@@ -263,5 +286,3 @@ class _HomepageState extends State<Homepage> {
     );
   }
 }
-
-

@@ -33,19 +33,17 @@ class _TabsScreenState extends State<TabsScreen> {
         context: context,
         isDismissible: true,
         enableDrag: true,
-        backgroundColor: Color(0xFF362551), 
+        backgroundColor: Color(0xFF362551),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
         barrierColor: Colors.black54,
         builder: (context) => Container(
-          height:
-              MediaQuery.of(context).size.height * 0.5,
+          height: MediaQuery.of(context).size.height * 0.5,
           padding: const EdgeInsets.all(16.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-             
               Center(
                 child: Container(
                   width: 40,
@@ -93,7 +91,7 @@ class _TabsScreenState extends State<TabsScreen> {
                 title: 'AI DJ',
                 onTap: () {
                   Navigator.push(context,
-                    MaterialPageRoute(builder: (context) => AiDjScreen()));
+                      MaterialPageRoute(builder: (context) => AiDjScreen()));
                 },
               ),
             ],
@@ -111,34 +109,39 @@ class _TabsScreenState extends State<TabsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
         appBar: AppBar(
-                leadingWidth: 150,
-        toolbarHeight: 70,
-        backgroundColor: Color(0xFF140A20),
-        
-        leading: Padding(
-          padding: const EdgeInsets.only(top: 8, bottom: 8, left: 8),
-          child: Row(
-            children: [
-              Image.asset(
-              'lib/assets/logo.png',fit: BoxFit.fitHeight, // Replace with your actual logo path
-              // height: 30,
+          leadingWidth: 150,
+          toolbarHeight: 70,
+          backgroundColor: Color(0xFF140A20),
+          leading: Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 8, left: 8),
+            child: Row(
+              children: [
+                Image.asset(
+                  'lib/assets/logo.png',
+                  fit: BoxFit.fitHeight, // Replace with your actual logo path
+                  // height: 30,
+                ),
+                Image.asset(
+                  'lib/assets/websonix.png',
+                  fit: BoxFit.contain, // Replace with your actual logo path
+                  height: 14,
+                ),
+              ],
             ),
-              Image.asset(
-              'lib/assets/websonix.png',fit: BoxFit.contain, // Replace with your actual logo path
-              height: 14,
-            ),
-            
-            ],
           ),
+          actions: [
+            // Text('Premium', style: TextStyle(color: Colors.white, fontSize: 18),),
+            PremiumButton(),
+            Padding(
+              padding: const EdgeInsets.all(8.0),
+              child: Icon(
+                Icons.person,
+                color: Colors.white,
+                size: 32,
+              ),
+            ),
+          ],
         ),
-        actions: [
-          Text('Premium', style: TextStyle(color: Colors.white),),
-          Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: Icon(Icons.person, color: Colors.white),
-          ),
-        ],
-      ),
         drawer: Drawer(),
         // body: MusicApp(),
         body: Screens[_selectedIndex],
@@ -178,5 +181,27 @@ class _TabsScreenState extends State<TabsScreen> {
             ),
           ],
         ));
+  }
+}
+
+class PremiumButton extends StatelessWidget {
+  const PremiumButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ElevatedButton(
+      onPressed: () {}, // Define your action
+      style: ElevatedButton.styleFrom(
+        backgroundColor: Colors.white, // Button color
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(30), // Oval shape
+        ),
+        padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10), // Padding
+      ),
+      child: Text(
+        'Premium',
+        style: TextStyle(color: Colors.black, fontSize: 12),
+      ),
+    );
   }
 }
