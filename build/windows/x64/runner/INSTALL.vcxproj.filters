@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="16.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <CustomBuild Include="F:\Intern\Websonix_flutter\build\windows\x64\CMakeFiles\b4f3763a04c0e68dbf7652c1b24f193d\INSTALL_force.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="CMake Rules">
+      <UniqueIdentifier>{F06263F1-C558-3E4D-ADF4-DF50C403AF24}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>
