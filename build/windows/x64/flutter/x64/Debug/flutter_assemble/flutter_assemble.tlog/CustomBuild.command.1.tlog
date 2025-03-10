@@ -1,0 +1,28 @@
+^F:\INTERN\WEBSONIX_FLUTTER\BUILD\WINDOWS\X64\CMAKEFILES\50BA08EA61AA9FB52C146D3ACF999F16\FLUTTER_WINDOWS.DLL.RULE
+setlocal
+"C:\Program Files (x86)\Microsoft Visual Studio\2019\Professional\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -E env FLUTTER_ROOT=F:\AppDev\flutter PROJECT_DIR=F:\Intern\Websonix_flutter FLUTTER_ROOT=F:\AppDev\flutter FLUTTER_EPHEMERAL_DIR=F:\Intern\Websonix_flutter\windows\flutter\ephemeral PROJECT_DIR=F:\Intern\Websonix_flutter FLUTTER_TARGET=F:\Intern\Websonix_flutter\lib\main.dart DART_OBFUSCATION=false TRACK_WIDGET_CREATION=true TREE_SHAKE_ICONS=false PACKAGE_CONFIG=F:\Intern\Websonix_flutter\.dart_tool\package_config.json F:/AppDev/flutter/packages/flutter_tools/bin/tool_backend.bat windows-x64 Debug
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd
+^F:\INTERN\WEBSONIX_FLUTTER\BUILD\WINDOWS\X64\CMAKEFILES\5A1E1A5AAAA125DCB322997EB13AD281\FLUTTER_ASSEMBLE.RULE
+setlocal
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd
+^F:\INTERN\WEBSONIX_FLUTTER\WINDOWS\FLUTTER\CMAKELISTS.TXT
+setlocal
+"C:\Program Files (x86)\Microsoft Visual Studio\2019\Professional\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -SF:/Intern/Websonix_flutter/windows -BF:/Intern/Websonix_flutter/build/windows/x64 --check-stamp-file F:/Intern/Websonix_flutter/build/windows/x64/flutter/CMakeFiles/generate.stamp
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd

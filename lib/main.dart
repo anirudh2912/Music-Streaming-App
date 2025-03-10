@@ -1,4 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:websonix/pages/becomesuperfan.dart';
+import 'package:websonix/pages/login/signup.dart';
+import 'package:websonix/pages/login/superlistner.dart';
+import 'package:websonix/pages/reward.dart';
+import 'package:websonix/pages/superListenerScreen.dart';
+import 'package:websonix/pages/superartist.dart';
+import 'package:websonix/pages/superfan.dart';
 import 'pages/tabs2.dart';
 
 void main() {

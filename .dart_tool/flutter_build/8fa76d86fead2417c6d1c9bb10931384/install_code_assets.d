@@ -1,0 +1,1 @@
+ F:\\Intern\\Websonix_flutter\\.dart_tool\\flutter_build\\8fa76d86fead2417c6d1c9bb10931384\\native_assets.json: 

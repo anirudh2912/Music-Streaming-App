@@ -1,0 +1,10 @@
+F:/Intern/Websonix_flutter/build/windows/x64/CMakeFiles/INSTALL.dir
+F:/Intern/Websonix_flutter/build/windows/x64/CMakeFiles/ALL_BUILD.dir
+F:/Intern/Websonix_flutter/build/windows/x64/CMakeFiles/ZERO_CHECK.dir
+F:/Intern/Websonix_flutter/build/windows/x64/flutter/CMakeFiles/flutter_wrapper_plugin.dir
+F:/Intern/Websonix_flutter/build/windows/x64/flutter/CMakeFiles/flutter_wrapper_app.dir
+F:/Intern/Websonix_flutter/build/windows/x64/flutter/CMakeFiles/flutter_assemble.dir
+F:/Intern/Websonix_flutter/build/windows/x64/flutter/CMakeFiles/INSTALL.dir
+F:/Intern/Websonix_flutter/build/windows/x64/runner/CMakeFiles/websonix.dir
+F:/Intern/Websonix_flutter/build/windows/x64/runner/CMakeFiles/INSTALL.dir
+F:/Intern/Websonix_flutter/build/windows/x64/runner/CMakeFiles/ALL_BUILD.dir
