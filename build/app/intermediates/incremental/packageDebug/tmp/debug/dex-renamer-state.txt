@@ -1,21 +1,9 @@
-<<<<<<< HEAD
-#Mon Mar 10 19:30:37 IST 2025
-=======
-<<<<<<< Updated upstream
-#Mon Mar 10 11:34:42 IST 2025
->>>>>>> ff2e897a129e76e4b81e2612f42ab3d64c0fba9c
+#Tue Mar 11 18:35:36 IST 2025
 base.0=C\:\\Users\\ray79\\OneDrive\\Desktop\\Mian\\Websonix_flutter\\build\\app\\intermediates\\dex\\debug\\mergeExtDexDebug\\classes.dex
 base.1=C\:\\Users\\ray79\\OneDrive\\Desktop\\Mian\\Websonix_flutter\\build\\app\\intermediates\\dex\\debug\\mergeLibDexDebug\\0\\classes.dex
 base.2=C\:\\Users\\ray79\\OneDrive\\Desktop\\Mian\\Websonix_flutter\\build\\app\\intermediates\\dex\\debug\\mergeProjectDexDebug\\0\\classes.dex
 base.3=C\:\\Users\\ray79\\OneDrive\\Desktop\\Mian\\Websonix_flutter\\build\\app\\intermediates\\dex\\debug\\mergeProjectDexDebug\\14\\classes.dex
 base.4=C\:\\Users\\ray79\\OneDrive\\Desktop\\Mian\\Websonix_flutter\\build\\app\\intermediates\\dex\\debug\\mergeProjectDexDebug\\1\\classes.dex
-=======
-#Sun Mar 09 14:43:54 IST 2025
-base.0=F\:\\Intern\\Websonix_flutter\\build\\app\\intermediates\\dex\\debug\\mergeExtDexDebug\\classes.dex
-base.1=F\:\\Intern\\Websonix_flutter\\build\\app\\intermediates\\dex\\debug\\mergeProjectDexDebug\\0\\classes.dex
-base.2=F\:\\Intern\\Websonix_flutter\\build\\app\\intermediates\\dex\\debug\\mergeProjectDexDebug\\14\\classes.dex
-base.3=F\:\\Intern\\Websonix_flutter\\build\\app\\intermediates\\dex\\debug\\mergeProjectDexDebug\\1\\classes.dex
->>>>>>> Stashed changes
 path.0=classes.dex
 path.1=0/classes.dex
 path.2=0/classes.dex
