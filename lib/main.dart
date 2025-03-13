@@ -6,10 +6,18 @@ import 'package:flutter/material.dart';
 // import 'package:websonix/pages/superListenerScreen.dart';
 // import 'package:websonix/pages/superartist.dart';
 // import 'package:websonix/pages/superfan.dart';
+import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'pages/tabs2.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'firebase_options.dart';
 
-void main() {
-  runApp(const MyApp());
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+  runApp(MyApp());
 }
 
 class MyApp extends StatelessWidget {
@@ -22,7 +30,6 @@ class MyApp extends StatelessWidget {
       title: 'Flutter Demo',
       theme: ThemeData(
         textTheme: TextTheme(
-          
           bodyLarge: TextStyle(color: Colors.white),
           bodyMedium: TextStyle(color: Colors.white),
           bodySmall: TextStyle(color: Colors.white)
@@ -39,5 +46,3 @@ class MyApp extends StatelessWidget {
     );
   }
 }
-
-// Navigator.push(context, MaterialPageRoute(builder: (context) => PlaylistScreen()));
