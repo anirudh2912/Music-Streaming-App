@@ -24,8 +24,7 @@ class _TabsScreenState extends State<TabsScreen> {
     const Homepage(),
     ExplorePage(),
     Homepage(),
-    const CreatePlaylist(),
-    const SuperlistenerScreen(),
+    Homepage()
   ];
 
   void _onItemTapped(int index) {
@@ -169,11 +168,6 @@ class _TabsScreenState extends State<TabsScreen> {
                 width: 24,
               ),
               backgroundColor: Color(0xFF362551),
-              label: 'Vibe',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.star_purple500),
-              backgroundColor: Color(0xFF140A20),
               label: 'Vibe',
             ),
             BottomNavigationBarItem(
