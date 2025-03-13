@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:websonix/components/mood_selection.dart';
 import 'package:websonix/pages/ai_dj_prompt.dart';
 
 class MoodDJScreen extends StatefulWidget {
@@ -41,34 +42,36 @@ class _MoodDJScreenState extends State<MoodDJScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: moods.map((mood) {
-                return GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      selectedMood = mood['emoji'];
-                    });
-                  },
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: selectedMood == mood['emoji'] ? Colors.pink[200] : Colors.transparent,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    padding: EdgeInsets.all(8),
-                    child: Text(
-                      mood['emoji']!,
-                      style: TextStyle(fontSize: 30),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
+            // Row(
+            //   mainAxisAlignment: MainAxisAlignment.spaceAround,
+            //   children: moods.map((mood) {
+            //     return GestureDetector(
+            //       onTap: () {
+            //         setState(() {
+            //           selectedMood = mood['emoji'];
+            //         });
+            //       },
+            //       child: Container(
+            //         decoration: BoxDecoration(
+            //           color: selectedMood == mood['emoji'] ? Colors.pink[200] : Colors.transparent,
+            //           borderRadius: BorderRadius.circular(10),
+            //         ),
+            //         padding: EdgeInsets.all(8),
+            //         child: Text(
+            //           mood['emoji']!,
+            //           style: TextStyle(fontSize: 30),
+            //         ),
+            //       ),
+            //     );
+            //   }).toList(),
+            // ),
+
+            MoodSelector(),
             SizedBox(height: 20),
             
             Center(
               child: ElevatedButton(
-                onPressed: selectedMood == null ? null : () {
+                onPressed: () {
                   Navigator.push(context,
                     MaterialPageRoute(builder: (context) => MoodDJPromptScreen()));
                 },

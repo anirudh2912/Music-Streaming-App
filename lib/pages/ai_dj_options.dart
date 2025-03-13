@@ -125,7 +125,6 @@ class _AiDjOptionsScreenState extends State<AiDjOptionsScreen> {
       //    ),
       // );
 
-      backgroundColor: Colors.black,
       body: SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.all(16.0),

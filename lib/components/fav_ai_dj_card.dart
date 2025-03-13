@@ -28,6 +28,7 @@ class FavoriteDJMoodScreen extends StatelessWidget {
                   color: Colors.grey.shade400,
                   borderRadius: BorderRadius.circular(20),
                 ),
+                child: Image.asset("lib/assets/starboy.jpg"),
               ),
 
               // Smiley Icon
