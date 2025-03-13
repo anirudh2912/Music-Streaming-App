@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../components/premium_button_appbar.dart';
 import '../components/superListenerComparisonTable.dart';
 
 class SuperlistenerScreen extends StatefulWidget {
@@ -12,16 +13,50 @@ class SuperlistenerScreen extends StatefulWidget {
 class _SuperlistenerScreenState extends State<SuperlistenerScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
-      // backgroundColor: 
+      // backgroundColor:
       // backgroundColor: const Color(0xFF1A1121),
-      body: Container(
-      decoration: BoxDecoration(
-      gradient: LinearGradient(
-        colors: [Color(0xFF181029), Color(0xFF140A20)], // Gradient colors
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
+      appBar: AppBar(
+        leadingWidth: 150,
+        toolbarHeight: 70,
+        backgroundColor: Color(0xFF140A20),
+        leading: Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 8, left: 8),
+          child: Row(
+            children: [
+              Image.asset(
+                'lib/assets/logo.png',
+                fit: BoxFit.fitHeight, // Replace with your actual logo path
+                // height: 30,
+              ),
+              Image.asset(
+                'lib/assets/websonix.png',
+                fit: BoxFit.contain, // Replace with your actual logo path
+                height: 14,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          // Text('Premium', style: TextStyle(color: Colors.white, fontSize: 18),),
+          PremiumButton(),
+          Padding(
+            padding: const EdgeInsets.all(8.0),
+            child: Icon(
+              Icons.person,
+              color: Colors.white,
+              size: 32,
+            ),
+          ),
+        ],
       ),
-    ),
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xFF181029), Color(0xFF140A20)], // Gradient colors
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+        ),
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
           child: Padding(
@@ -29,172 +64,112 @@ class _SuperlistenerScreenState extends State<SuperlistenerScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // Row(
-                //   mainAxisAlignment: MainAxisAlignment.center,
-                  
-                //   children: [
-                //     Column(
-                //       children: [
-                //         const SizedBox(height: 40),
-                        
-                //         // Title Section
-                //         const Text(
-                //           "Get exclusive access with our",
-                //           style: TextStyle(
-                //               fontSize: 24,
-                //               color: Colors.white,
-                //               fontWeight: FontWeight.bold),
-                //           textAlign: TextAlign.center,
-                //         ),
-                //         const Text(
-                //           "Superlistener plans",
-                //           style: TextStyle(
-                //               fontSize: 24,
-                //               color: Colors.purpleAccent,
-                //               fontWeight: FontWeight.bold),
-                //           textAlign: TextAlign.center,
-                //         ),
-                        
-                //         const SizedBox(height: 10),
-                        
-                //         const Text(
-                //           "\$99 for 3 months, then \$69 per month after.\nOffer only available if you haven’t tried Superlisteners.",
-                //           style: TextStyle(fontSize: 14, color: Colors.white70),
-                //           textAlign: TextAlign.center,
-                //         ),
-                        
-                //         const SizedBox(height: 10),
-                        
-                //         // "Start Free Trial" Button
-                //         ElevatedButton(
-                //           onPressed: () {},
-                //           style: ElevatedButton.styleFrom(
-                //             backgroundColor: Colors.purpleAccent,
-                //             shape: RoundedRectangleBorder(
-                //                 borderRadius: BorderRadius.circular(25)),
-                //             padding:
-                //                 const EdgeInsets.symmetric(horizontal: 30, vertical: 12),
-                //           ),
-                //           child: const Text("Start Free Trial",
-                //               style:
-                //                   TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                //         ),
-                //       ],
-                //     ),
-        
-                //     Image.asset('lib/assets/sup_listener.png', fit: BoxFit.contain,)
-                //   ],
-                // ),
-        
-        Container(
-          padding: EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            // color: Color(0xFF1B1125), // Dark background
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-        // Left Side - Text and Button
-        Expanded(
-          flex: 2,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                "Get exclusive access with our",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              SizedBox(height: 5),
-              RichText(
-                text: TextSpan(
-                  children: [
-                    TextSpan(
-                      text: "Superlistener",
-                      style: TextStyle(
-                        color: Color(0xFFB163FF), // Purple color
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
+                Container(
+                  padding: EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    // color: Color(0xFF1B1125), // Dark background
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      // Left Side - Text and Button
+                      Expanded(
+                        flex: 2,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              "Get exclusive access with our",
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 22,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            SizedBox(height: 5),
+                            RichText(
+                              text: TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: "Superlistener",
+                                    style: TextStyle(
+                                      color: Color(0xFFB163FF), // Purple color
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: " plans",
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            SizedBox(height: 15),
+                            Text(
+                              "\$99 for 3 months, then \$69 per month after. Offer only available if you haven’t tried Superlisteners.",
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 14,
+                              ),
+                            ),
+                            SizedBox(height: 5),
+                            GestureDetector(
+                              onTap: () {
+                                // Handle Terms apply click
+                              },
+                              child: Text(
+                                "Terms apply",
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  decoration: TextDecoration.underline,
+                                ),
+                              ),
+                            ),
+                            SizedBox(height: 20),
+                            Container(
+                              width: double.infinity,
+                              padding: EdgeInsets.symmetric(vertical: 12),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: Color(0xFFB163FF),
+                                borderRadius: BorderRadius.circular(30),
+                              ),
+                              child: Text(
+                                "Start Free Trial",
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    TextSpan(
-                      text: " plans",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
+
+                      // Right Side - Image
+                      Expanded(
+                        flex: 2,
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: Image.asset(
+                              'lib/assets/sup_listener.png', // Change this to your image path
+                              width: 190,
+                              fit: BoxFit.contain),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(height: 15),
-              Text(
-                "\$99 for 3 months, then \$69 per month after. Offer only available if you haven’t tried Superlisteners.",
-                style: TextStyle(
-                  color: Colors.white70,
-                  fontSize: 14,
-                ),
-              ),
-              SizedBox(height: 5),
-              GestureDetector(
-                onTap: () {
-                  // Handle Terms apply click
-                },
-                child: Text(
-                  "Terms apply",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    decoration: TextDecoration.underline,
+                    ],
                   ),
                 ),
-              ),
-              SizedBox(height: 20),
-              Container(
-                width: double.infinity,
-                padding: EdgeInsets.symmetric(vertical: 12),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: Color(0xFFB163FF),
-                  borderRadius: BorderRadius.circular(30),
-                ),
-                child: Text(
-                  "Start Free Trial",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        
-        // Right Side - Image
-        Expanded(
-          flex: 2,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: Image.asset(
-              'lib/assets/sup_listener.png', // Change this to your image path
-              width: 190,
-              fit: BoxFit.contain
-            ),
-          ),
-        ),
-            ],
-          ),
-        ),
-        
-        
-        
+
                 const SizedBox(height: 30),
-        
+
                 // Subtitle
                 const Text(
                   "Unlock the ultimate music experience\nwith WebSonix Super Subscription.",
@@ -204,291 +179,311 @@ class _SuperlistenerScreenState extends State<SuperlistenerScreen> {
                       fontWeight: FontWeight.bold),
                   textAlign: TextAlign.center,
                 ),
-        
+
                 const SizedBox(height: 20),
-        
-        ComparisonTable(),
-        
-        SizedBox(height: 20,),
-        
-        
-        // subscription packs
 
+                ComparisonTable(),
 
-        Container(
-          padding: EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-        colors: [Color(0xFF362052), Color(0xFF4B68D1)], // Gradient colors
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-            ),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-        // Logo and Pro Title
-        Row(
-          children: [
-            Image.asset(
-              'lib/assets/logo.png', // Replace with your actual logo path
-              height: 30,
-            ),
-            SizedBox(width: 10),
-            Text(
-              "Pro",
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 28,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-        SizedBox(height: 10),
-        
-        // Price
-        Text(
-          "\$9/month",
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        SizedBox(height: 8),
-        
-        // Divider Line
-        Container(
-          width: double.infinity,
-          height: 2,
-          color: Colors.white54,
-        ),
-        SizedBox(height: 10),
-        
-        // Feature List
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildBulletPoint("All Lite Tier Benefits +"),
-            _buildBulletPoint("First access to exclusive music drops"),
-            _buildBulletPoint("Listen to the full catalog in lossless audio"),
-            _buildBulletPoint("See what your friends are listening"),
-          ],
-        ),
-        SizedBox(height: 20),
-        
-        // Get Pro Button
-        Container(
-          width: double.infinity,
-          padding: EdgeInsets.symmetric(vertical: 12),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: Color(0xFFE3B24D),
-            borderRadius: BorderRadius.circular(30),
-          ),
-          child: Text(
-            "Get Pro now",
-            style: TextStyle(
-              color: Colors.brown,
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-        SizedBox(height: 10),
-        
-        // Terms Apply
-        Center(
-          child: Text(
-            "Terms apply",
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              decoration: TextDecoration.underline,
-            ),
-          ),
-        ),
-            ],
-          ),
-    ),
+                SizedBox(
+                  height: 20,
+                ),
 
-    // 2nd pack
+                // subscription packs
 
-    const SizedBox(height: 40,),
+                Container(
+                  padding: EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Color(0xFF362052),
+                        Color(0xFF4B68D1)
+                      ], // Gradient colors
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Logo and Pro Title
+                      Row(
+                        children: [
+                          Image.asset(
+                            'lib/assets/logo.png', // Replace with your actual logo path
+                            height: 30,
+                          ),
+                          SizedBox(width: 10),
+                          Text(
+                            "Pro",
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 28,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 10),
 
-        Container(
-          padding: EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-        colors: [Color(0xFF0581C8), Color(0xFF04AAD0), Color(0xFF01D0C0)], // Gradient colors
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-            ),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-        // Logo and Pro Title
-        Row(
-          children: [
-            Image.asset(
-              'lib/assets/logo.png', // Replace with your actual logo path
-              height: 30,
-            ),
-            SizedBox(width: 10),
-            Text(
-              "Lite",
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 28,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-        SizedBox(height: 10),
-        
-        // Price
-        Text(
-          "\$5/month",
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        SizedBox(height: 8),
-        
-        // Divider Line
-        Container(
-          width: double.infinity,
-          height: 2,
-          color: Colors.white54,
-        ),
-        SizedBox(height: 10),
-        
-        // Feature List
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildBulletPoint("All Lite Tier Benefits +"),
-            _buildBulletPoint("Stream Ad free music"),
-            _buildBulletPoint("High Priority in live events & support artists"),
-            _buildBulletPoint("Own a part of exclusive NFT of the artists or their work"),
-          ],
-        ),
-        SizedBox(height: 20),
-        
-        // Get Pro Button
-        Container(
-          width: double.infinity,
-          padding: EdgeInsets.symmetric(vertical: 12),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: Color(0xFFE3B24D),
-            borderRadius: BorderRadius.circular(30),
-          ),
-          child: Text(
-            "Get Lite now",
-            style: TextStyle(
-              color: Colors.brown,
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-        SizedBox(height: 10),
-        
-        // Terms Apply
-        Center(
-          child: Text(
-            "Terms apply",
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              // decoration: TextDecoration.underline,
-            ),
-          ),
-        ),
-            ],
-          ),
-    ),
+                      // Price
+                      Text(
+                        "\$9/month",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      SizedBox(height: 8),
 
-    // 3rd pack
+                      // Divider Line
+                      Container(
+                        width: double.infinity,
+                        height: 2,
+                        color: Colors.white54,
+                      ),
+                      SizedBox(height: 10),
 
-    const SizedBox(height: 40,),
-        Container(
-          padding: EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-        colors: [Color(0xFF362052), Color(0xFF4B68D1)], // Gradient colors
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-            ),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-        // Logo and Pro Title
-        Row(
-          children: [
-            Image.asset(
-              'lib/assets/logo.png', // Replace with your actual logo path
-              height: 30,
-            ),
-            SizedBox(width: 10),
-            Text(
-              "Free",
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 28,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-        SizedBox(height: 10),
-        
-        // Price
-        Text(
-          "\$9/month",
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        SizedBox(height: 8),
-        
-        // Divider Line
-        Container(
-          width: double.infinity,
-          height: 2,
-          color: Colors.white54,
-        ),
-        SizedBox(height: 10),
-        
-        // Feature List
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildBulletPoint("All Lite Tier Benefits +"),
-            _buildBulletPoint("First access to exclusive music drops"),
-            _buildBulletPoint("Listen to the full catalog in lossless audio"),
-            _buildBulletPoint("See what your friends are listening"),
-          ],
-        ),
-       
-            ],
-          ),
-    ),
-        
+                      // Feature List
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildBulletPoint("All Lite Tier Benefits +"),
+                          _buildBulletPoint(
+                              "First access to exclusive music drops"),
+                          _buildBulletPoint(
+                              "Listen to the full catalog in lossless audio"),
+                          _buildBulletPoint(
+                              "See what your friends are listening"),
+                        ],
+                      ),
+                      SizedBox(height: 20),
+
+                      // Get Pro Button
+                      Container(
+                        width: double.infinity,
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Color(0xFFE3B24D),
+                          borderRadius: BorderRadius.circular(30),
+                        ),
+                        child: Text(
+                          "Get Pro now",
+                          style: TextStyle(
+                            color: Colors.brown,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: 10),
+
+                      // Terms Apply
+                      Center(
+                        child: Text(
+                          "Terms apply",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // 2nd pack
+
+                const SizedBox(
+                  height: 40,
+                ),
+
+                Container(
+                  padding: EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Color(0xFF0581C8),
+                        Color(0xFF04AAD0),
+                        Color(0xFF01D0C0)
+                      ], // Gradient colors
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Logo and Pro Title
+                      Row(
+                        children: [
+                          Image.asset(
+                            'lib/assets/logo.png', // Replace with your actual logo path
+                            height: 30,
+                          ),
+                          SizedBox(width: 10),
+                          Text(
+                            "Lite",
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 28,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 10),
+
+                      // Price
+                      Text(
+                        "\$5/month",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      SizedBox(height: 8),
+
+                      // Divider Line
+                      Container(
+                        width: double.infinity,
+                        height: 2,
+                        color: Colors.white54,
+                      ),
+                      SizedBox(height: 10),
+
+                      // Feature List
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildBulletPoint("All Lite Tier Benefits +"),
+                          _buildBulletPoint("Stream Ad free music"),
+                          _buildBulletPoint(
+                              "High Priority in live events & support artists"),
+                          _buildBulletPoint(
+                              "Own a part of exclusive NFT of the artists or their work"),
+                        ],
+                      ),
+                      SizedBox(height: 20),
+
+                      // Get Pro Button
+                      Container(
+                        width: double.infinity,
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Color(0xFFE3B24D),
+                          borderRadius: BorderRadius.circular(30),
+                        ),
+                        child: Text(
+                          "Get Lite now",
+                          style: TextStyle(
+                            color: Colors.brown,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: 10),
+
+                      // Terms Apply
+                      Center(
+                        child: Text(
+                          "Terms apply",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            // decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // 3rd pack
+
+                const SizedBox(
+                  height: 40,
+                ),
+                Container(
+                  padding: EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Color(0xFF362052),
+                        Color(0xFF4B68D1)
+                      ], // Gradient colors
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Logo and Pro Title
+                      Row(
+                        children: [
+                          Image.asset(
+                            'lib/assets/logo.png', // Replace with your actual logo path
+                            height: 30,
+                          ),
+                          SizedBox(width: 10),
+                          Text(
+                            "Free",
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 28,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 10),
+
+                      // Price
+                      Text(
+                        "\$9/month",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      SizedBox(height: 8),
+
+                      // Divider Line
+                      Container(
+                        width: double.infinity,
+                        height: 2,
+                        color: Colors.white54,
+                      ),
+                      SizedBox(height: 10),
+
+                      // Feature List
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildBulletPoint("All Lite Tier Benefits +"),
+                          _buildBulletPoint(
+                              "First access to exclusive music drops"),
+                          _buildBulletPoint(
+                              "Listen to the full catalog in lossless audio"),
+                          _buildBulletPoint(
+                              "See what your friends are listening"),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -497,8 +492,6 @@ class _SuperlistenerScreenState extends State<SuperlistenerScreen> {
     );
   }
 }
-
-
 
 Widget _buildBulletPoint(String text) {
   return Padding(
@@ -510,43 +503,55 @@ Widget _buildBulletPoint(String text) {
         Expanded(
           child: Text(
             text,
-            style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+            style: TextStyle(
+                color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
           ),
         ),
       ],
     ),
   );
 }
+
 Widget _buildTableHeader() {
-    return const Padding(
-      padding: EdgeInsets.symmetric(vertical: 8.0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text("what you'll get", style: TextStyle(fontSize: 16, color: Colors.white70, fontWeight: FontWeight.bold)),
-          Text("Free Plan", style: TextStyle(fontSize: 16, color: Colors.white70)),
-          Text("Super Plan", style: TextStyle(fontSize: 16, color: Colors.white70)),
-        ],
-      ),
-    );
-  }
+  return const Padding(
+    padding: EdgeInsets.symmetric(vertical: 8.0),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text("what you'll get",
+            style: TextStyle(
+                fontSize: 16,
+                color: Colors.white70,
+                fontWeight: FontWeight.bold)),
+        Text("Free Plan",
+            style: TextStyle(fontSize: 16, color: Colors.white70)),
+        Text("Super Plan",
+            style: TextStyle(fontSize: 16, color: Colors.white70)),
+      ],
+    ),
+  );
+}
 
-  Widget _buildTableRow(String feature, bool freePlan, bool superPlan, {bool isText = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8.0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(feature, style: const TextStyle(fontSize: 16, color: Colors.white)),
-          isText
-              ? const Text("Standard", style: TextStyle(fontSize: 16, color: Colors.white70))
-              : Icon(freePlan ? Icons.check_circle : Icons.cancel, color: freePlan ? Colors.white : Colors.red),
-          isText
-              ? const Text("High Quality", style: TextStyle(fontSize: 16, color: Colors.white70))
-              : Icon(superPlan ? Icons.check_circle : Icons.cancel, color: superPlan ? Colors.white : Colors.red),
-        ],
-      ),
-    );
-  }
-
-
+Widget _buildTableRow(String feature, bool freePlan, bool superPlan,
+    {bool isText = false}) {
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8.0),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(feature,
+            style: const TextStyle(fontSize: 16, color: Colors.white)),
+        isText
+            ? const Text("Standard",
+                style: TextStyle(fontSize: 16, color: Colors.white70))
+            : Icon(freePlan ? Icons.check_circle : Icons.cancel,
+                color: freePlan ? Colors.white : Colors.red),
+        isText
+            ? const Text("High Quality",
+                style: TextStyle(fontSize: 16, color: Colors.white70))
+            : Icon(superPlan ? Icons.check_circle : Icons.cancel,
+                color: superPlan ? Colors.white : Colors.red),
+      ],
+    ),
+  );
+}

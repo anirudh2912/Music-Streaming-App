@@ -1,6 +1,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/login/superlistner.dart';
+import 'package:websonix/pages/superListenerScreen.dart';
 
 class PremiumButton extends StatelessWidget {
   const PremiumButton({super.key});
@@ -9,7 +10,7 @@ class PremiumButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return ElevatedButton(
       onPressed: () {
-          Navigator.push(context, MaterialPageRoute(builder: (context) => SuperListenerPage()));
+          Navigator.push(context, MaterialPageRoute(builder: (context) => SuperlistenerScreen()));
       }, // Define your action
       style: ElevatedButton.styleFrom(
         backgroundColor: Colors.white, // Button color
