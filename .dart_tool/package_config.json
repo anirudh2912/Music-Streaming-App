@@ -80,6 +80,18 @@
       "languageVersion": "3.7"
     },
     {
+      "name": "flutter_web_plugins",
+      "rootUri": "file:///C:/Users/ray79/Downloads/flutter_windows_3.13.9-stable/flutter/packages/flutter_web_plugins",
+      "packageUri": "lib/",
+      "languageVersion": "3.7"
+    },
+    {
+      "name": "fluttertoast",
+      "rootUri": "file:///C:/Users/ray79/AppData/Local/Pub/Cache/hosted/pub.dev/fluttertoast-8.2.12",
+      "packageUri": "lib/",
+      "languageVersion": "2.12"
+    },
+    {
       "name": "google_fonts",
       "rootUri": "file:///C:/Users/ray79/AppData/Local/Pub/Cache/hosted/pub.dev/google_fonts-6.2.1",
       "packageUri": "lib/",
@@ -284,7 +296,7 @@
       "languageVersion": "3.6"
     }
   ],
-  "generated": "2025-03-11T12:45:54.645342Z",
+  "generated": "2025-03-12T12:16:10.322856Z",
   "generator": "pub",
   "generatorVersion": "3.7.0",
   "flutterRoot": "file:///C:/Users/ray79/Downloads/flutter_windows_3.13.9-stable/flutter",

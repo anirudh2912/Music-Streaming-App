@@ -42,6 +42,10 @@ flutter_lints
 3.5
 file:///C:/Users/ray79/AppData/Local/Pub/Cache/hosted/pub.dev/flutter_lints-5.0.0/
 file:///C:/Users/ray79/AppData/Local/Pub/Cache/hosted/pub.dev/flutter_lints-5.0.0/lib/
+fluttertoast
+2.12
+file:///C:/Users/ray79/AppData/Local/Pub/Cache/hosted/pub.dev/fluttertoast-8.2.12/
+file:///C:/Users/ray79/AppData/Local/Pub/Cache/hosted/pub.dev/fluttertoast-8.2.12/lib/
 google_fonts
 2.14
 file:///C:/Users/ray79/AppData/Local/Pub/Cache/hosted/pub.dev/google_fonts-6.2.1/
@@ -182,6 +186,10 @@ flutter_test
 3.7
 file:///C:/Users/ray79/Downloads/flutter_windows_3.13.9-stable/flutter/packages/flutter_test/
 file:///C:/Users/ray79/Downloads/flutter_windows_3.13.9-stable/flutter/packages/flutter_test/lib/
+flutter_web_plugins
+3.7
+file:///C:/Users/ray79/Downloads/flutter_windows_3.13.9-stable/flutter/packages/flutter_web_plugins/
+file:///C:/Users/ray79/Downloads/flutter_windows_3.13.9-stable/flutter/packages/flutter_web_plugins/lib/
 websonix
 3.6
 file:///C:/Users/ray79/OneDrive/Desktop/Mian/Websonix_flutter/

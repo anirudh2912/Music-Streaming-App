@@ -13,6 +13,10 @@ class Homepage extends StatefulWidget {
 class _HomepageState extends State<Homepage> {
   @override
   Widget build(BuildContext context) {
+
+    final screenWidth = MediaQuery.of(context).size.width;
+    final screenHeight = MediaQuery.of(context).size.height;
+
     final List<Map<String, String>> playlists = List.generate(
       10,
       (index) => {
@@ -70,7 +74,7 @@ class _HomepageState extends State<Homepage> {
                 itemBuilder: (context, index) {
                   return Container(
                     decoration: BoxDecoration(
-                      color: index == 0 ? Colors.black : Colors.green,
+                      color:Color(0xff251440),
                       borderRadius: BorderRadius.circular(15),
                       boxShadow: [
                         BoxShadow(
@@ -80,16 +84,18 @@ class _HomepageState extends State<Homepage> {
                         )
                       ],
                     ),
-                    child: Center(
-                      child: Text(
-                        "Item ${index + 1}",
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
+                    child: Row(
+                      children: [
+                      //image
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(15),
+                        child: Image.asset('lib/assets/starboy.jpg',fit: BoxFit.contain,)),
+
+                      SizedBox(width: 10,),
+                      // name
+                      Text('Playlist')
+                      ],
+                    )
                   );
                 },
               ),
@@ -286,3 +292,218 @@ class _HomepageState extends State<Homepage> {
     );
   }
 }
+
+
+
+// import 'package:flutter/material.dart';
+// import 'package:marquee/marquee.dart';
+// import '../components/playlist_card.dart';
+
+// class Homepage extends StatefulWidget {
+//   const Homepage({super.key});
+
+//   @override
+//   State<Homepage> createState() => _HomepageState();
+// }
+
+// class _HomepageState extends State<Homepage> {
+//   @override
+//   Widget build(BuildContext context) {
+//     final screenWidth = MediaQuery.of(context).size.width;
+//     final screenHeight = MediaQuery.of(context).size.height;
+
+//     final List<Map<String, String>> playlists = List.generate(
+//       10,
+//       (index) => {
+//         "title": index % 3 == 0
+//             ? "Kabira"
+//             : index % 3 == 1
+//                 ? "Bunny Theme"
+//                 : "Badtameez Dil",
+//         "artist": "Arijit Singh, ARR",
+//         "image": "lib/assets/am.jpg", // Replace with your asset image
+//       },
+//     );
+
+//     return SingleChildScrollView(
+//       child: Padding(
+//         padding: EdgeInsets.all(screenWidth * 0.04),
+//         child: Column(
+//           crossAxisAlignment: CrossAxisAlignment.start,
+//           children: [
+//             // Grid Section
+//             SizedBox(
+//               height: screenHeight * 0.25,
+//               child: GridView.builder(
+//                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+//                   crossAxisCount: screenWidth > 600 ? 3 : 2,
+//                   childAspectRatio: 3.5,
+//                   mainAxisSpacing: screenHeight * 0.02,
+//                   crossAxisSpacing: screenWidth * 0.03,
+//                 ),
+//                 itemCount: 6, // Number of items
+//                 itemBuilder: (context, index) {
+//                   return Container(
+//                     decoration: BoxDecoration(
+//                       color: index == 0 ? Colors.black : Colors.green,
+//                       borderRadius: BorderRadius.circular(15),
+//                       boxShadow: [
+//                         BoxShadow(
+//                           color: Colors.black.withOpacity(0.2),
+//                           blurRadius: 6,
+//                           offset: const Offset(2, 4),
+//                         )
+//                       ],
+//                     ),
+//                     child: Center(
+//                       child: Text(
+//                         "Item ${index + 1}",
+//                         style: const TextStyle(
+//                           color: Colors.white,
+//                           fontSize: 16,
+//                           fontWeight: FontWeight.bold,
+//                         ),
+//                       ),
+//                     ),
+//                   );
+//                 },
+//               ),
+//             ),
+
+//             SizedBox(height: screenHeight * 0.03),
+
+//             // Highlighted Section
+//             Container(
+//               decoration: BoxDecoration(
+//                 gradient:
+//                     LinearGradient(colors: [Color(0xff4f4138), Color(0xff040404)]),
+//                 borderRadius: BorderRadius.circular(20),
+//                 boxShadow: [
+//                   BoxShadow(
+//                     blurRadius: 8,
+//                     offset: const Offset(0, 4),
+//                   )
+//                 ],
+//               ),
+//               height: screenHeight * 0.2,
+//               child: Padding(
+//                 padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.02),
+//                 child: Row(
+//                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+//                   children: [
+//                     Expanded(
+//                       flex: 2,
+//                       child: Text(
+//                         'Top Songs of the week...',
+//                         style: TextStyle(fontSize: screenWidth * 0.05, fontWeight: FontWeight.bold),
+//                       ),
+//                     ),
+//                     SizedBox(width: screenWidth * 0.02),
+//                     Expanded(
+//                       flex: 1,
+//                       child: Image.asset('lib/assets/dragons.png',
+//                           height: screenHeight * 0.2, fit: BoxFit.fitHeight),
+//                     ),
+//                   ],
+//                 ),
+//               ),
+//             ),
+
+//             SizedBox(height: screenHeight * 0.03),
+
+//             Text(
+//               'New Releases',
+//               style: TextStyle(
+//                 color: Colors.white,
+//                 fontSize: screenWidth * 0.06,
+//                 fontWeight: FontWeight.bold,
+//               ),
+//             ),
+
+//             SizedBox(height: screenHeight * 0.02),
+
+//             SizedBox(
+//               height: screenHeight * 0.45,
+//               child: ListView.builder(
+//                 scrollDirection: Axis.horizontal,
+//                 itemCount: (playlists.length / 2).ceil(),
+//                 itemBuilder: (context, colIndex) {
+//                   int firstIndex = colIndex * 2;
+//                   int secondIndex = firstIndex + 1;
+
+//                   return Padding(
+//                     padding: EdgeInsets.only(right: screenWidth * 0.03),
+//                     child: Column(
+//                       mainAxisSize: MainAxisSize.min,
+//                       children: [
+//                         if (firstIndex < playlists.length)
+//                           PlaylistCard(
+//                             title: playlists[firstIndex]["title"]!,
+//                             artist: playlists[firstIndex]["artist"]!,
+//                             image: playlists[firstIndex]["image"]!,
+//                           ),
+//                         SizedBox(height: screenHeight * 0.02),
+//                         if (secondIndex < playlists.length)
+//                           PlaylistCard(
+//                             title: playlists[secondIndex]["title"]!,
+//                             artist: playlists[secondIndex]["artist"]!,
+//                             image: playlists[secondIndex]["image"]!,
+//                           ),
+//                       ],
+//                     ),
+//                   );
+//                 },
+//               ),
+//             ),
+
+//             SizedBox(height: screenHeight * 0.02),
+
+//             Container(
+//               height: screenHeight * 0.1,
+//               padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.04, vertical: screenHeight * 0.01),
+//               decoration: BoxDecoration(
+//                 borderRadius: BorderRadius.circular(25),
+//                 gradient: const LinearGradient(
+//                   colors: [Color(0xFF251440), Color(0xFF7447C0)],
+//                   begin: Alignment.centerLeft,
+//                   end: Alignment.centerRight,
+//                 ),
+//               ),
+//               child: Row(
+//                 crossAxisAlignment: CrossAxisAlignment.center,
+//                 children: [
+//                   ClipRRect(
+//                     borderRadius: BorderRadius.circular(50),
+//                     child: Image.asset(
+//                       'lib/assets/goa.jpg',
+//                       width: screenWidth * 0.12,
+//                       height: screenWidth * 0.12,
+//                       fit: BoxFit.cover,
+//                     ),
+//                   ),
+//                   SizedBox(width: screenWidth * 0.03),
+//                   Expanded(
+//                     child: SizedBox(
+//                       height: screenHeight * 0.025,
+//                       child: Marquee(
+//                         text: 'Very Long Song Name',
+//                         style: TextStyle(
+//                           color: Colors.white,
+//                           fontSize: screenWidth * 0.04,
+//                           fontWeight: FontWeight.bold,
+//                         ),
+//                         velocity: 30.0,
+//                         pauseAfterRound: Duration(seconds: 1),
+//                         startPadding: 10.0,
+//                       ),
+//                     ),
+//                   ),
+//                 ],
+//               ),
+//             )
+//           ],
+//         ),
+//       ),
+//     );
+//   }
+// }

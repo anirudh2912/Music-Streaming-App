@@ -22,6 +22,7 @@ class MyApp extends StatelessWidget {
       title: 'Flutter Demo',
       theme: ThemeData(
         textTheme: TextTheme(
+          
           bodyLarge: TextStyle(color: Colors.white),
           bodyMedium: TextStyle(color: Colors.white),
           bodySmall: TextStyle(color: Colors.white)
@@ -38,3 +39,5 @@ class MyApp extends StatelessWidget {
     );
   }
 }
+
+// Navigator.push(context, MaterialPageRoute(builder: (context) => PlaylistScreen()));

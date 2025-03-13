@@ -26,6 +26,7 @@ MERGED from C:\Users\ray79\OneDrive\Desktop\Mian\Websonix_flutter\android\app\sr
 INJECTED from C:\Users\ray79\OneDrive\Desktop\Mian\Websonix_flutter\android\app\src\debug\AndroidManifest.xml:1:1-7:12
 INJECTED from C:\Users\ray79\OneDrive\Desktop\Mian\Websonix_flutter\android\app\src\debug\AndroidManifest.xml:1:1-7:12
 INJECTED from C:\Users\ray79\OneDrive\Desktop\Mian\Websonix_flutter\android\app\src\debug\AndroidManifest.xml:1:1-7:12
+MERGED from [:fluttertoast] C:\Users\ray79\OneDrive\Desktop\Mian\Websonix_flutter\build\fluttertoast\intermediates\merged_manifest\debug\AndroidManifest.xml:2:1-7:12
 MERGED from [:path_provider_android] C:\Users\ray79\OneDrive\Desktop\Mian\Websonix_flutter\build\path_provider_android\intermediates\merged_manifest\debug\AndroidManifest.xml:2:1-7:12
 MERGED from [androidx.fragment:fragment:1.7.1] C:\Users\ray79\.gradle\caches\transforms-3\1017b9f6e05bab2c47a4e385584828d8\transformed\fragment-1.7.1\AndroidManifest.xml:2:1-7:12
 MERGED from [androidx.window:window:1.2.0] C:\Users\ray79\.gradle\caches\transforms-3\ace60e8e30df61681292083d41c836d5\transformed\jetified-window-1.2.0\AndroidManifest.xml:17:1-31:12
@@ -81,6 +82,8 @@ uses-sdk
 INJECTED from C:\Users\ray79\OneDrive\Desktop\Mian\Websonix_flutter\android\app\src\debug\AndroidManifest.xml reason: use-sdk injection requested
 INJECTED from C:\Users\ray79\OneDrive\Desktop\Mian\Websonix_flutter\android\app\src\debug\AndroidManifest.xml
 INJECTED from C:\Users\ray79\OneDrive\Desktop\Mian\Websonix_flutter\android\app\src\debug\AndroidManifest.xml
+MERGED from [:fluttertoast] C:\Users\ray79\OneDrive\Desktop\Mian\Websonix_flutter\build\fluttertoast\intermediates\merged_manifest\debug\AndroidManifest.xml:5:5-44
+MERGED from [:fluttertoast] C:\Users\ray79\OneDrive\Desktop\Mian\Websonix_flutter\build\fluttertoast\intermediates\merged_manifest\debug\AndroidManifest.xml:5:5-44
 MERGED from [:path_provider_android] C:\Users\ray79\OneDrive\Desktop\Mian\Websonix_flutter\build\path_provider_android\intermediates\merged_manifest\debug\AndroidManifest.xml:5:5-44
 MERGED from [:path_provider_android] C:\Users\ray79\OneDrive\Desktop\Mian\Websonix_flutter\build\path_provider_android\intermediates\merged_manifest\debug\AndroidManifest.xml:5:5-44
 MERGED from [androidx.fragment:fragment:1.7.1] C:\Users\ray79\.gradle\caches\transforms-3\1017b9f6e05bab2c47a4e385584828d8\transformed\fragment-1.7.1\AndroidManifest.xml:5:5-44

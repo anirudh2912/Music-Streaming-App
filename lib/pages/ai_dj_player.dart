@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/ai_dj_options.dart';
+import 'package:websonix/pages/playlist_list.dart';
+
+import 'playlist_screen.dart';
 // import 'package:audioplayers/audioplayers.dart';
 
 class AiDjMusicPlayer extends StatefulWidget {
@@ -76,12 +79,18 @@ class _AiDjMusicPlayerState extends State<AiDjMusicPlayer> {
           // Circular Visualizer
           Padding(
             padding: const EdgeInsets.all(20.0),
-            child: ClipOval(
-              child: Image.asset(
-                'lib/assets/starboy.png', // Replace with your visualizer image
-                width: 300,
+            child: GestureDetector(
+              onTap: () =>
+Navigator.push(context, MaterialPageRoute(builder: (context) => PlaylistScreen()))
+              ,
+              child: Container(
                 height: 300,
-                fit: BoxFit.cover,
+                child: Image.asset(
+                  'lib/assets/tame.jpg', // Replace with your visualizer image
+                  width: 300,
+                  height: 300,
+                  fit: BoxFit.cover,
+                ),
               ),
             ),
           ),
@@ -91,6 +100,7 @@ class _AiDjMusicPlayerState extends State<AiDjMusicPlayer> {
 
           // Song Title and Artist Name
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20.0),
@@ -116,6 +126,7 @@ class _AiDjMusicPlayerState extends State<AiDjMusicPlayer> {
                   ],
                 ),
               ),
+              IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => PlayListAddScreen())), icon: Image.asset('lib/assets/add_to_play.png',height: 40, fit: BoxFit.contain,), )
             ],
           ),
 
@@ -125,7 +136,7 @@ class _AiDjMusicPlayerState extends State<AiDjMusicPlayer> {
           Slider(
             activeColor: Colors.orange,
             inactiveColor: Colors.grey,
-            value: 0.3, // Static value for now
+            value: 0.5, // Static value for now
             max: 1.0,
             onChanged: (value) {},
           ),
@@ -139,16 +150,17 @@ class _AiDjMusicPlayerState extends State<AiDjMusicPlayer> {
                 onPressed: () {},
               ),
               IconButton(
-                icon: Icon(Icons.skip_previous, color: Colors.orange, size: 40),
+                icon: Icon(Icons.skip_previous, color: Colors.white, size: 40),
                 onPressed: () {},
               ),
               FloatingActionButton(
-                backgroundColor: Colors.orange,
+                shape:  CircleBorder(),
+                backgroundColor: Colors.white,
                 child: Icon(Icons.play_arrow, color: Colors.blue, size: 40),
                 onPressed: () {},
               ),
               IconButton(
-                icon: Icon(Icons.skip_next, color: Colors.orange, size: 40),
+                icon: Icon(Icons.skip_next, color: Colors.white, size: 40),
                 onPressed: () {},
               ),
               IconButton(
