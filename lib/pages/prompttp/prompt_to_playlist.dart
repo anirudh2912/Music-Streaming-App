@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/prompttp/view_playlist_from_prompt.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 
 final List<Map<String, String>> moods = [
   {
@@ -54,6 +56,7 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
   // Flag to determine if we should show chat UI or mood UI
   bool _showChatUI = false;
   bool _resizeToAvoidBottomInset = false;
+  bool _loading = false;
 
   @override
   void initState() {
@@ -71,21 +74,121 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
       selectedMoodText = text;
       selectedMoodResponse = response;
       selectedMoodImage = image;
-      // Don't change to chat UI here
+      _addMessage(response, false); // Add AI response to chat
+      _showChatUI = true; // Show chat UI
     });
+    _sendToAI(response); // Send the mood response to AI
   }
 
   // Add a new message to the chat
-  void _addMessage(String text, bool isUser, {bool isButton = false}) {
+  void _addMessage(String text, bool isUser,
+      {List<String>? songs, bool isButton = false}) {
     setState(() {
       _messages.add(ChatMessage(
-        text: text,
-        isUser: isUser,
-        isButton: isButton,
-      ));
-      // Show chat UI when there are messages
-      _showChatUI = true;
+          text: text, isUser: isUser, isButton: isButton, songs: songs));
     });
+  }
+
+  Future<void> _sendToAI(String userInput) async {
+    final url = 'https://varunpadha-deepseekchat.hf.space/gradio_api/call/chat';
+    setState(() {
+      _loading = true; // Show loading indicator
+    });
+
+    try {
+      // First POST request to get EVENT_ID
+      final response = await http.post(
+        Uri.parse(url),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization':
+              'Bearer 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', // Your Hugging Face token
+        },
+        body: json.encode({
+          "data": [
+            userInput, // User input
+            "deepseek-ai/DeepSeek-R1-Distill-Qwen-32B", // Model name
+            "You are SoniXAI, an AI specializing in curating playlists based on user mood and answering music-related queries. Respond directly to user inputs with engaging and friendly replies.", // Updated System message
+            600, // Max tokens
+            0.3, // Temperature
+            0.6, // Top-p
+          ],
+        }),
+      );
+
+      print('Sending request to AI: $userInput');
+      print('Response status: ${response.statusCode}');
+      print('Response body: ${response.body}');
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        String eventId = data['event_id']; // Extract EVENT_ID from response
+
+        // Second GET request to fetch the result
+        final resultResponse = await http.get(
+          Uri.parse('$url/$eventId'),
+          headers: {
+            'Authorization':
+                'Bearer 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', // Include token again if required
+          },
+        );
+
+        print('Fetching result from: $url/$eventId');
+        print('Result response status: ${resultResponse.statusCode}');
+        print('Result response body: ${resultResponse.body}');
+
+        if (resultResponse.statusCode == 200) {
+          // Parse the result response
+          final resultData = resultResponse.body.split('\n');
+          String aiResponse = '';
+          List<String> suggestedSongs = []; // List to hold suggested songs
+
+          for (var line in resultData) {
+            if (line.startsWith('data:')) {
+              String responseData =
+                  line.substring(5).trim(); // Remove 'data: ' prefix
+              aiResponse = responseData; // Directly use the response
+              // Clean up the AI response
+              aiResponse = aiResponse.replaceAll(
+                  RegExp(r'\\n'), '\n'); // Replace \n with actual new lines
+              aiResponse = aiResponse.replaceAll(
+                  RegExp(r'\[|\]|\\'), ''); // Remove [] and backslashes
+              // Extract songs from the response string
+              final RegExp songRegex = RegExp(r'\d+\.\s+"(.*?)"');
+              suggestedSongs = songRegex
+                  .allMatches(aiResponse)
+                  .map((match) => match.group(1)!)
+                  .toList();
+              break; // Exit loop after finding the data
+            }
+          }
+
+          if (aiResponse.isNotEmpty) {
+            _addMessage(aiResponse, false); // Add AI response to chat
+            if (suggestedSongs.isNotEmpty) {
+              _addMessage('Suggested Songs: ${suggestedSongs.join(", ")}',
+                  false); // Show suggested songs
+              _addMessage('Open Playlist', false,
+                  isButton: true,
+                  songs: suggestedSongs); // Add button to open playlist
+              print('Messages: $_messages'); // Debugging line
+            }
+          } else {
+            _addMessage('Error: No valid response from AI.', false);
+          }
+        } else {
+          _addMessage('Error: Unable to get response from result.', false);
+        }
+      } else {
+        _addMessage('Error: Unable to get EVENT_ID.', false);
+      }
+    } catch (e) {
+      _addMessage('Error: $e', false);
+    } finally {
+      setState(() {
+        _loading = false; // Hide loading indicator
+      });
+    }
   }
 
   // Handle sending a message
@@ -95,14 +198,7 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
     // Add user message
     _addMessage(text, true);
     _textController.clear();
-
-    // Simulate a response
-    Future.delayed(Duration(milliseconds: 500), () {
-      _addMessage(
-          "Thanks for sharing! I'll create a playlist based on your input.",
-          false);
-      _addMessage("", false, isButton: true);
-    });
+    _sendToAI(text); // Send user input to AI
   }
 
   @override
@@ -128,6 +224,8 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
             ),
           ),
           // Text input area
+          if (_loading)
+            const CircularProgressIndicator(), // Show loading indicator
           _buildTextComposer(screenWidth),
         ],
       ),
@@ -231,7 +329,7 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => ViewPlaylistFromPrompt(),
+                  builder: (context) => PlaylistScreen(songs: message.songs!),
                 ),
               );
             },
@@ -244,7 +342,7 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
               ),
               child: Center(
                 child: Text(
-                  "View Playlist",
+                  "Open Playlist",
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: screenWidth * 0.05,
@@ -478,6 +576,32 @@ class ChatMessage {
   final String text;
   final bool isUser;
   final bool isButton;
+  final List<String>? songs;
 
-  ChatMessage({required this.text, required this.isUser, this.isButton = false});
+  ChatMessage(
+      {required this.text,
+      required this.isUser,
+      this.isButton = false,
+      this.songs});
+}
+
+class PlaylistScreen extends StatelessWidget {
+  final List<String> songs;
+
+  PlaylistScreen({required this.songs});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text("Suggested Playlist")),
+      body: ListView.builder(
+        itemCount: songs.length,
+        itemBuilder: (context, index) {
+          return ListTile(
+            title: Text(songs[index]),
+          );
+        },
+      ),
+    );
+  }
 }

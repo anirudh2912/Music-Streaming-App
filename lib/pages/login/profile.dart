@@ -101,7 +101,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                         borderRadius: BorderRadius.circular(22))),
               ),
-              SizedBox(height: 25,),
+              SizedBox(
+                height: 25,
+              ),
               Text("Gender",
                   style: TextStyle(
                       fontSize: 18,
@@ -111,7 +113,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Expanded(
-                    
                     child: RadioListTile<String>(
                       activeColor: Color(0xFFE817BB),
                       title: Text(
@@ -133,7 +134,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                   // Female Radio Button
                   Expanded(
-                    
                     child: RadioListTile<String>(
                       activeColor: Color(0xFFE817BB),
                       //  fillColor:  WidgetStatePropertyAll(Colors.white),
@@ -155,7 +155,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ],
               ),
-              SizedBox(height: 81,),
+              SizedBox(
+                height: 81,
+              ),
               Align(
                 alignment: Alignment.centerRight,
                 child: SizedBox(

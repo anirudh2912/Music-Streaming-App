@@ -3,6 +3,7 @@ import 'package:marquee/marquee.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../components/playlist_card.dart';
+import '../pages/artist_details.dart';
 
 class Homepage extends StatefulWidget {
   const Homepage({super.key});
@@ -118,14 +119,19 @@ class _HomepageState extends State<Homepage> {
                       flex: 2, // Takes 2/3rd of the available space
                       child: Text(
                         'Top Songs of the week...',
-                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold,),
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
-                    SizedBox(width: 10,),
+                    SizedBox(
+                      width: 10,
+                    ),
                     Expanded(
                       flex: 1, // Takes 1/3rd of the available space
-                      child: Image.asset('lib/assets/dragons.png',height: 200,
-                          fit: BoxFit.fitHeight),
+                      child: Image.asset('lib/assets/dragons.png',
+                          height: 200, fit: BoxFit.fitHeight),
                     ),
                   ],
                 ),
@@ -149,7 +155,8 @@ class _HomepageState extends State<Homepage> {
             SizedBox(
               height: 420,
               child: StreamBuilder<QuerySnapshot>(
-                stream: FirebaseFirestore.instance.collection('nfts').snapshots(),
+                stream:
+                    FirebaseFirestore.instance.collection('nfts').snapshots(),
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
                     return const Center(child: Text('Something went wrong'));
@@ -283,11 +290,16 @@ class _HomepageState extends State<Homepage> {
   Widget _buildNFTCard(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>;
     final metadata = data['metadata'] as Map<String, dynamic>;
-    
+
     String imageUrl = metadata['image'] ?? '';
+
+    // Convert IPFS URL to HTTP URL
     if (imageUrl.startsWith('ipfs://')) {
       imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
     }
+
+    print('Artist Name: ${data['artist']}');
+    print('Artist Image: $imageUrl'); // Updated to print the modified image URL
 
     return Container(
       width: 140,
@@ -342,14 +354,68 @@ class _HomepageState extends State<Homepage> {
                   overflow: TextOverflow.ellipsis,
                   maxLines: 1,
                 ),
-                Text(
-                  data['artist'] ?? 'Unknown Artist',
-                  style: const TextStyle(
-                    color: Color(0xFF706687),
-                    fontSize: 14,
+                GestureDetector(
+                  onTap: () async {
+                    try {
+                      final artistName = data['artist'] ?? 'Unknown Artist';
+                      print(
+                          'Fetching artist data for: $artistName'); // Log the artist name
+
+                      // Fetch artist data from Firestore based on the artist name
+                      final artistQuery = await FirebaseFirestore.instance
+                          .collection('artists')
+                          .where('stageName',
+                              isEqualTo:
+                                  artistName) // Use stageName for querying
+                          .get();
+
+                      if (artistQuery.docs.isNotEmpty) {
+                        final artistData = artistQuery.docs.first.data()
+                            as Map<String, dynamic>;
+                        final artistImage =
+                            artistData['profilePicture'] ?? 'default_image_url';
+
+                        // Navigate to the artist details page
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => ArtistDetails(
+                              artistName:
+                                  artistData['stageName'] ?? 'Unknown Artist',
+                              artistImage: artistImage,
+                              artistData: artistData,
+                            ),
+                          ),
+                        );
+                      } else {
+                        print('Artist not found');
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Artist not found'),
+                            backgroundColor: Colors.red,
+                          ),
+                        );
+                      }
+                    } catch (e) {
+                      print('Error navigating to artist details: $e');
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content:
+                              Text('Error navigating to artist details: $e'),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                    }
+                  },
+                  child: Text(
+                    data['artist'] ?? 'Unknown Artist',
+                    style: const TextStyle(
+                      color: Color(0xFF706687), // Keep the original color
+                      fontSize: 14,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
                   ),
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 1,
                 ),
               ],
             ),

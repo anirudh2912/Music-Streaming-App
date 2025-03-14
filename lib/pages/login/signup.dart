@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:websonix/pages/login/profile.dart';
+import 'package:websonix/pages/login/profile.dart'; // Import the ProfilePage
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 class SignupPage extends StatefulWidget {
   const SignupPage({super.key});
@@ -9,6 +11,73 @@ class SignupPage extends StatefulWidget {
 }
 
 class _SignupPageState extends State<SignupPage> {
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final GoogleSignIn _googleSignIn = GoogleSignIn();
+  String? email, password;
+  bool isLoginMode = true; // Toggle between login and signup
+
+  Future<void> _signUpWithEmail() async {
+    try {
+      UserCredential userCredential =
+          await _auth.createUserWithEmailAndPassword(
+        email: email!,
+        password: password!,
+      );
+      // Send confirmation email
+      await userCredential.user?.sendEmailVerification();
+Navigator.pushReplacement(
+  context,
+  MaterialPageRoute(builder: (context) => ProfileScreen()),
+);
+    } catch (e) {
+      print(e);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Signup failed: $e")),
+      );
+    }
+  }
+
+  Future<void> _signInWithEmail() async {
+    try {
+      UserCredential userCredential = await _auth.signInWithEmailAndPassword(
+        email: email!,
+        password: password!,
+      );
+Navigator.pushReplacement(
+  context,
+  MaterialPageRoute(builder: (context) => ProfileScreen()),
+);
+    } catch (e) {
+      print(e);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Login failed: $e")),
+      );
+    }
+  }
+
+Future<void> _signInWithGoogle() async {
+  try {
+    final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
+    final GoogleSignInAuthentication googleAuth = await googleUser!.authentication;
+
+    final credential = GoogleAuthProvider.credential(
+      accessToken: googleAuth.accessToken,
+      idToken: googleAuth.idToken,
+    );
+
+      await _auth.signInWithCredential(credential);
+Navigator.pushReplacement(
+  context,
+  MaterialPageRoute(builder: (context) => ProfileScreen()),
+);
+    } catch (e) {
+      print(e);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Google sign-in failed: $e")),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -30,14 +99,16 @@ class _SignupPageState extends State<SignupPage> {
                   height: 268,
                 ),
                 Positioned(
-                  top: 159,
-                  left: 75,
-                  child: CircleAvatar(
-                    radius: 18,
-                    backgroundColor: Color(0xFFE817BB),
-                    child: Icon(Icons.play_arrow,color: Colors.white,),
-                  )
-                )
+                    top: 159,
+                    left: 75,
+                    child: CircleAvatar(
+                      radius: 18,
+                      backgroundColor: Color(0xFFE817BB),
+                      child: Icon(
+                        Icons.play_arrow,
+                        color: Colors.white,
+                      ),
+                    ))
               ]),
               SizedBox(
                 height: 25,
@@ -59,65 +130,49 @@ class _SignupPageState extends State<SignupPage> {
               SizedBox(
                 height: 47,
               ),
-              SizedBox(
-                height: 46,
-                width: 176,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => ProfileScreen(),
-                        ));
-                  },
-                  style: ElevatedButton.styleFrom(
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                      backgroundColor: Color(0xFFE817BB)),
-                  child: Center(
-                    child: Text(
-                      "SIGN UP FREE",
-                      style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 18,
-                          color: Colors.white),
-                    ),
-                  ),
+              TextField(
+                onChanged: (value) {
+                  email = value;
+                },
+                decoration: InputDecoration(
+                  hintText: "Email",
+                  border: OutlineInputBorder(),
                 ),
               ),
-              SizedBox(
-                height: 27,
-              ),
-              Container(
-                width: 293,
-                height: 46,
-                padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                decoration: BoxDecoration(
-                    border: Border.all(
-                      color: Colors.white,
-                    ),
-                    borderRadius: BorderRadius.circular(23)),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Image.asset(
-                      "lib/assets/Facebook.png",
-                      width: 27.6,
-                      height: 27.6,
-                    ),
-                    Text(
-                      "Continue with facebook",
-                      style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 18,
-                          color: Colors.white),
-                    )
-                  ],
+              SizedBox(height: 16),
+              TextField(
+                onChanged: (value) {
+                  password = value;
+                },
+                obscureText: true,
+                decoration: InputDecoration(
+                  hintText: "Password",
+                  border: OutlineInputBorder(),
                 ),
               ),
-              SizedBox(
-                height: 47,
+              SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: isLoginMode ? _signInWithEmail : _signUpWithEmail,
+                child: Text(isLoginMode ? "Log In" : "Sign Up"),
               ),
+              SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: _signInWithGoogle,
+                child: Text("Continue with Google"),
+              ),
+              SizedBox(height: 27),
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    isLoginMode =
+                        !isLoginMode; // Toggle between login and signup
+                  });
+                },
+                child: Text(isLoginMode
+                    ? "Don't have an account? Sign Up"
+                    : "Already have an account? Log In"),
+              ),
+              SizedBox(height: 47),
               Divider(
                 color: Color(0xFF656565),
                 thickness: 1,
