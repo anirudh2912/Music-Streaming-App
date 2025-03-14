@@ -17,6 +17,16 @@ class _SignupPageState extends State<SignupPage> {
   bool isLoginMode = true; // Toggle between login and signup
 
   Future<void> _signUpWithEmail() async {
+    if (email == null ||
+        email!.isEmpty ||
+        password == null ||
+        password!.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Please enter email and password")),
+      );
+      return;
+    }
+
     try {
       UserCredential userCredential =
           await _auth.createUserWithEmailAndPassword(
@@ -25,10 +35,13 @@ class _SignupPageState extends State<SignupPage> {
       );
       // Send confirmation email
       await userCredential.user?.sendEmailVerification();
-Navigator.pushReplacement(
-  context,
-  MaterialPageRoute(builder: (context) => ProfileScreen()),
-);
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+            builder: (context) => ProfileScreen(
+                email: email!,
+                profileImage: '')), // Pass email and profile image
+      );
     } catch (e) {
       print(e);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -38,15 +51,28 @@ Navigator.pushReplacement(
   }
 
   Future<void> _signInWithEmail() async {
+    if (email == null ||
+        email!.isEmpty ||
+        password == null ||
+        password!.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Please enter email and password")),
+      );
+      return;
+    }
+
     try {
       UserCredential userCredential = await _auth.signInWithEmailAndPassword(
         email: email!,
         password: password!,
       );
-Navigator.pushReplacement(
-  context,
-  MaterialPageRoute(builder: (context) => ProfileScreen()),
-);
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+            builder: (context) => ProfileScreen(
+                email: email!,
+                profileImage: '')), // Pass email and profile image
+      );
     } catch (e) {
       print(e);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -55,21 +81,26 @@ Navigator.pushReplacement(
     }
   }
 
-Future<void> _signInWithGoogle() async {
-  try {
-    final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
-    final GoogleSignInAuthentication googleAuth = await googleUser!.authentication;
+  Future<void> _signInWithGoogle() async {
+    try {
+      final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
+      final GoogleSignInAuthentication googleAuth =
+          await googleUser!.authentication;
 
-    final credential = GoogleAuthProvider.credential(
-      accessToken: googleAuth.accessToken,
-      idToken: googleAuth.idToken,
-    );
+      final credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
 
       await _auth.signInWithCredential(credential);
-Navigator.pushReplacement(
-  context,
-  MaterialPageRoute(builder: (context) => ProfileScreen()),
-);
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+            builder: (context) => ProfileScreen(
+                email: googleUser.email,
+                profileImage:
+                    googleUser.photoUrl ?? '')), // Pass email and profile image
+      );
     } catch (e) {
       print(e);
       ScaffoldMessenger.of(context).showSnackBar(

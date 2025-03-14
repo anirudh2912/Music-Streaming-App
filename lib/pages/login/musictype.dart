@@ -1,15 +1,55 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/login/singer.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 class MusictypePage extends StatefulWidget {
-  const MusictypePage({super.key});
+  final String email; // Pass the email to save preferences
+
+  const MusictypePage({super.key, required this.email});
 
   @override
   State<MusictypePage> createState() => _MusictypePageState();
 }
 
 class _MusictypePageState extends State<MusictypePage> {
-  List<int> selectedArtists = [];
+  List<int> selectedGenres = [];
+  final List<String> genres = [
+    "Pop",
+    "Rock",
+    "Hip-Hop",
+    "Jazz",
+    "Classical",
+    "Country",
+    "Reggae",
+    "Electronic",
+    "Bollywood",
+    "K-Pop",
+    "Latin",
+    "Afrobeats",
+  ];
+
+  Future<void> _savePreferences() async {
+    try {
+      await FirebaseFirestore.instance
+          .collection('preferences')
+          .doc(widget.email)
+          .set({
+        'selectedGenres': selectedGenres.map((index) => genres[index]).toList(),
+      });
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (context) => SingerPage(email: widget.email)),
+      );
+    } catch (e) {
+      print(e);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Preferences save failed: $e")),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -19,9 +59,9 @@ class _MusictypePageState extends State<MusictypePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(height: 45,),
+              SizedBox(height: 45),
               Text(
-                "Choose atleast 5 Music",
+                "Choose at least 5 Music Types",
                 style: TextStyle(
                     color: Colors.white,
                     fontSize: 26,
@@ -34,85 +74,87 @@ class _MusictypePageState extends State<MusictypePage> {
                     fontSize: 26,
                     fontWeight: FontWeight.w600),
               ),
-              SizedBox(
-                height: 20,
-              ),
+              SizedBox(height: 20),
               GridView.builder(
-                itemCount: 8,
+                itemCount: genres.length,
                 shrinkWrap: true,
+                physics: NeverScrollableScrollPhysics(), // Disable scrolling
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    mainAxisExtent: 75,
-                    mainAxisSpacing: 20,
-                    crossAxisSpacing: 20,
-                    crossAxisCount: 2),
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 10, // Adjust spacing between boxes
+                  crossAxisSpacing: 10, // Adjust spacing between boxes
+                  childAspectRatio:
+                      2, // Adjust the aspect ratio for width/height
+                ),
                 itemBuilder: (BuildContext context, int index) {
-                  final bool isSelected = selectedArtists.contains(index);
+                  final bool isSelected = selectedGenres.contains(index);
 
                   return GestureDetector(
                     onTap: () {
                       setState(() {
                         if (isSelected) {
-                          selectedArtists.remove(index);
+                          selectedGenres.remove(index);
                         } else {
-                          selectedArtists.add(index);
+                          if (selectedGenres.length < 5) {
+                            selectedGenres.add(index);
+                          }
                         }
                       });
                     },
                     child: Container(
-                      padding: EdgeInsets.all(12),
+                      padding:
+                          EdgeInsets.all(8), // Adjust padding for smaller boxes
                       alignment: Alignment.centerLeft,
                       decoration: BoxDecoration(
-                          image: DecorationImage(
-                            opacity: isSelected ? 0.5 : 1,
-                            image: AssetImage("lib/assets/hindi music.png"),
-                            fit: BoxFit.cover,
-                          ),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                              color: isSelected
-                                  ? Colors.white
-                                  : Colors.transparent,
-                              width: isSelected ? 2 : 0)),
+                        image: DecorationImage(
+                          image: AssetImage(
+                              "lib/assets/hindi music.png"), // Keep the existing image
+                          fit: BoxFit.cover,
+                          colorFilter: isSelected
+                              ? ColorFilter.mode(Colors.black.withOpacity(0.5),
+                                  BlendMode.darken)
+                              : null,
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                       child: Text(
-                        "Hindi",
+                        genres[index],
                         style: TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.w600),
+                            fontSize: 16, // Adjust font size if needed
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white),
                       ),
                     ),
                   );
                 },
               ),
-              SizedBox(
-                height: 45,
-              ),
-              selectedArtists.length > 4
+              SizedBox(height: 20),
+              selectedGenres.length >= 5
                   ? Center(
-                      child: SizedBox(
-                        height: 46,
-                        width: 156,
-                        child: ElevatedButton(
-                          onPressed: () {
-                            Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => SingerPage(),
-                                ));
-                          },
-                          style: ElevatedButton.styleFrom(
-                              padding: EdgeInsets.symmetric(
-                                  horizontal: 20, vertical: 10),
-                              backgroundColor: Color(0xFFE817BB)),
-                          child: Text(
-                            "Continue",
-                            style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 18,
-                                color: Colors.white),
+                      // Center the button
+                      child: ElevatedButton(
+                        onPressed: _savePreferences,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor:
+                              Color(0xFFE817BB), // Set the button color
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 40, vertical: 12), // Adjust padding
+                          shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(30), // Rounded corners
+                          ),
+                        ),
+                        child: Text(
+                          "Continue",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),
                     )
-                  : SizedBox(),
+                  : SizedBox(), // Button only shows if 5 genres are selected
             ],
           ),
         ),
