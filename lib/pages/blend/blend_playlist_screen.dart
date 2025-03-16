@@ -6,43 +6,71 @@ class BlendPlaylistScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Color.fromARGB(255, 24, 8, 45),
       appBar: AppBar(
-        backgroundColor: Colors.grey[300],
+        backgroundColor: const Color.fromARGB(255, 255, 255, 0),
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.pop(context),
+        toolbarHeight: 56, // Standard height
+        leading: Container(
+          margin: EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: Colors.black,
+          ),
+          child: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            onPressed: () => Navigator.pop(context),
+          ),
         ),
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: double.infinity,
-            height: 120,
-            color: Colors.grey[300], // Placeholder for image
-            alignment: Alignment.topLeft,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 30),
-              child: const Text(
-                "Eliza+RB",
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black,
+            width: MediaQuery.of(context).size.width,
+            height: 120, // More compact height
+            decoration: BoxDecoration(
+              color: const Color.fromARGB(255, 255, 255, 0),
+            ),
+            child: Stack(
+              fit: StackFit.expand, // Make stack fill the container
+              alignment: Alignment.center,
+              children: [
+                // Background color for any potential gaps
+                Container(color: const Color.fromARGB(255, 255, 255, 0)),
+
+                // Image that stretches edge to edge
+                Image.asset(
+                  "lib/assets/blend_image.jpg",
+                  width: double.infinity,
+                  fit: BoxFit.cover,
                 ),
-              ),
+
+                // Centered text overlay
+                Positioned(
+                  top: 10,
+                  child: Center(
+                    child: const Text(
+                      "Eliza + RB",
+                      style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           const Padding(
             padding: EdgeInsets.all(16),
             child: Text(
-              "Your Blend Music For Eliza+RB",
+              "Your Blend Music For Eliza + RB",
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w500,
-                color: Colors.black,
+                color: Colors.white,
               ),
             ),
           ),
@@ -61,7 +89,7 @@ class BlendPlaylistScreen extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
-                    color: Colors.black,
+                    color: Colors.white,
                   ),
                 ),
               ],
@@ -72,16 +100,16 @@ class BlendPlaylistScreen extends StatelessWidget {
             child: Row(
               children: [
                 IconButton(
-                  icon: const Icon(Icons.share_outlined, color: Colors.black),
+                  icon: const Icon(Icons.share_outlined, color: Colors.white),
                   onPressed: () {},
                 ),
                 IconButton(
                   icon:
-                      const Icon(Icons.download_outlined, color: Colors.black),
+                      const Icon(Icons.download_outlined, color: Colors.white),
                   onPressed: () {},
                 ),
                 IconButton(
-                  icon: const Icon(Icons.more_vert, color: Colors.black),
+                  icon: const Icon(Icons.more_vert, color: Colors.white),
                   onPressed: () {},
                 ),
                 Spacer(),
@@ -117,8 +145,8 @@ class BlendPlaylistScreen extends StatelessWidget {
                           height: 40,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(4),
-                            color: Colors.grey[300],
                           ),
+                          child: Image.asset('lib/assets/arijit.jpg'),
                         ),
                         const SizedBox(width: 16),
                         Column(
@@ -126,17 +154,17 @@ class BlendPlaylistScreen extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: const [
                             Text(
-                              'On My Way',
+                              'Kasturi',
                               style: TextStyle(
-                                  color: Colors.black,
+                                  color: Colors.white,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500),
                             ),
                             SizedBox(height: 1),
                             Text(
-                              'Alan Walker, Sabrina Carpenter, Farruko',
+                              'Arijit singh, Pritam',
                               style:
-                                  TextStyle(color: Colors.black, fontSize: 9),
+                                  TextStyle(color: Colors.white, fontSize: 9),
                             ),
                           ],
                         ),

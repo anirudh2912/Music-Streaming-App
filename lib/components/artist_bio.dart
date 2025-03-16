@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:provider/provider.dart';
 
 import '../pages/album.dart';
+import '../providers/music_player_provider.dart';
 
 class ArtistBio extends StatefulWidget {
   final Map<String, dynamic> artistData;
@@ -18,6 +20,17 @@ class ArtistBio extends StatefulWidget {
 class _ArtistBioState extends State<ArtistBio> {
   bool isExpanded = false;
   final int maxLength = 60;
+  late Stream<QuerySnapshot> _songsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    // Set up the stream once when the widget initializes
+    _songsStream = FirebaseFirestore.instance
+        .collection('nfts')
+        .where('artist', isEqualTo: widget.artistData['stageName'])
+        .snapshots();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -176,13 +189,8 @@ class _ArtistBioState extends State<ArtistBio> {
 
         const SizedBox(height: 10),
 
-        FutureBuilder<QuerySnapshot>(
-          future: FirebaseFirestore.instance
-              .collection('nfts')
-              .where('artist',
-                  isEqualTo:
-                      widget.artistData['stageName']) // Filter by artist name
-              .get(),
+        StreamBuilder<QuerySnapshot>(
+          stream: _songsStream,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const Center(child: CircularProgressIndicator());
@@ -195,16 +203,14 @@ class _ArtistBioState extends State<ArtistBio> {
             final songs = snapshot.data?.docs ?? [];
 
             return ListView.builder(
-              physics:
-                  const NeverScrollableScrollPhysics(), // Disable scrolling
-              shrinkWrap:
-                  true, // Allow ListView to be inside SingleChildScrollView
+              physics: const NeverScrollableScrollPhysics(),
+              shrinkWrap: true,
               itemCount: songs.length,
               itemBuilder: (context, index) {
                 final songData = songs[index].data() as Map<String, dynamic>;
+                final metadata = songData['metadata'] as Map<String, dynamic>;
 
-                // Convert IPFS URL to HTTP URL
-                String imageUrl = songData['image'] ?? 'default_image_url';
+                String imageUrl = metadata['image'] ?? '';
                 if (imageUrl.startsWith('ipfs://')) {
                   imageUrl =
                       imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
@@ -233,13 +239,23 @@ class _ArtistBioState extends State<ArtistBio> {
                         ),
                       ),
                       title: Text(
-                        songData['name'] ?? 'Unknown Song',
+                        metadata['name'] ?? 'Unknown Song',
                         style: const TextStyle(color: Colors.white),
                       ),
                       subtitle: Text(
                         songData['artist'] ?? 'Unknown Artist',
                         style: const TextStyle(color: Colors.white70),
                       ),
+                      onTap: () {
+                        // Use Provider without listening to changes
+                        Provider.of<MusicPlayerProvider>(context, listen: false)
+                            .playSong(
+                          metadata['name'] ?? 'Unknown Song',
+                          songData['artist'] ?? 'Unknown Artist',
+                          imageUrl,
+                          songData['musicFileUrl'] ?? '',
+                        );
+                      },
                     ),
                   ),
                 );

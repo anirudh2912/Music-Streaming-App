@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/playlist_screen.dart';
+import 'package:websonix/pages/playlist_detail.dart';
 
 class CreatePlaylist extends StatelessWidget {
-  const CreatePlaylist({super.key});
+  CreatePlaylist({super.key});
+  final TextEditingController _controller = TextEditingController();
 
   @override
   Widget build(BuildContext context) {
@@ -25,10 +27,10 @@ class CreatePlaylist extends StatelessWidget {
                 Divider(
                   color: Colors.transparent,
                 ),
-                // TextField(),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: TextField(
+                    controller: _controller,
                     decoration: InputDecoration(
                       hintText: "My Playlist",
                       hintStyle: TextStyle(
@@ -51,14 +53,12 @@ class CreatePlaylist extends StatelessWidget {
                     textAlign: TextAlign.center, // Center the text
                   ),
                 ),
-
                 Divider(
                   color: Colors.transparent,
                 ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    // OutlinedButton(onPressed: (){}, child: Text('Cancel'),),
                     OutlinedButton(
                       onPressed: () {},
                       style: OutlinedButton.styleFrom(
@@ -68,8 +68,6 @@ class CreatePlaylist extends StatelessWidget {
                           borderRadius:
                               BorderRadius.circular(30), // Rounded edges
                         ),
-                        // padding: EdgeInsets.symmetric(
-                        //     horizontal: 30, vertical: 12), // Button padding
                       ),
                       child: Text(
                         'Cancel',
@@ -77,7 +75,6 @@ class CreatePlaylist extends StatelessWidget {
                             color: Colors.white, fontSize: 18), // White text
                       ),
                     ),
-
                     SizedBox(
                       width: 20,
                     ),
@@ -86,7 +83,17 @@ class CreatePlaylist extends StatelessWidget {
                         backgroundColor: Colors.pink,
                       ),
                       onPressed: () {
-                        Navigator.pop(context, "Playlist Created");
+                        // Navigate to the PlaylistDetail screen with the playlist name
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => PlaylistDetail(
+                              playlistName: _controller.text.isEmpty
+                                  ? "My Playlist"
+                                  : _controller.text,
+                            ),
+                          ),
+                        );
                       },
                       child: Text(
                         'Create',

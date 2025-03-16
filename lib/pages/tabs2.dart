@@ -6,6 +6,7 @@ import 'package:websonix/pages/blend/blend_screen.dart';
 import 'package:websonix/pages/explorePage.dart';
 import 'package:websonix/pages/homepage.dart';
 import 'package:websonix/pages/create_playlist.dart';
+import 'package:websonix/pages/library/my_library.dart';
 import 'package:websonix/pages/prompttp/prompt_to_playlist.dart';
 import '../components/premium_button_appbar.dart';
 import 'superListenerScreen.dart';
@@ -23,81 +24,101 @@ class _TabsScreenState extends State<TabsScreen> {
   final List<Widget> Screens = [
     const Homepage(),
     ExplorePage(),
-    Homepage(),
-    Homepage()
+    const MyLibrary(),
+    const MyLibrary(),
+    const MyLibrary()
   ];
 
   void _onItemTapped(int index) {
     if (index == 2) {
       showModalBottomSheet(
-        isScrollControlled: true,
         context: context,
+        isScrollControlled: true,
         isDismissible: true,
         enableDrag: true,
         backgroundColor: Color(0xFF362551),
-        shape: RoundedRectangleBorder(
+        shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
         barrierColor: Colors.black54,
-        builder: (context) => Container(
-          height: MediaQuery.of(context).size.height * 0.5,
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: Colors.white54,
-                    borderRadius: BorderRadius.circular(2),
+        useRootNavigator: true,
+        builder: (BuildContext context) {
+          return SafeArea(
+            child: Container(
+              height: MediaQuery.of(context).size.height * 0.5,
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 16),
+                      decoration: BoxDecoration(
+                        color: Colors.white54,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
                   ),
-                ),
+                  VibeComponents(
+                    title: 'Playlist',
+                    onTap: () {
+                      Navigator.pop(context); // Close the modal
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => CreatePlaylist(),
+                        ),
+                      );
+                    },
+                  ),
+                  VibeComponents(
+                    title: 'Blend',
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const BlendScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  VibeComponents(
+                    title: 'Jam',
+                    onTap: () {
+                      Navigator.pop(context); // Close the modal
+                      // Add your navigation logic here if needed
+                    },
+                  ),
+                  VibeComponents(
+                    title: 'Prompt - to - Playlist',
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const PromptToPlaylist(),
+                        ),
+                      );
+                    },
+                  ),
+                  VibeComponents(
+                    title: 'AI DJ',
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (context) => AiDjScreen()));
+                    },
+                  ),
+                ],
               ),
-              VibeComponents(
-                title: 'Playlist',
-                onTap: () {},
-              ),
-              VibeComponents(
-                title: 'Blend',
-                onTap: () {
-                  Navigator.pop(context);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const BlendScreen(),
-                    ),
-                  );
-                },
-              ),
-              VibeComponents(
-                title: 'Jam',
-                onTap: () {},
-              ),
-              VibeComponents(
-                title: 'Prompt - to - Playlist',
-                onTap: () {
-                  Navigator.pop(context);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const PromptToPlaylist(),
-                    ),
-                  );
-                },
-              ),
-              VibeComponents(
-                title: 'AI DJ',
-                onTap: () {
-                  Navigator.push(context,
-                      MaterialPageRoute(builder: (context) => AiDjScreen()));
-                },
-              ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       );
     } else {
       setState(() {

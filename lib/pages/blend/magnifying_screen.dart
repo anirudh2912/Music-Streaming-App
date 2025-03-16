@@ -3,29 +3,33 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/blend/blend_success_screen.dart';
 
-class MagnifyingScreen extends StatefulWidget {
-  const MagnifyingScreen({super.key});
+class MagnifyingScreen extends StatelessWidget {
+  final double matchPercentage;
+  final String senderUsername;
+  final String currentUserEmail;
 
-  @override
-  State<MagnifyingScreen> createState() => _MagnifyingScreenState();
-}
-
-class _MagnifyingScreenState extends State<MagnifyingScreen> {
-  @override
-  void initState() {
-    super.initState();
-    Future.delayed(const Duration(seconds: 5), () {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const BlendSuccessScreen()),
-      );
-    });
-  }
+  const MagnifyingScreen({
+    super.key,
+    required this.matchPercentage,
+    required this.senderUsername,
+    required this.currentUserEmail,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final double screenWidth = MediaQuery.of(context).size.width;
-    final double screenHeight = MediaQuery.of(context).size.height;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future.delayed(const Duration(seconds: 5), () {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => BlendSuccessScreen(
+              senderUsername: senderUsername,
+              currentUserEmail: currentUserEmail,
+            ),
+          ),
+        );
+      });
+    });
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -33,19 +37,23 @@ class _MagnifyingScreenState extends State<MagnifyingScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Text(
-              "You two meet right in the middle",
-              style: TextStyle(
+            Text(
+              matchPercentage > 85
+                  ? "You have an amazing connection!"
+                  : matchPercentage >= 45 && matchPercentage <= 65
+                      ? "You two meet right in the middle"
+                      : "You might have different tastes",
+              style: const TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w500,
                 color: Color(0xFFE817BB),
               ),
             ),
-            SizedBox(height: screenHeight * 0.02),
+            const SizedBox(height: 20),
             _MagnifyingProgressIndicator(
-              percentage: 70,
-              screenWidth: screenWidth,
-              screenHeight: screenHeight,
+              percentage: matchPercentage,
+              screenWidth: MediaQuery.of(context).size.width,
+              screenHeight: MediaQuery.of(context).size.height,
             ),
           ],
         ),

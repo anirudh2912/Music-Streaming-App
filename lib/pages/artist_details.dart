@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/components/artist_bio.dart';
 import 'package:websonix/components/artist_crowdfunding.dart';
+import 'package:provider/provider.dart';
+import 'package:websonix/providers/music_player_provider.dart';
 
 class ArtistDetails extends StatefulWidget {
   final String artistName;
@@ -25,100 +27,108 @@ class _ArtistDetailsState extends State<ArtistDetails> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.artistName), // Use the artist name passed
+        title: Text(widget.artistName),
       ),
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(10.0),
-          child: Column(
-            children: [
-              // Row for Profile Image and Artist Name
-              Row(
-                children: [
-                  // Profile Image
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(50), // Circular image
-                    child: Image.network(
-                      widget.artistImage, // Use the artist image passed
-                      width: 80,
-                      height: 80,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) {
-                        return Container(
-                          width: 80,
-                          height: 80,
-                          color: Colors.grey,
-                          child: const Icon(Icons.error),
-                        );
-                      },
-                    ),
-                  ),
-                  SizedBox(width: 12), // Spacing
-
-                  // Artist Name
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          "Artist", // Add the "Artist" label
-                          style: TextStyle(
+      body: Consumer<MusicPlayerProvider>(
+        builder: (context, musicPlayer, child) {
+          return SingleChildScrollView(
+            padding: EdgeInsets.only(
+              left: 10.0,
+              right: 10.0,
+              top: 10.0,
+              bottom: musicPlayer.currentSongName != null ? 90.0 : 10.0,
+            ),
+            child: Column(
+              children: [
+                // Row for Profile Image and Artist Name
+                Row(
+                  children: [
+                    // Profile Image
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(50), // Circular image
+                      child: Image.network(
+                        widget.artistImage, // Use the artist image passed
+                        width: 80,
+                        height: 80,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) {
+                          return Container(
+                            width: 80,
+                            height: 80,
                             color: Colors.grey,
-                            fontSize: 14,
-                          ),
-                        ),
-                        Text(
-                          widget.artistName, // Use the artist name passed
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        Row(
-                          children: [
-                            Icon(Icons.verified, color: Colors.blue, size: 18),
-                            SizedBox(width: 5),
-                            Text(
-                              "Verified Artist", // Add the "Verified Artist" label
-                              style:
-                                  TextStyle(color: Colors.white, fontSize: 14),
-                            ),
-                          ],
-                        ),
-                        SizedBox(height: 5), // Spacing
-                        Row(
-                          children: [
-                            _buildButton("Tip Now", Icons.attach_money),
-                            SizedBox(width: 8),
-                            _buildButton("SuperFan", null),
-                          ],
-                        ),
-                      ],
+                            child: const Icon(Icons.error),
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              SizedBox(height: 20), // Spacing
+                    SizedBox(width: 12), // Spacing
 
-              // Tabs for Bio and Crowdfunding
-              Row(
-                children: [
-                  _buildTab("Bio", 0),
-                  const SizedBox(width: 16),
-                  _buildTab("Crowdfunding", 1),
-                ],
-              ),
-              const SizedBox(height: 10),
+                    // Artist Name
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            "Artist", // Add the "Artist" label
+                            style: TextStyle(
+                              color: Colors.grey,
+                              fontSize: 14,
+                            ),
+                          ),
+                          Text(
+                            widget.artistName, // Use the artist name passed
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Row(
+                            children: [
+                              Icon(Icons.verified,
+                                  color: Colors.blue, size: 18),
+                              SizedBox(width: 5),
+                              Text(
+                                "Verified Artist", // Add the "Verified Artist" label
+                                style: TextStyle(
+                                    color: Colors.white, fontSize: 14),
+                              ),
+                            ],
+                          ),
+                          SizedBox(height: 5), // Spacing
+                          Row(
+                            children: [
+                              _buildButton("Tip Now", Icons.attach_money),
+                              SizedBox(width: 8),
+                              _buildButton("SuperFan", null),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: 20), // Spacing
 
-              // Content Section
-              selectedIndex == 0
-                  ? ArtistBio(
-                      artistData: widget.artistData) // Pass artistData here
-                  : ArtistCrowdfunding(),
-            ],
-          ),
-        ),
+                // Tabs for Bio and Crowdfunding
+                Row(
+                  children: [
+                    _buildTab("Bio", 0),
+                    const SizedBox(width: 16),
+                    _buildTab("Crowdfunding", 1),
+                  ],
+                ),
+                const SizedBox(height: 10),
+
+                // Content Section
+                selectedIndex == 0
+                    ? ArtistBio(
+                        artistData: widget.artistData) // Pass artistData here
+                    : ArtistCrowdfunding(),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
