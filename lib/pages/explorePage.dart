@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:websonix/pages/voicechat.dart';
 import '../pages/game/quiz.dart';
-import 'game/live_room.dart';
+import 'live_room.dart';
+import 'dummy2.dart';
+import 'music_room.dart';
 
 class ExplorePage extends StatefulWidget {
   @override
@@ -143,9 +146,10 @@ class _ExplorePageState extends State<ExplorePage> {
         if (title == "Games") {
           Navigator.push(
             context,
-            MaterialPageRoute(builder: (context) => const QuizScreen()),
+            MaterialPageRoute(
+                builder: (context) => const GamesSelectionScreen()),
           );
-        } else if (title == "Live Events") {
+        } else if (title == "Rooms") {
           Navigator.push(
             context,
             MaterialPageRoute(builder: (context) => const LiveRoomScreen()),
@@ -181,6 +185,46 @@ class _ExplorePageState extends State<ExplorePage> {
         title,
         style: TextStyle(
             color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+      ),
+    );
+  }
+}
+
+class GamesSelectionScreen extends StatelessWidget {
+  const GamesSelectionScreen({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text("Select a Game"),
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            ElevatedButton(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const QuizScreen()),
+                );
+              },
+              child: const Text("Quiz"),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => VoiceChatRoomScreen()),
+                );
+              },
+              child: const Text("Antakshari"),
+            ),
+          ],
+        ),
       ),
     );
   }

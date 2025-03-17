@@ -1,2 +1,0 @@
-C:/Users/ray79/OneDrive/Desktop/Mian/Websonix_flutter/android/app/.cxx/RelWithDebInfo/3oi5k4f5/x86_64/CMakeFiles/edit_cache.dir
-C:/Users/ray79/OneDrive/Desktop/Mian/Websonix_flutter/android/app/.cxx/RelWithDebInfo/3oi5k4f5/x86_64/CMakeFiles/rebuild_cache.dir

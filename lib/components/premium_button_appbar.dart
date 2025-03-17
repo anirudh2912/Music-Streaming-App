@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:websonix/pages/login/signup.dart';
+import 'package:websonix/pages/superListenerScreen.dart';
 
 class PremiumButton extends StatelessWidget {
   const PremiumButton({super.key});
@@ -10,7 +10,7 @@ class PremiumButton extends StatelessWidget {
       onPressed: () {
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (context) => SignupPage()),
+          MaterialPageRoute(builder: (context) => SuperlistenerScreen()),
         );
       },
       style: ElevatedButton.styleFrom(

@@ -1,30 +1,24 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-// import 'package:websonix/pages/becomesuperfan.dart';
-import 'package:websonix/pages/login/signup.dart';
-// import 'package:websonix/pages/login/superlistner.dart';
-// import 'package:websonix/pages/reward.dart';
-// import 'package:websonix/pages/superListenerScreen.dart';
-// import 'package:websonix/pages/superartist.dart';
-// import 'package:websonix/pages/superfan.dart';
-import 'pages/homepage.dart';
+import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:firebase_core/firebase_core.dart';
-import 'pages/tabs2.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import 'firebase_options.dart';
-import 'package:app_links/app_links.dart';
-import 'package:websonix/pages/blend/join_blend_screen.dart';
 import 'package:provider/provider.dart';
 import 'providers/music_player_provider.dart';
-import 'components/music_player_bar.dart';
+import 'pages/login/signup.dart';
+import 'pages/homepage.dart';
 import 'pages/tabs2.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:app_links/app_links.dart';
+import 'package:websonix/services/stream_token_service.dart';
+import 'package:websonix/components/music_player_bar.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
-
-void main() async {
+// Custom token service
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
-    name: "Websonix",
+    name: "WebSoniX",
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
@@ -35,30 +29,23 @@ void main() async {
     ),
   );
 
-  // Listen for incoming links
+  // Listen for incoming links (if needed)
   final appLinks = AppLinks();
   appLinks.uriLinkStream.listen((Uri? uri) {
-    if (uri != null && uri.pathSegments.contains('joinblend')) {
-      String? username = uri.queryParameters['username'];
-      navigatorKey.currentState?.push(
-        MaterialPageRoute(
-          builder: (context) => JoinBlendScreen(username: username),
-        ),
-      );
-    }
+    // Handle deep links here if necessary.
   });
 }
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: navigatorKey,
       title: 'WebSoniX',
       theme: ThemeData(
+        scaffoldBackgroundColor: const Color(0xFF140A20),
         textTheme: const TextTheme(
           bodyLarge: TextStyle(color: Colors.white),
           bodyMedium: TextStyle(color: Colors.white),
@@ -69,7 +56,6 @@ class MyApp extends StatelessWidget {
           titleTextStyle: TextStyle(color: Colors.white),
           iconTheme: IconThemeData(color: Colors.white),
         ),
-        scaffoldBackgroundColor: const Color(0xFF140A20),
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
         useMaterial3: true,
       ),
@@ -81,6 +67,8 @@ class MyApp extends StatelessWidget {
               child ?? const SizedBox.shrink(),
               Consumer<MusicPlayerProvider>(
                 builder: (context, musicPlayer, _) {
+                  // Debugging: Print to check how many times this is called
+                  print("MusicPlayerProvider rebuild called");
                   if (musicPlayer.currentSongName != null) {
                     return Positioned(
                       left: 16,
@@ -102,10 +90,61 @@ class MyApp extends StatelessWidget {
           ),
         );
       },
-      home: const TabsScreen(),
-      // home: MusicApp(),
+      home: FutureBuilder<Widget>(
+        future: _getInitialScreen(), // Call the async method here
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+                child: CircularProgressIndicator()); // Show loading indicator
+          } else if (snapshot.hasError) {
+            return const Center(child: Text('Error loading screen'));
+          } else {
+            return snapshot.data!; // Return the widget from the future
+          }
+        },
+      ),
     );
   }
-}
 
-// Navigator.push(context, MaterialPageRoute(builder: (context) => PlaylistScreen()));
+  Future<Widget> _getInitialScreen() async {
+    final user = firebase_auth.FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      // User is not logged in, show signup screen
+      return const SignupPage();
+    } else {
+      // User is logged in, authenticate with Stream Video
+      await _authenticateWithStream(user);
+      // Navigate to Tabs2 after login
+      return TabsScreen(); // Pass the user's email to Tabs2
+    }
+  }
+
+  Future<void> _authenticateWithStream(firebase_auth.User user) async {
+    String userId = user.uid;
+    String userName = user.displayName ?? 'Test User';
+
+    // Generate a valid custom JWT using your API secret.
+    final customToken = StreamTokenService.generateStreamToken(
+      userId: userId,
+      apiKey: '4qn5ju5appyz',
+      apiSecret:
+          'hzr4a6wysytn9aakke6wr2e4vducs8jgxzhgvsgv43dttzc3x8ampydcdxj9ny27',
+    );
+
+    // Initialize the Stream Video client using the custom token.
+    final client = stream_video.StreamVideo(
+      '4qn5ju5appyz', // Your API key.
+      user: stream_video.User(
+        info: stream_video.UserInfo(
+          name: userName,
+          id: userId,
+          role: 'user',
+        ),
+      ),
+      userToken: customToken,
+    );
+
+    print('Authenticated with Stream Video as user: $userName (ID: $userId)');
+  }
+}

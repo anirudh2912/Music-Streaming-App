@@ -1,2 +1,0 @@
-F:/Intern/Websonix_flutter/android/app/.cxx/Debug/3w6u1s6s/armeabi-v7a/CMakeFiles/edit_cache.dir
-F:/Intern/Websonix_flutter/android/app/.cxx/Debug/3w6u1s6s/armeabi-v7a/CMakeFiles/rebuild_cache.dir

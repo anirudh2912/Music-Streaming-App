@@ -3,7 +3,6 @@ import 'package:marquee/marquee.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../components/playlist_card.dart';
 import '../pages/artist_details.dart';
-import '../components/music_player_bar.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:provider/provider.dart';
 import '../providers/music_player_provider.dart';
@@ -185,6 +184,9 @@ class _HomepageState extends State<Homepage> {
               ],
             ),
           ),
+          Consumer<MusicPlayerProvider>(builder: (context, musicPlayer, _) {
+            return const SizedBox.shrink();
+          }),
         ],
       ),
     );
@@ -205,7 +207,7 @@ class _HomepageState extends State<Homepage> {
 
     return GestureDetector(
       onTap: () {
-        // Update to use the provider
+        // Update the MusicPlayerProvider with the selected song details
         context.read<MusicPlayerProvider>().playSong(
               songName,
               artistName,
@@ -257,7 +259,7 @@ class _HomepageState extends State<Homepage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    metadata['name'] ?? 'Unknown',
+                    songName,
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w600,
@@ -320,9 +322,9 @@ class _HomepageState extends State<Homepage> {
                       }
                     },
                     child: Text(
-                      data['artist'] ?? 'Unknown Artist',
+                      artistName,
                       style: const TextStyle(
-                        color: Color(0xFF706687), // Keep the original color
+                        color: Color(0xFF706687),
                         fontSize: 14,
                       ),
                       overflow: TextOverflow.ellipsis,

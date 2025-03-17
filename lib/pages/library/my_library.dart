@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:websonix/pages/playlist_detail.dart';
+import 'PlaylistDetailsPage.dart';
 
 class MyLibrary extends StatefulWidget {
   const MyLibrary({super.key});
@@ -29,12 +31,14 @@ class _MyLibraryState extends State<MyLibrary> {
           .get();
 
       setState(() {
-        playlists = snapshot.docs
-            .map((doc) => {
-                  'name': doc['name'],
-                  'image': 'lib/assets/goa.jpg', // Keep the image path as is
-                })
-            .toList();
+        playlists = snapshot.docs.map((doc) {
+          return {
+            'id': doc.id,
+            'name': doc['name'],
+            'image': 'lib/assets/goa.jpg', // Or however you store the image
+            'songs': doc['songs'] ?? [], // <-- Include the array of song IDs
+          };
+        }).toList();
       });
     }
   }
@@ -105,35 +109,6 @@ class _MyLibraryState extends State<MyLibrary> {
     }
   }
 
-  Widget _buildMyCollection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('My Collection', style: TextStyle(color: Colors.white)),
-        // Display the playlists
-        for (var playlist in playlists)
-          ListTile(
-            leading: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.asset(
-                playlist['image'], // Use the image path
-                width: 50,
-                height: 50,
-                fit: BoxFit.cover,
-              ),
-            ),
-            title: Text(
-              playlist['name'], // Display the playlist name
-              style: TextStyle(color: Colors.white),
-            ),
-            subtitle: Text(
-              'Playlist | ${playlists.length} songs', // Example subtitle
-              style: TextStyle(color: Colors.grey),
-            ),
-          ),
-      ],
-    );
-  }
 }
 
 class SongsView extends StatelessWidget {
@@ -235,22 +210,23 @@ class PlaylistView extends StatelessWidget {
 
   const PlaylistView({super.key, required this.playlists});
 
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildSectionHeader('Recently Played'),
-          _buildPlaylistGrid(2),
-          _buildSectionHeader('My Collection'),
-          _buildMyCollection(),
-          _buildLikedSongsSection(),
-          SizedBox(height: 16),
-        ],
-      ),
-    );
-  }
+@override
+Widget build(BuildContext context) {
+  return SingleChildScrollView(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionHeader('Recently Played'),
+        _buildPlaylistGrid(2),
+        _buildSectionHeader('My Collection'),
+        _buildMyCollection(context), // Pass context here
+        _buildLikedSongsSection(),
+        SizedBox(height: 16),
+      ],
+    ),
+  );
+}
+
 
   Widget _buildSectionHeader(String title) {
     return Padding(
@@ -290,34 +266,42 @@ class PlaylistView extends StatelessWidget {
     );
   }
 
-  Widget _buildMyCollection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Display the playlists
-        for (var playlist in playlists)
-          ListTile(
-            leading: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.asset(
-                playlist['image'], // Use the image path
-                width: 50,
-                height: 50,
-                fit: BoxFit.cover,
-              ),
-            ),
-            title: Text(
-              playlist['name'], // Display the playlist name
-              style: TextStyle(color: Colors.white),
-            ),
-            subtitle: Text(
-              'Playlist | ${playlists.length} songs', // Example subtitle
-              style: TextStyle(color: Colors.grey),
+Widget _buildMyCollection(BuildContext context) {
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (var playlist in playlists)
+        ListTile(
+          leading: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.asset(
+              playlist['image'], // Use the image path
+              width: 50,
+              height: 50,
+              fit: BoxFit.cover,
             ),
           ),
-      ],
-    );
-  }
+          title: Text(
+            playlist['name'], // Display the playlist name
+            style: TextStyle(color: Colors.white),
+          ),
+          subtitle: Text(
+            'Playlist | ${playlist['songs'].length} songs', // Example subtitle
+            style: TextStyle(color: Colors.grey),
+          ),
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => PlaylistDetailsPage(playlist: playlist),
+              ),
+            );
+          },
+        ),
+    ],
+  );
+}
+
 
   Widget _buildLikedSongsSection() {
     return Column(

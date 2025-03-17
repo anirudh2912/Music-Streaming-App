@@ -14,7 +14,18 @@ class MusicPlayerProvider extends ChangeNotifier {
     currentArtistName = artistName;
     currentImageUrl = imageUrl;
     currentMusicFileUrl = musicFileUrl;
-    notifyListeners();
+
+    // Play the song
+    audioPlayer.setSource(UrlSource(musicFileUrl));
+    audioPlayer.resume();
+
+    notifyListeners(); // Notify listeners to update the UI
+  }
+
+  void stopSong() {
+    audioPlayer.stop();
+    currentSongName = null; // Clear the current song when stopped
+    notifyListeners(); // Notify listeners to update the UI
   }
 
   @override

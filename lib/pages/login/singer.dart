@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../homepage.dart';
 
 class SingerPage extends StatefulWidget {
   final String email; // Pass the email to save preferences
@@ -40,7 +41,11 @@ class _SingerPageState extends State<SingerPage> {
             selectedArtists.map((index) => artists[index]).toList(),
       });
 
-      // Navigate to the next screen or show a success message
+      // Navigate to the homepage after saving preferences
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => const Homepage()),
+      );
     } catch (e) {
       print(e);
       ScaffoldMessenger.of(context).showSnackBar(
