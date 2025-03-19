@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
+import 'package:websonix/pages/splash_screen/splash_screen_for_signup.dart';
+import 'package:websonix/pages/splash_screen/splash_screen_for_user.dart';
 import 'firebase_options.dart';
 import 'package:provider/provider.dart';
 import 'providers/music_player_provider.dart';
@@ -18,7 +20,6 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
-    name: "WebSoniX",
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
@@ -111,12 +112,12 @@ class MyApp extends StatelessWidget {
 
     if (user == null) {
       // User is not logged in, show signup screen
-      return const SignupPage();
+      return const SplashScreenForSignup();
     } else {
       // User is logged in, authenticate with Stream Video
       await _authenticateWithStream(user);
       // Navigate to Tabs2 after login
-      return TabsScreen(); // Pass the user's email to Tabs2
+      return SplashScreenForUser(); // Pass the user's email to Tabs2
     }
   }
 

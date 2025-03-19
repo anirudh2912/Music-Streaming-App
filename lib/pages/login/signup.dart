@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:lottie/lottie.dart';
 import 'package:websonix/pages/homepage.dart'; // Import the Homepage
 import 'package:websonix/pages/login/singer.dart'; // Import the SingerPage
 import 'package:websonix/services/stream_token_service.dart'; // Import the Stream Token Service
@@ -117,9 +118,7 @@ class _SignupPageState extends State<SignupPage> {
       // Navigate to Tabs2 after Google login
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(
-            builder: (context) =>
-                TabsScreen()), // Pass the email
+        MaterialPageRoute(builder: (context) => TabsScreen()), // Pass the email
       );
     } catch (e) {
       print(e);
@@ -161,81 +160,158 @@ class _SignupPageState extends State<SignupPage> {
 
   @override
   Widget build(BuildContext context) {
+    // MediaQuery implementation
+    final Size screenSize = MediaQuery.of(context).size;
+    final double screenWidth = screenSize.width;
+    final double screenHeight = screenSize.height;
+
     return Scaffold(
       body: SingleChildScrollView(
         child: Padding(
-          padding: const EdgeInsets.all(16.0),
+          padding: EdgeInsets.all(screenWidth * 0.04), // Responsive padding
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // img
-              SizedBox(height: 83),
+              SizedBox(height: screenHeight * 0.08), // Responsive spacing
               Stack(children: [
-                Image.asset(
-                  'lib/assets/signup.png',
-                  width: 269,
-                  height: 268,
-                ),
-                Positioned(
-                    top: 159,
-                    left: 75,
-                    child: CircleAvatar(
-                      radius: 18,
-                      backgroundColor: Color(0xFFE817BB),
-                      child: Icon(
-                        Icons.play_arrow,
-                        color: Colors.white,
-                      ),
-                    ))
+                Lottie.asset(
+                    'lib/assets/animations/girl_listening_to_music.json',
+                    width: screenWidth * 0.7,
+                    height: screenHeight * 0.25),
               ]),
-              SizedBox(height: 25),
+              SizedBox(height: screenHeight * 0.025),
               Text(
                 "Your Favourite Artist",
                 style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w600,
-                    fontSize: 31),
+                    fontSize: screenWidth * 0.08),
               ),
               Text(
                 "ONLY on WebSoniX",
                 style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w500,
-                    fontSize: 21.92),
+                    fontSize: screenWidth * 0.055),
               ),
-              SizedBox(height: 47),
-              TextField(
-                onChanged: (value) {
-                  email = value;
-                },
-                decoration: InputDecoration(
-                  hintText: "Email",
-                  border: OutlineInputBorder(),
+              SizedBox(height: screenHeight * 0.045),
+              Container(
+                width: screenWidth * 0.9,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  color: Colors.white.withOpacity(0.1),
+                ),
+                child: TextField(
+                  onChanged: (value) {
+                    email = value;
+                  },
+                  style: TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    hintText: "Email",
+                    hintStyle: TextStyle(color: Colors.white70),
+                    prefixIcon: Icon(Icons.email, color: Colors.white70),
+                    border: InputBorder.none,
+                    contentPadding:
+                        EdgeInsets.symmetric(vertical: 16, horizontal: 10),
+                  ),
                 ),
               ),
-              SizedBox(height: 16),
-              TextField(
-                onChanged: (value) {
-                  password = value;
-                },
-                obscureText: true,
-                decoration: InputDecoration(
-                  hintText: "Password",
-                  border: OutlineInputBorder(),
+              SizedBox(height: screenHeight * 0.02),
+              Container(
+                width: screenWidth * 0.9,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  color: Colors.white.withOpacity(0.1),
+                ),
+                child: TextField(
+                  onChanged: (value) {
+                    password = value;
+                  },
+                  obscureText: true,
+                  style: TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    hintText: "Password",
+                    hintStyle: TextStyle(color: Colors.white70),
+                    prefixIcon: Icon(Icons.lock, color: Colors.white70),
+                    border: InputBorder.none,
+                    contentPadding:
+                        EdgeInsets.symmetric(vertical: 16, horizontal: 10),
+                  ),
                 ),
               ),
-              SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: isLoginMode ? _signInWithEmail : _signUpWithEmail,
-                child: Text(isLoginMode ? "Log In" : "Sign Up"),
+              SizedBox(height: screenHeight * 0.03),
+
+              // Primary Action Button (Login/Signup)
+              GestureDetector(
+                onTap: isLoginMode ? _signInWithEmail : _signUpWithEmail,
+                child: Container(
+                  width: screenWidth * 0.9,
+                  height: screenHeight * 0.06,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [Color(0xFF6A11CB), Color(0xFF2575FC)],
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                    ),
+                    borderRadius: BorderRadius.circular(25),
+                  ),
+                  child: Center(
+                    child: Text(
+                      isLoginMode ? "LOG IN" : "SIGN UP",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: screenWidth * 0.045,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: _signInWithGoogle,
-                child: Text("Continue with Google"),
+
+              SizedBox(height: screenHeight * 0.02),
+
+              // Google Sign-in Button
+              GestureDetector(
+                onTap: _signInWithGoogle,
+                child: Container(
+                  width: screenWidth * 0.9,
+                  height: screenHeight * 0.06,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(25),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.1),
+                        blurRadius: 4,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Image.network(
+                        'https://cdn-icons-png.flaticon.com/512/2991/2991148.png',
+                        height: 24,
+                        width: 24,
+                      ),
+                      SizedBox(width: 10),
+                      Text(
+                        "Continue with Google",
+                        style: TextStyle(
+                          color: Colors.black87,
+                          fontSize: screenWidth * 0.04,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              SizedBox(height: 27),
+
+              SizedBox(height: screenHeight * 0.02),
+
               TextButton(
                 onPressed: () {
                   setState(() {
@@ -243,36 +319,27 @@ class _SignupPageState extends State<SignupPage> {
                         !isLoginMode; // Toggle between login and signup
                   });
                 },
-                child: Text(isLoginMode
-                    ? "Don't have an account? Sign Up"
-                    : "Already have an account? Log In"),
+                child: Text(
+                  isLoginMode
+                      ? "Don't have an account? Sign Up"
+                      : "Already have an account? Log In",
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: screenWidth * 0.035,
+                  ),
+                ),
               ),
-              SizedBox(height: 47),
+
+              SizedBox(height: screenHeight * 0.04),
+
               Divider(
                 color: Color(0xFF656565),
                 thickness: 1,
-                indent: 72.5,
-                endIndent: 72.5,
+                indent: screenWidth * 0.18,
+                endIndent: screenWidth * 0.18,
               ),
-              SizedBox(height: 10),
-              Container(
-                width: 105,
-                height: 46,
-                padding: EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                    border: Border.all(
-                      color: Colors.white,
-                    ),
-                    borderRadius: BorderRadius.circular(23)),
-                child: Center(
-                    child: Text(
-                  "LOG IN",
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600),
-                )),
-              )
+
+              SizedBox(height: screenHeight * 0.01),
             ],
           ),
         ),
