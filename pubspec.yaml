@@ -51,7 +51,6 @@ dependencies:
   firebase_auth: ^5.5.1
   google_sign_in: ^6.3.0
   flutter_facebook_auth: ^7.1.1
-  lottie: ^3.3.1
 
 dev_dependencies:
   flutter_test:
@@ -81,7 +80,6 @@ flutter:
     - lib/assets/sup_listener.png
     - lib/assets/logo.png
     - lib/assets/graph.png
-    - lib/assets/animations/
     - lib/assets/websonix.png
     - lib/assets/am.jpg
     - lib/assets/arijit.webp
