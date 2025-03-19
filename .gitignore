@@ -1,1 +1,12 @@
 .qodo
+
+*.class
+*.lock
+*.log
+
+build/
+.packages
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub/
