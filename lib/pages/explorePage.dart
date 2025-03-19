@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:websonix/pages/reel_feature/preview_item.dart';
+import 'package:websonix/pages/reel_feature/reel_model.dart';
+import 'package:websonix/pages/reel_feature/reels_page.dart';
 import 'package:websonix/pages/voicechat.dart';
 import '../pages/game/quiz.dart';
 import 'live_room.dart';
@@ -76,34 +79,75 @@ class _ExplorePageState extends State<ExplorePage> {
       "lib/assets/sup_listener.png", // Replace with your actual image paths
     ];
 
-    return SizedBox(
-      height: 180,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: List.generate(
-          imageUrls.length,
-          (index) => Container(
-            width: 120,
-            margin: EdgeInsets.only(right: 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              image: DecorationImage(
-                image: AssetImage(imageUrls[index]), // Using local asset images
-                fit: BoxFit.cover, // Ensures the image covers the container
+    final List<ReelModel> reels = [
+    ReelModel(videoPath: 'lib/assets/videos/video1.mp4'),
+    ReelModel(videoPath: 'lib/assets/videos/video2.mp4'),
+    ReelModel(videoPath: 'lib/assets/videos/video3.mp4'),
+  ];
+
+    return 
+
+    SizedBox(
+              height: 180,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                itemCount: reels.length,
+                itemBuilder: (context, index) {
+                  return PreviewItem(
+                    videoPath: reels[index].videoPath,
+                    onTap: () {
+                      // Navigate to full screen reels
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) =>
+                              ReelsPage(reels: reels, initialIndex: index),
+                        ),
+                      );
+                    },
+                  );
+                },
               ),
-            ),
-            child: Align(
-              alignment: Alignment.center,
-              child: Icon(
-                Icons.play_circle_fill,
-                color: Colors.white.withOpacity(0.8),
-                size: 40, // Play button size
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+            );
+    // SizedBox(
+    //   height: 180,
+    //   child: ListView(
+    //     scrollDirection: Axis.horizontal,
+    //     children: List.generate(
+    //       imageUrls.length,
+    //       (index) => GestureDetector(
+    //         onTap: () {
+    //           Navigator.push(
+    //               context,
+    //               PageRouteBuilder(
+    //                 pageBuilder: (context, animation, secondaryAnimation) =>
+    //                     ReelsPage(),
+    //               ));
+    //         },
+    //         child: Container(
+    //           width: 120,
+    //           margin: EdgeInsets.only(right: 10),
+    //           decoration: BoxDecoration(
+    //             borderRadius: BorderRadius.circular(10),
+    //             image: DecorationImage(
+    //               image:
+    //                   AssetImage(imageUrls[index]), // Using local asset images
+    //               fit: BoxFit.cover, // Ensures the image covers the container
+    //             ),
+    //           ),
+    //           child: Align(
+    //             alignment: Alignment.center,
+    //             child: Icon(
+    //               Icons.play_circle_fill,
+    //               color: Colors.white.withOpacity(0.8),
+    //               size: 40, // Play button size
+    //             ),
+    //           ),
+    //         ),
+    //       ),
+    //     ),
+    //   ),
+    // );
   }
 
   Widget _buildBrowseGrid() {
@@ -141,6 +185,22 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   Widget _buildSectionButton(String title) {
+    String img = "lib/assets/interact/music.jpg";
+    Color color = Colors.white;
+    if (title == "Music") {
+      img = "lib/assets/interact/music.jpg";
+      color = Color.fromRGBO(102, 102, 102, 1);
+    } else if (title == "Games") {
+      img = "lib/assets/interact/games.jpeg";
+      color = Color.fromRGBO(104, 51, 106, 1);
+    } else if (title == "Live Events") {
+      img = "lib/assets/interact/events.jpeg";
+      color = Color.fromRGBO(254, 208, 182, 1);
+    } else if (title == "Rooms") {
+      img = "lib/assets/interact/rooms.jpeg";
+      color = Color.fromRGBO(77, 52, 242, 1);
+    }
+
     return GestureDetector(
       onTap: () {
         if (title == "Games") {
@@ -159,10 +219,10 @@ class _ExplorePageState extends State<ExplorePage> {
       child: Container(
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          image: DecorationImage(
-              image: AssetImage('lib/assets/goa.jpg'), fit: BoxFit.fitWidth),
-          borderRadius: BorderRadius.circular(10),
-        ),
+            image: DecorationImage(
+                image: AssetImage(img), fit: BoxFit.fitWidth, opacity: 0.3),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: color)),
         child: Text(
           title,
           style: TextStyle(
@@ -218,7 +278,8 @@ class GamesSelectionScreen extends StatelessWidget {
               onPressed: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => VoiceChatRoomScreen()),
+                  MaterialPageRoute(
+                      builder: (context) => VoiceChatRoomScreen()),
                 );
               },
               child: const Text("Antakshari"),
