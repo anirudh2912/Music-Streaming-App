@@ -6,6 +6,7 @@ import 'package:websonix/pages/blend/blend_screen.dart';
 import 'package:websonix/pages/explorePage.dart';
 import 'package:websonix/pages/homepage.dart';
 import 'package:websonix/pages/create_playlist.dart';
+import 'package:websonix/pages/jam/jam_screen.dart';
 import 'package:websonix/pages/library/my_library.dart';
 import 'package:websonix/pages/prompttp/prompt_to_playlist.dart';
 import '../components/premium_button_appbar.dart';
@@ -88,8 +89,13 @@ class _TabsScreenState extends State<TabsScreen> {
                   VibeComponents(
                     title: 'Jam',
                     onTap: () {
-                      Navigator.pop(context); // Close the modal
-                      // Add your navigation logic here if needed
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const JamScreen(),
+                        ),
+                      );
                     },
                   ),
                   VibeComponents(
