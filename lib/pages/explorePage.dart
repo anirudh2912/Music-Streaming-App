@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:websonix/pages/live_events/live_event_screen.dart';
 import 'package:websonix/pages/reel_feature/preview_item.dart';
 import 'package:websonix/pages/reel_feature/reel_model.dart';
 import 'package:websonix/pages/reel_feature/reels_page.dart';
@@ -213,6 +214,12 @@ class _ExplorePageState extends State<ExplorePage> {
           Navigator.push(
             context,
             MaterialPageRoute(builder: (context) => const LiveRoomScreen()),
+          );
+        }
+        else if (title == "Live Events") {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => const LiveEventScreen()),
           );
         }
       },
