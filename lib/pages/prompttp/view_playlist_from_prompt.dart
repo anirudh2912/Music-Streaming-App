@@ -1,18 +1,77 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:provider/provider.dart';
+import '../../providers/music_player_provider.dart';
 
 class ViewPlaylistFromPrompt extends StatefulWidget {
-  const ViewPlaylistFromPrompt({super.key});
+  final List<String> songNames; // Receive playlist song names
+
+  const ViewPlaylistFromPrompt({super.key, required this.songNames});
 
   @override
   State<ViewPlaylistFromPrompt> createState() => _ViewPlaylistFromPromptState();
 }
 
 class _ViewPlaylistFromPromptState extends State<ViewPlaylistFromPrompt> {
-  bool _showRateUsCard = true;
+  List<DocumentSnapshot> songs = [];
+  bool _loading = true;
+  int? _currentPlayingIndex;
 
-  void _hideRateUsCard() {
+  @override
+  void initState() {
+    super.initState();
+    _fetchSongsFromFirebase();
+  }
+
+  Future<void> _fetchSongsFromFirebase() async {
+    List<DocumentSnapshot> matchedSongs = [];
+
+    // Process song names in batches of 10 to avoid Firestore limits
+    for (int i = 0; i < widget.songNames.length; i += 10) {
+      final batchNames = widget.songNames.sublist(
+        i,
+        i + 10 > widget.songNames.length ? widget.songNames.length : i + 10,
+      );
+
+      final querySnapshot = await FirebaseFirestore.instance
+          .collection('nfts')
+          .where('metadata.name', whereIn: batchNames)
+          .get();
+
+      matchedSongs.addAll(querySnapshot.docs);
+    }
+
     setState(() {
-      _showRateUsCard = false;
+      songs = matchedSongs;
+      _loading = false;
+    });
+  }
+
+  void _playSong(int index) {
+    if (index < 0 || index >= songs.length) return;
+    
+    final data = songs[index].data() as Map<String, dynamic>;
+    final metadata = data['metadata'] as Map<String, dynamic>?;
+
+    final songTitle = metadata?['name'] ?? 'Unknown Song';
+    final artist = data['artist'] ?? 'Unknown Artist';
+    final musicFileUrl = data['musicFileUrl'] ?? '';
+
+    String imageUrl = metadata?['image'] ?? '';
+    if (imageUrl.startsWith('ipfs://')) {
+      imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+    }
+
+    // Use MusicPlayerProvider to play the song
+    Provider.of<MusicPlayerProvider>(context, listen: false).playSong(
+      songTitle,
+      artist,
+      imageUrl,
+      musicFileUrl,
+    );
+    
+    setState(() {
+      _currentPlayingIndex = index;
     });
   }
 
@@ -20,43 +79,65 @@ class _ViewPlaylistFromPromptState extends State<ViewPlaylistFromPrompt> {
   Widget build(BuildContext context) {
     return SafeArea(
       child: Scaffold(
-        backgroundColor: Color.fromARGB(255, 28, 15, 50),
+        backgroundColor: const Color(0xFF1C0F32),
         body: Column(
           children: [
-            // Back button at top left
-            Align(
-              alignment: Alignment.topLeft,
-              child: IconButton(
-                icon: Icon(Icons.arrow_back, color: Colors.white),
-                onPressed: () {
-                  Navigator.pop(context);
-                },
+            // Back button and title
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+              child: Row(
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.arrow_back, color: Colors.white),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                  const Expanded(
+                    child: Text(
+                      "Generated Playlist",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  const SizedBox(width: 48), // Balance the layout
+                ],
               ),
             ),
 
-            // Main Song Card
+            // Main Playlist Card
             Container(
               width: double.infinity,
-              height: 200, // Reduced height to match image
-              color: Color.fromARGB(255, 28, 15, 50), // Same as background
+              height: 200,
+              color: const Color(0xFF1C0F32),
               child: Stack(
                 alignment: Alignment.center,
                 children: [
                   Image.asset(
-                    'lib/assets/chaleya.png',
+                    'lib/assets/chaleya.png', // This could be changed to dynamic cover art
                     width: 150,
                     height: 193,
                   ),
                   Positioned(
                     right: 15,
                     bottom: 0,
-                    child: CircleAvatar(
-                      backgroundColor: Colors.deepPurple,
-                      radius: 25,
-                      child: Icon(
-                        Icons.play_arrow,
-                        color: Colors.white,
-                        size: 30,
+                    child: InkWell(
+                      onTap: () {
+                        // Play all songs starting from the first one
+                        if (songs.isNotEmpty) {
+                          _playSong(0);
+                        }
+                      },
+                      child: CircleAvatar(
+                        backgroundColor: Colors.deepPurple,
+                        radius: 25,
+                        child: const Icon(
+                          Icons.play_arrow,
+                          color: Colors.white,
+                          size: 30,
+                        ),
                       ),
                     ),
                   ),
@@ -64,123 +145,88 @@ class _ViewPlaylistFromPromptState extends State<ViewPlaylistFromPrompt> {
               ),
             ),
 
-            Expanded(
-              child: ListView.builder(
-                itemCount: 5,
-                padding: EdgeInsets.zero,
-                itemExtent: 52,
-                itemBuilder: (context, index) {
-                  return Container(
-                    padding: EdgeInsets.zero,
-                    margin: EdgeInsets.zero,
-                    child: Row(
-                      children: [
-                        SizedBox(width: 8),
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(4),
-                            color: Colors.grey[300],
+            // Loading Indicator or Song List
+            if (_loading)
+              const Expanded(
+                child: Center(
+                  child: CircularProgressIndicator(color: Colors.white),
+                ),
+              )
+            else if (songs.isEmpty)
+              const Expanded(
+                child: Center(
+                  child: Text(
+                    "No songs found in NFT collection.",
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+              )
+            else
+              Expanded(
+                child: ListView.builder(
+                  itemCount: songs.length,
+                  padding: const EdgeInsets.symmetric(vertical: 8.0),
+                  itemBuilder: (context, index) {
+                    final data = songs[index].data() as Map<String, dynamic>;
+                    final metadata = data['metadata'] as Map<String, dynamic>?;
+
+                    final songTitle = metadata?['name'] ?? 'Unknown Song';
+                    final artist = data['artist'] ?? 'Unknown Artist';
+                    
+                    String imageUrl = metadata?['image'] ?? '';
+                    if (imageUrl.startsWith('ipfs://')) {
+                      imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+                    }
+
+                    return Card(
+                      color: _currentPlayingIndex == index 
+                          ? const Color(0xFF3D2A64) 
+                          : const Color(0xFF251440),
+                      margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12.0),
+                      ),
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                        leading: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.network(
+                            imageUrl,
+                            width: 50,
+                            height: 50,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) {
+                              return Container(
+                                width: 50,
+                                height: 50,
+                                color: Colors.grey,
+                                child: const Icon(Icons.music_note),
+                              );
+                            },
                           ),
                         ),
-                        SizedBox(width: 16),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              'On My Way',
-                              style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500),
-                            ),
-                            SizedBox(height: 1),
-                            Text(
-                              'Alan Walker, Sabrina Carpenter, Farruko',
-                              style:
-                                  TextStyle(color: Colors.white70, fontSize: 9),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-
-            // Rate Us section - only show if _showRateUsCard is true
-            if (_showRateUsCard)
-              Container(
-                margin: EdgeInsets.only(left: 16, right: 16, bottom: 16),
-                padding: EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.grey[200],
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Stack(
-                  children: [
-                    Column(
-                      children: [
-                        Text(
-                          'Rate Us',
-                          style: TextStyle(
+                        title: Text(
+                          songTitle,
+                          style: const TextStyle(
+                            color: Colors.white,
                             fontSize: 16,
                             fontWeight: FontWeight.w500,
-                            color: Colors.black87,
                           ),
                         ),
-                        SizedBox(height: 10),
-                        Container(
-                          padding:
-                              EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: Colors.grey),
-                            color: Colors.grey[100],
-                          ),
-                          child: Text(
-                            'Do you like the playlist',
-                            style:
-                                TextStyle(color: Colors.black54, fontSize: 12),
+                        subtitle: Text(
+                          artist,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 14,
                           ),
                         ),
-                        SizedBox(height: 10),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            ...List.generate(
-                                5,
-                                (index) => Padding(
-                                      padding:
-                                          EdgeInsets.symmetric(horizontal: 4),
-                                      child: Icon(
-                                        Icons.star,
-                                        size: 24,
-                                        color: index < 3
-                                            ? Colors.amber
-                                            : Colors.grey[400],
-                                      ),
-                                    ))
-                          ],
-                        ),
-                      ],
-                    ),
-                    Positioned(
-                      top: 0,
-                      right: 0,
-                      child: GestureDetector(
-                        onTap: _hideRateUsCard,
-                        child: Icon(
-                          Icons.close,
-                          size: 20,
-                          color: Colors.black54,
-                        ),
+                        trailing: _currentPlayingIndex == index
+                            ? const Icon(Icons.pause_circle_filled, color: Colors.white, size: 32)
+                            : const Icon(Icons.play_circle_filled, color: Colors.white, size: 32),
+                        onTap: () => _playSong(index),
                       ),
-                    ),
-                  ],
+                    );
+                  },
                 ),
               ),
           ],

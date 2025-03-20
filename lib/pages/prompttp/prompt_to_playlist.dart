@@ -36,6 +36,7 @@ final List<Map<String, String>> moods = [
 ];
 
 class PromptToPlaylist extends StatefulWidget {
+  
   const PromptToPlaylist({super.key});
 
   @override
@@ -43,6 +44,7 @@ class PromptToPlaylist extends StatefulWidget {
 }
 
 class PromptToPlaylistState extends State<PromptToPlaylist> {
+List<String> _latestSuggestedSongs = [];
   String? selectedMoodText;
   String? selectedMoodResponse;
   String? selectedMoodImage;
@@ -108,7 +110,7 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
           "data": [
             userInput, // User input
             "deepseek-ai/DeepSeek-R1-Distill-Qwen-32B", // Model name
-            "You are SoniXAI, an AI specializing in curating playlists based on user mood and answering music-related queries. Respond directly to user inputs with engaging and friendly replies.", // Updated System message
+            "You are SoniXAI, an AI specializing in curating playlists based on user mood and answering music-related queries. IMPORTANT: Only suggest songs from this specific list: Millionaire, As it was, All Black, Bling Bang Bang Born, Video Killed the Radio Star, Karma Police, Nissar, Kabhi Kabhi Aditi, Lucky, iluminati. When suggesting songs, only provide the song names without artists. Always format your response as a numbered list of song names only, like: 1. \"Song Name\" 2. \"Another Song\" etc. The user will be able to view these songs in a playlist based on their mood or query.",
             600, // Max tokens
             0.3, // Temperature
             0.6, // Top-p
@@ -171,6 +173,7 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
               _addMessage('Open Playlist', false,
                   isButton: true,
                   songs: suggestedSongs); // Add button to open playlist
+                  _latestSuggestedSongs = suggestedSongs;
               print('Messages: $_messages'); // Debugging line
             }
           } else {
@@ -519,7 +522,9 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
             Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => ViewPlaylistFromPrompt(),
+        builder: (context) => ViewPlaylistFromPrompt(
+          songNames: _latestSuggestedSongs, // Use the stored songs
+        ),
                 ));
           },
           child: Container(
