@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/live_events/preview_ticket_screen.dart';
 
@@ -156,6 +155,7 @@ class _TicketSelectionScreenState extends State<TicketSelectionScreen> {
                                         style: const TextStyle(
                                           fontSize: 16,
                                           fontWeight: FontWeight.bold,
+                                          color: Colors.black,
                                         ),
                                       ),
                                       Text(
@@ -184,6 +184,7 @@ class _TicketSelectionScreenState extends State<TicketSelectionScreen> {
                                       style: const TextStyle(
                                         fontSize: 18,
                                         fontWeight: FontWeight.bold,
+                                        color: Colors.black,
                                       ),
                                     ),
                                   ],
@@ -211,14 +212,15 @@ class _TicketSelectionScreenState extends State<TicketSelectionScreen> {
                                 MaterialPageRoute(
                                   builder: (context) => PreviewTicketScreen(
                                     seats: ticketClasses[selectedTicketIndex!]
-                                        ['seats'].toString(),
+                                            ['seats']
+                                        .toString(),
                                     price: ticketClasses[selectedTicketIndex!]
-                                        ['price'].toString(),
+                                            ['price']
+                                        .toString(),
                                     image: ticketClasses[selectedTicketIndex!]
                                         ['iconPath'],
                                     color: ticketClasses[selectedTicketIndex!]
                                         ['color'],
-
                                   ),
                                 ));
                           }
