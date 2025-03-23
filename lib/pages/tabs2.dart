@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:websonix/components/customdrawer.dart';
 import 'package:websonix/components/vibe_components.dart';
 import 'package:websonix/pages/ai_dj.dart';
 import 'package:websonix/pages/album.dart';
@@ -162,15 +163,25 @@ class _TabsScreenState extends State<TabsScreen> {
             PremiumButton(),
             Padding(
               padding: const EdgeInsets.all(8.0),
-              child: Icon(
-                Icons.person,
-                color: Colors.white,
-                size: 32,
+              child: Builder(
+                builder: (context) {
+                  return IconButton(
+                    onPressed: (){
+                      Scaffold.of(context).openEndDrawer(); 
+                      print("prs");
+                    },
+                    icon: Icon(
+                      Icons.person,
+                      color: Colors.white,
+                      size: 32,
+                    ),
+                  );
+                }
               ),
             ),
           ],
         ),
-        drawer: Drawer(),
+        endDrawer: Customdrawer(),
         // body: MusicApp(),
         body: Screens[_selectedIndex],
         bottomNavigationBar: BottomNavigationBar(

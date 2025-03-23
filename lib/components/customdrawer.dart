@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:websonix/pages/reward.dart';
-import 'package:websonix/pages/superartist.dart';
+import 'package:websonix/pages/reward/reward.dart';
+import 'package:websonix/pages/reward/superartist.dart';
 
 class Customdrawer extends StatelessWidget {
   const Customdrawer({super.key});
@@ -12,7 +12,7 @@ class Customdrawer extends StatelessWidget {
 
             color: Color(0xFF140A20),
             child: ListView(
-              padding: EdgeInsets.zero,
+              padding: EdgeInsets.only(top: 40),
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
@@ -32,6 +32,7 @@ class Customdrawer extends StatelessWidget {
       ],
     ),
      // Pushes the profile image to the right
+     SizedBox(width: 10,),
     CircleAvatar(
       radius: 25,
       backgroundImage: AssetImage("assets/profile.png"), // Your profile image

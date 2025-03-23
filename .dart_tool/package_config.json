@@ -38,6 +38,12 @@
       "languageVersion": "3.2"
     },
     {
+      "name": "archive",
+      "rootUri": "file:///C:/Users/jatin/AppData/Local/Pub/Cache/hosted/pub.dev/archive-4.0.4",
+      "packageUri": "lib/",
+      "languageVersion": "3.0"
+    },
+    {
       "name": "args",
       "rootUri": "file:///C:/Users/jatin/AppData/Local/Pub/Cache/hosted/pub.dev/args-2.7.0",
       "packageUri": "lib/",
@@ -590,6 +596,12 @@
       "languageVersion": "3.4"
     },
     {
+      "name": "lottie",
+      "rootUri": "file:///C:/Users/jatin/AppData/Local/Pub/Cache/hosted/pub.dev/lottie-3.3.1",
+      "packageUri": "lib/",
+      "languageVersion": "3.6"
+    },
+    {
       "name": "marquee",
       "rootUri": "file:///C:/Users/jatin/AppData/Local/Pub/Cache/hosted/pub.dev/marquee-2.3.0",
       "packageUri": "lib/",
@@ -758,6 +770,12 @@
       "languageVersion": "3.2"
     },
     {
+      "name": "posix",
+      "rootUri": "file:///C:/Users/jatin/AppData/Local/Pub/Cache/hosted/pub.dev/posix-6.0.1",
+      "packageUri": "lib/",
+      "languageVersion": "3.0"
+    },
+    {
       "name": "protobuf",
       "rootUri": "file:///C:/Users/jatin/AppData/Local/Pub/Cache/hosted/pub.dev/protobuf-3.1.0",
       "packageUri": "lib/",
@@ -798,6 +816,12 @@
       "rootUri": "file:///C:/Users/jatin/AppData/Local/Pub/Cache/hosted/pub.dev/rxdart-0.28.0",
       "packageUri": "lib/",
       "languageVersion": "2.12"
+    },
+    {
+      "name": "scratcher",
+      "rootUri": "file:///C:/Users/jatin/AppData/Local/Pub/Cache/hosted/pub.dev/scratcher-2.5.0",
+      "packageUri": "lib/",
+      "languageVersion": "3.2"
     },
     {
       "name": "sdp_transform",
@@ -1094,7 +1118,7 @@
       "languageVersion": "3.6"
     }
   ],
-  "generated": "2025-03-18T15:24:42.935084Z",
+  "generated": "2025-03-23T13:20:37.062627Z",
   "generator": "pub",
   "generatorVersion": "3.7.0",
   "flutterRoot": "file:///F:/AppDev/flutter",

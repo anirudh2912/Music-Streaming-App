@@ -24,6 +24,8 @@ class _SuperartistPageState extends State<SuperartistPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+
+              SizedBox(height: 25,),
               Text(
                 'My SuperArtists',
                 style: TextStyle(

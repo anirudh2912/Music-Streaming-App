@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:websonix/components/customdrawer.dart';
 
 class SuperfanPage extends StatefulWidget {
   const SuperfanPage({super.key});
@@ -14,9 +15,50 @@ class _SuperfanPageState extends State<SuperfanPage> {
     "Special Performance",
     "Club Invite"
   ];
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      key: _scaffoldKey,
+      endDrawer: Customdrawer(),
+      appBar: AppBar(
+        leadingWidth: 150,
+        toolbarHeight: 70,
+        backgroundColor: Color(0xFF140A20),
+        leading: Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 8, left: 8),
+          child: Row(
+            children: [
+              Image.asset(
+                'lib/assets/logo.png',
+                fit: BoxFit.fitHeight, // Replace with your actual logo path
+                // height: 30,
+              ),
+              Image.asset(
+                'lib/assets/websonix.png',
+                fit: BoxFit.contain, // Replace with your actual logo path
+                height: 14,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          Text(
+            'Premium',
+            style: TextStyle(color: Colors.white),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(8.0),
+            child: IconButton(
+              icon: Icon(Icons.person, color: Colors.white),
+              onPressed: () {
+            _scaffoldKey.currentState?.openEndDrawer(); 
+            print("prssed");
+          },
+            ),
+          ),
+        ],
+      ),
       body: SingleChildScrollView(
         child: Padding(
           padding: EdgeInsets.all(16),
@@ -24,57 +66,68 @@ class _SuperfanPageState extends State<SuperfanPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // aunty singer
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    CircleAvatar(
-                      radius: 20,
-                      backgroundImage: AssetImage(
-                          "lib/assets/singer.jpeg"), 
-                    ),
-                    Positioned(
-                      top: -5,
-                      left: -5,
-                      child: Transform.rotate(
-                        angle: -30*3.14/180,
-                        child: Image.asset(
-                          
-                          "lib/assets/Crown.png", 
-                          width: 20,
-                          height: 20,
+
+              Row(
+                children: [
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      SizedBox(
+                          width: 100,
+                          height: 100,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(160),
+                            child: Image(
+                                fit: BoxFit.contain,
+                                image: AssetImage("lib/assets/singer.jpeg")),
+                          )),
+                      Positioned(
+                        top: -2,
+                        left: 22,
+                        child: Transform.rotate(
+                          angle: -30 * 3.14 / 180,
+                          child: Image.asset(
+                            "lib/assets/Crown.png",
+                            width: 20,
+                            height: 20,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                title: Text(
-                  "Aunty Singer",
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                    ],
                   ),
-                ),
-                subtitle: Row(
-                  children: [
-                    Icon(Icons.verified, color: Colors.blue, size: 18),
-                    SizedBox(width: 5),
-                    Text(
-                      "Verified Artist",
-                      style: TextStyle(color: Colors.white, fontSize: 14),
-                    ),
-                  ],
-                ),
+                  Column(
+                    children: [
+                      Text(
+                        "Aunty Singer",
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          Icon(Icons.verified, color: Colors.blue, size: 18),
+                          SizedBox(width: 5),
+                          Text(
+                            "Verified Artist",
+                            style: TextStyle(color: Colors.white, fontSize: 14),
+                          ),
+                        ],
+                      ),
+                    ],
+                  )
+                ],
               ),
 
+              SizedBox(
+                height: 25,
+              ),
               // exclusive content
               SizedBox(
                   height: 180,
                   width: 800, // Adjust height as needed
                   child: ListView.builder(
-                    
                       scrollDirection: Axis.horizontal,
                       shrinkWrap:
                           true, // Allows ListView to be constrained inside a Column
@@ -82,19 +135,18 @@ class _SuperfanPageState extends State<SuperfanPage> {
                       itemCount: 8,
                       itemBuilder: (context, index) {
                         return Container(
-                          margin: EdgeInsets.only(right: 12),
-                          width: 100,
-                          // height: 180,
-                          decoration: BoxDecoration(
-                            backgroundBlendMode: BlendMode.overlay,
-                            color: Colors.red,
-                            borderRadius: BorderRadius.circular(15)
-                          ),
-                          
-                          child: Image.asset("lib/assets/Crown.png")
-                        );
+                            margin: EdgeInsets.only(right: 12),
+                            width: 100,
+                            // height: 180,
+                            decoration: BoxDecoration(
+                                backgroundBlendMode: BlendMode.overlay,
+                                color: Colors.red,
+                                borderRadius: BorderRadius.circular(15)),
+                            child: Image.asset("lib/assets/Crown.png"));
                       })),
-
+              SizedBox(
+                height: 25,
+              ),
               // Subscription Offerings Title
               Text(
                 "Subscription Offerings",
@@ -104,7 +156,6 @@ class _SuperfanPageState extends State<SuperfanPage> {
                   color: Colors.white,
                 ),
               ),
-              SizedBox(height: 10),
 
               // Bullet Points
               Padding(
@@ -143,6 +194,9 @@ class _SuperfanPageState extends State<SuperfanPage> {
                     color: Colors.white,
                   ),
                 ),
+              ),
+              SizedBox(
+                height: 25,
               ),
               // button
               Center(
