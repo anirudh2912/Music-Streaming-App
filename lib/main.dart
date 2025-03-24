@@ -17,6 +17,7 @@ import 'package:websonix/components/music_player_bar.dart';
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 // Custom token service
 Future<void> main() async {
+  
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
     name:"WebSoniX",
