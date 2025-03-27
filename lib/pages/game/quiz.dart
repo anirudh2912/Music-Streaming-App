@@ -209,29 +209,62 @@ class _QuizScreenState extends State<QuizScreen> {
     });
   }
 
+  // GAME OVER DIALOG BOX
   void _endGame() async {
-    // Save score and show game over dialog
-    await _saveScore();
-    if (!mounted) return;
+  // Save score and show game over dialog
+  await _saveScore();
+  if (!mounted) return;
 
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: const Text('Game Over!'),
-        content: Text('Your final score: $score'),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              Navigator.of(context).pop(); // Return to previous screen
-            },
-            child: const Text('OK'),
-          ),
-        ],
+  showDialog(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.celebration_rounded, color: Colors.purple, size: 50),
+            const SizedBox(height: 12),
+            const Text(
+              'Game Over!',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: Colors.purple,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Your final score: $score',
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w600,
+                color: Colors.black87,
+              ),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.purple,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              onPressed: () {
+                Navigator.of(context).pop();
+                Navigator.of(context).pop(); // Return to previous screen
+              },
+              child: const Text('OK', style: TextStyle(fontSize: 18)),
+            ),
+          ],
+        ),
       ),
-    );
-  }
+    ),
+  );
+}
+
 
   Future<void> _saveScore() async {
     try {
@@ -256,52 +289,136 @@ class _QuizScreenState extends State<QuizScreen> {
 
   Widget _buildStartScreen() {
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: const Color(0xFF140A20),
       body: SafeArea(
         child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Text(
-                  'Welcome to the Quiz!',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                TextField(
-                  onChanged: (value) => setState(() => playerName = value),
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    hintText: 'Enter your name',
-                    hintStyle: TextStyle(color: Colors.white54),
-                    enabledBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: Colors.white),
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.all(24.0),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Animated Title
+                  TweenAnimationBuilder<double>(
+                    duration: const Duration(milliseconds: 800),
+                    tween: Tween(begin: 0, end: 1),
+                    builder: (context, opacity, child) => Opacity(
+                      opacity: opacity,
+                      child: Transform.translate(
+                        offset: Offset(0, 20 * (1 - opacity)),
+                        child: child,
+                      ),
                     ),
-                    focusedBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: Colors.purple),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                ElevatedButton(
-                  onPressed: _handleStartQuiz,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.purple,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 32,
-                      vertical: 16,
+                    child: Text(
+                      'Music Quiz Challenge',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 32,
+                        fontWeight: FontWeight.bold,
+                        shadows: [
+                          Shadow(
+                            blurRadius: 10.0,
+                            color: Colors.purple.withOpacity(0.5),
+                            offset: const Offset(0, 5),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  child: const Text('Start Quiz'),
-                ),
-                const SizedBox(height: 40),
-                _buildLeaderboard(),
-              ],
+                  const SizedBox(height: 40),
+
+                  // Enhanced Name Input
+                  Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          const Color(0xFF3D2363),
+                          const Color(0xFF7B5CA8).withOpacity(0.7)
+                        ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.purple.withOpacity(0.3),
+                          blurRadius: 15,
+                          offset: const Offset(0, 8),
+                        )
+                      ],
+                    ),
+                    child: TextField(
+                      onChanged: (value) => setState(() => playerName = value),
+                      style: const TextStyle(color: Colors.white),
+                      decoration: InputDecoration(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 16,
+                        ),
+                        hintText: 'Enter your name',
+                        hintStyle: TextStyle(
+                          color: Colors.white.withOpacity(0.6),
+                        ),
+                        border: InputBorder.none,
+                        prefixIcon: Icon(
+                          Icons.person,
+                          color: Colors.white.withOpacity(0.7),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 30),
+
+                  // Animated Start Button
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeInOut,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Colors.purple,
+                          Colors.purple.shade700,
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(30),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.purple.withOpacity(0.5),
+                          blurRadius: 20,
+                          offset: const Offset(0, 10),
+                        )
+                      ],
+                    ),
+                    child: ElevatedButton(
+                      onPressed: _handleStartQuiz,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        shadowColor: Colors.transparent,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 50,
+                          vertical: 16,
+                        ),
+                      ),
+                      child: const Text(
+                        'Start Quiz',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 40),
+
+                  // Enhanced Leaderboard
+                  _buildLeaderboard(),
+                ],
+              ),
             ),
           ),
         ),
@@ -309,6 +426,7 @@ class _QuizScreenState extends State<QuizScreen> {
     );
   }
 
+  // QUESTION PART
   Widget _buildQuizScreen() {
     if (questions.isEmpty) {
       return const Center(child: CircularProgressIndicator());
@@ -345,6 +463,7 @@ class _QuizScreenState extends State<QuizScreen> {
     );
   }
 
+  // HEADER
   Widget _buildHeader() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -365,24 +484,45 @@ class _QuizScreenState extends State<QuizScreen> {
     );
   }
 
+  // QUESTION
   Widget _buildQuestion(Map<String, dynamic> question) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 24),
       decoration: BoxDecoration(
-        color: Colors.purple,
-        borderRadius: BorderRadius.circular(15),
-      ),
-      child: Text(
-        question['question'],
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
+        gradient: LinearGradient(
+          colors: [Colors.deepPurple, Colors.purpleAccent],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.purple.withOpacity(0.4),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(
+              question['question'],
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
+  // OPTIONS
   Widget _buildOptionButton(String text, int index, int? correctIndex) {
     final bool isSelected = selected == index;
     final bool showResult = submitted && isSelected;
@@ -392,28 +532,52 @@ class _QuizScreenState extends State<QuizScreen> {
       padding: const EdgeInsets.only(bottom: 12),
       child: GestureDetector(
         onTap: submitted ? null : () => setState(() => selected = index),
-        child: Container(
-          padding: const EdgeInsets.all(16),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
           decoration: BoxDecoration(
-            color: showResult
-                ? (isCorrect ? Colors.green : Colors.red)
+            gradient: showResult
+                ? LinearGradient(
+                    colors: isCorrect
+                        ? [Colors.green.shade700, Colors.greenAccent.shade400]
+                        : [Colors.red.shade700, Colors.redAccent.shade400],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  )
                 : isSelected
-                    ? Colors.white
-                    : index.isEven
-                        ? const Color(0xFF7B5CA8)
-                        : const Color(0xFF3D2363),
-            borderRadius: BorderRadius.circular(15),
+                    ? const LinearGradient(
+                        colors: [Colors.white, Colors.white],
+                      )
+                    : LinearGradient(
+                        colors: index.isEven
+                            ? [Color(0xFF7B5CA8), Color(0xFF5E3C8C)]
+                            : [Color(0xFF3D2363), Color(0xFF24123E)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: [
+              if (isSelected && !showResult)
+                BoxShadow(
+                  color: const Color(0xFF7B5CA8).withOpacity(0.6),
+                  blurRadius: 10,
+                  spreadRadius: 1,
+                ),
+            ],
             border: isSelected && !showResult
                 ? Border.all(color: const Color(0xFF7B5CA8), width: 2)
                 : null,
           ),
-          child: Text(
-            text,
-            style: TextStyle(
-              color: isSelected && !showResult
-                  ? const Color(0xFF7B5CA8)
-                  : Colors.white,
-              fontSize: 18,
+          child: Center(
+            child: Text(
+              text,
+              style: TextStyle(
+                color: isSelected && !showResult
+                    ? const Color(0xFF7B5CA8)
+                    : Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ),
@@ -435,23 +599,94 @@ class _QuizScreenState extends State<QuizScreen> {
 
   Widget _buildLeaderboard() {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Leaderboard',
+        Text(
+          'Top Players',
           style: TextStyle(
             color: Colors.white,
-            fontSize: 20,
+            fontSize: 24,
             fontWeight: FontWeight.bold,
+            shadows: [
+              Shadow(
+                blurRadius: 10.0,
+                color: Colors.purple.withOpacity(0.5),
+                offset: const Offset(0, 3),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 12),
-        ...leaderboard.map((entry) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Text(
-                '${entry['username']}: ${entry['score']}',
-                style: const TextStyle(color: Colors.white, fontSize: 16),
-              ),
-            )),
+        const SizedBox(height: 15),
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                const Color(0xFF3D2363),
+                const Color(0xFF7B5CA8).withOpacity(0.7)
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.purple.withOpacity(0.3),
+                blurRadius: 15,
+                offset: const Offset(0, 8),
+              )
+            ],
+          ),
+          child: Column(
+            children: leaderboard.asMap().entries.map((entry) {
+              final index = entry.key;
+              final player = entry.value;
+              return Padding(
+                padding:
+                    const EdgeInsets.symmetric(vertical: 12, horizontal: 20),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.purple.shade300.withOpacity(0.3),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '#${index + 1}',
+                        style: TextStyle(
+                          color: Colors.white.withOpacity(0.8),
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 15),
+                    Expanded(
+                      child: Text(
+                        player['username'],
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${player['score']}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+        ),
       ],
     );
   }

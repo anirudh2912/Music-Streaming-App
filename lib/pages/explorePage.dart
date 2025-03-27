@@ -81,35 +81,33 @@ class _ExplorePageState extends State<ExplorePage> {
     ];
 
     final List<ReelModel> reels = [
-    ReelModel(videoPath: 'lib/assets/videos/video1.mp4'),
-    ReelModel(videoPath: 'lib/assets/videos/video2.mp4'),
-    ReelModel(videoPath: 'lib/assets/videos/video3.mp4'),
-  ];
+      ReelModel(videoPath: 'lib/assets/videos/video1.mp4'),
+      ReelModel(videoPath: 'lib/assets/videos/video2.mp4'),
+      ReelModel(videoPath: 'lib/assets/videos/video3.mp4'),
+    ];
 
-    return 
-
-    SizedBox(
-              height: 180,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: reels.length,
-                itemBuilder: (context, index) {
-                  return PreviewItem(
-                    videoPath: reels[index].videoPath,
-                    onTap: () {
-                      // Navigate to full screen reels
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) =>
-                              ReelsPage(reels: reels, initialIndex: index),
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
-            );
+    return SizedBox(
+      height: 180,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        itemCount: reels.length,
+        itemBuilder: (context, index) {
+          return PreviewItem(
+            videoPath: reels[index].videoPath,
+            onTap: () {
+              // Navigate to full screen reels
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) =>
+                      ReelsPage(reels: reels, initialIndex: index),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
     // SizedBox(
     //   height: 180,
     //   child: ListView(
@@ -215,8 +213,7 @@ class _ExplorePageState extends State<ExplorePage> {
             context,
             MaterialPageRoute(builder: (context) => const LiveRoomScreen()),
           );
-        }
-        else if (title == "Live Events") {
+        } else if (title == "Live Events") {
           Navigator.push(
             context,
             MaterialPageRoute(builder: (context) => const LiveEventScreen()),
@@ -258,38 +255,103 @@ class _ExplorePageState extends State<ExplorePage> {
 }
 
 class GamesSelectionScreen extends StatelessWidget {
-  const GamesSelectionScreen({Key? key}) : super(key: key);
+  const GamesSelectionScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Select a Game"),
+        title: const Text(
+          "Choose Your Game",
+          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 22),
+        ),
+        centerTitle: true,
+        backgroundColor: Colors.black,
+        elevation: 0,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
+      body: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        decoration: const BoxDecoration(
+          color: Colors.black,
+        ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            ElevatedButton(
-              onPressed: () {
+            const Text(
+              "Select a game to play",
+              style: TextStyle(color: Colors.white70, fontSize: 16),
+            ),
+            const SizedBox(height: 30),
+            _buildGameOption(
+              context,
+              title: "Quiz Challenge",
+              icon: Icons.quiz,
+              color: Colors.deepPurple,
+              onTap: () {
                 Navigator.push(
                   context,
                   MaterialPageRoute(builder: (context) => const QuizScreen()),
                 );
               },
-              child: const Text("Quiz"),
             ),
             const SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: () {
+            _buildGameOption(
+              context,
+              title: "Musical Antakshari",
+              icon: Icons.music_note,
+              color: Colors.purpleAccent,
+              onTap: () {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
                       builder: (context) => VoiceChatRoomScreen()),
                 );
               },
-              child: const Text("Antakshari"),
+            ),
+            const SizedBox(height: 50),
+            // const Text(
+            //   "More games coming soon...",
+            //   style: TextStyle(color: Colors.white38, fontSize: 14),
+            // )
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGameOption(BuildContext context,
+      {required String title,
+      required IconData icon,
+      required Color color,
+      required VoidCallback onTap}) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [
+            BoxShadow(
+              color: color.withOpacity(0.5),
+              blurRadius: 10,
+              spreadRadius: 2,
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: Colors.white, size: 28),
+            const SizedBox(width: 10),
+            Text(
+              title,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ],
         ),
