@@ -266,28 +266,82 @@ Widget build(BuildContext context) {
     );
   }
 
+  Future<String> fetchFirstSongImage(List<dynamic> songIds) async {
+  if (songIds.isEmpty) return 'lib/assets/default.jpg'; // Fallback image
+  final String firstSongId = songIds.first.toString();
+  final DocumentSnapshot songDoc = await FirebaseFirestore.instance
+      .collection('nfts')
+      .doc(firstSongId)
+      .get();
+
+  if (songDoc.exists) {
+    final data = songDoc.data() as Map<String, dynamic>;
+    final Map<String, dynamic>? metadata = data['metadata'] as Map<String, dynamic>?;
+    String imageUrl = metadata?['image'] ?? 'lib/assets/default.jpg';
+    if (imageUrl.startsWith('ipfs://')) {
+      imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+    }
+    return imageUrl;
+  } else {
+    return 'lib/assets/default.jpg';
+  }
+}
+
+
 Widget _buildMyCollection(BuildContext context) {
   return Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       for (var playlist in playlists)
         ListTile(
-          leading: ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Image.asset(
-              playlist['image'], // Use the image path
-              width: 50,
-              height: 50,
-              fit: BoxFit.cover,
-            ),
+          leading: FutureBuilder<String>(
+            future: fetchFirstSongImage(playlist['songs']),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return Container(
+                  width: 50,
+                  height: 50,
+                  color: Colors.grey.shade300,
+                  child: const Center(
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                );
+              }
+              if (snapshot.hasError || snapshot.data == null) {
+                return Container(
+                  width: 50,
+                  height: 50,
+                  color: Colors.grey,
+                  child: const Icon(Icons.error),
+                );
+              }
+              // Use Image.network since the URL may be remote (e.g., from IPFS)
+              return ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.network(
+                  snapshot.data!,
+                  width: 50,
+                  height: 50,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) {
+                    return Container(
+                      width: 50,
+                      height: 50,
+                      color: Colors.grey,
+                      child: const Icon(Icons.error),
+                    );
+                  },
+                ),
+              );
+            },
           ),
           title: Text(
             playlist['name'], // Display the playlist name
-            style: TextStyle(color: Colors.white),
+            style: const TextStyle(color: Colors.white),
           ),
           subtitle: Text(
             'Playlist | ${playlist['songs'].length} songs', // Example subtitle
-            style: TextStyle(color: Colors.grey),
+            style: const TextStyle(color: Colors.grey),
           ),
           onTap: () {
             Navigator.push(
@@ -301,6 +355,7 @@ Widget _buildMyCollection(BuildContext context) {
     ],
   );
 }
+
 
 
   Widget _buildLikedSongsSection() {

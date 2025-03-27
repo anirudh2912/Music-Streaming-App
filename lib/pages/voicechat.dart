@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import 'dart:async';
+import 'dart:math';
 
 class VoiceChatRoomScreen extends StatefulWidget {
   const VoiceChatRoomScreen({Key? key}) : super(key: key);
@@ -22,8 +23,7 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
     super.dispose();
   }
 
-  // Create a voice chat room
-// Host creates a room
+  // Host creates a voice chat room.
   Future<void> _createVoiceChatRoom() async {
     if (_roomController.text.trim().isEmpty) return;
     setState(() => isCreatingRoom = true);
@@ -31,9 +31,10 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) throw Exception("User not logged in");
 
-      // Create a room document in Firestore
-      final roomRef =
-          await FirebaseFirestore.instance.collection('voice_chat_rooms').add({
+      // Create a room document in Firestore.
+      final roomRef = await FirebaseFirestore.instance
+          .collection('voice_chat_rooms')
+          .add({
         'name': _roomController.text.trim(),
         'creatorName': user.displayName ?? 'Anonymous',
         'creatorId': user.uid,
@@ -48,25 +49,24 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
       });
       debugPrint('Room created with ID: ${roomRef.id}');
 
-      // Use the Stream Video client
+      // Use the Stream Video client.
       final client = stream_video.StreamVideo.instance;
       final call = client.makeCall(
         callType: stream_video.StreamCallType.audioRoom(),
         id: roomRef.id,
       );
 
-      // Set call options (audio only, no video)
+      // Set call options (audio only, no video).
       call.connectOptions = stream_video.CallConnectOptions(
         camera: stream_video.TrackOption.disabled(),
         microphone: stream_video.TrackOption.enabled(), // Enable mic by default
         screenShare: stream_video.TrackOption.disabled(),
       );
 
-      // Join the call only once
+      // Join the call.
       final joinResult = await call.join();
       if (joinResult.isSuccess) {
-        await call
-            .goLive(); // Allow others to see and join the call (exit backstage mode)
+        await call.goLive(); // Exit backstage mode.
         await call.setMicrophoneEnabled(enabled: false);
         await Future.delayed(const Duration(milliseconds: 500));
         await call.setMicrophoneEnabled(enabled: true);
@@ -218,7 +218,7 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
                                 ],
                               ),
                               trailing: ElevatedButton(
-// Participant joining an existing room
+                                // Participant joining an existing room
                                 onPressed: () async {
                                   final user =
                                       FirebaseAuth.instance.currentUser;
@@ -246,53 +246,36 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
                                       return;
                                     }
 
-                                    // Log the room ID and user ID for debugging
                                     debugPrint(
                                         'Attempting to join room: $roomId with user: $currentUserId');
 
-                                    // Create the call using the room's ID.
                                     final call = client.makeCall(
-                                      callType: stream_video.StreamCallType
-                                          .audioRoom(),
+                                      callType: stream_video.StreamCallType.audioRoom(),
                                       id: roomId,
                                     );
                                     call.connectOptions =
                                         stream_video.CallConnectOptions(
-                                      camera:
-                                          stream_video.TrackOption.disabled(),
-                                      microphone: stream_video.TrackOption
-                                          .enabled(), // Ensure microphone is enabled
-                                      screenShare:
-                                          stream_video.TrackOption.disabled(),
+                                      camera: stream_video.TrackOption.disabled(),
+                                      microphone: stream_video.TrackOption.enabled(),
+                                      screenShare: stream_video.TrackOption.disabled(),
                                     );
 
-                                    // Directly join the call (do not use getOrCreate here).
                                     final joinResult = await call.join();
                                     if (joinResult.isSuccess) {
-                                      // Request permission to send audio
-                                      if (!call.hasPermission(stream_video
-                                          .CallPermission.sendAudio)) {
+                                      if (!call.hasPermission(stream_video.CallPermission.sendAudio)) {
                                         await call.requestPermissions([
                                           stream_video.CallPermission.sendAudio
                                         ]);
                                       }
+                                      await call.setMicrophoneEnabled(enabled: true);
+                                      debugPrint('Microphone enabled for joiner.');
 
-                                      // Ensure the microphone is enabled for the joiner
-                                      await call.setMicrophoneEnabled(
-                                          enabled:
-                                              true); // Enable microphone for joiner
-                                      debugPrint(
-                                          'Microphone has been enabled for joiner.');
-
-                                      // Update participant count and list.
                                       await FirebaseFirestore.instance
                                           .collection('voice_chat_rooms')
                                           .doc(roomId)
                                           .update({
-                                        'participantCount':
-                                            FieldValue.increment(1),
-                                        'participants':
-                                            FieldValue.arrayUnion([user.uid]),
+                                        'participantCount': FieldValue.increment(1),
+                                        'participants': FieldValue.arrayUnion([user.uid]),
                                       });
 
                                       if (mounted) {
@@ -302,8 +285,7 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
                                             builder: (context) => VoiceChatView(
                                               call: call,
                                               roomId: roomId,
-                                              roomName:
-                                                  room['name'] ?? 'Voice Chat',
+                                              roomName: room['name'] ?? 'Voice Chat',
                                             ),
                                           ),
                                         );
@@ -328,7 +310,6 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
                                     );
                                   }
                                 },
-
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: Colors.deepPurple,
                                   foregroundColor: Colors.white,
@@ -371,24 +352,41 @@ class _VoiceChatViewState extends State<VoiceChatView> {
 
   late StreamSubscription<stream_video.CallState> _callStateSubscription;
 
+  // Timer for rotating letter feature
+  late Timer rotationTimer;
+  int activeParticipantIndex = 0;
+  String currentRandomLetter = "";
+  final String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
   @override
   void initState() {
     super.initState();
+
+    // Listen to call state changes.
     _callStateSubscription = widget.call.state.valueStream.listen((callState) {
       _onCallStateChanged();
     });
 
-    // Add multiple microphone resets with delay
+    // Start a periodic timer to update the active participant and generate a random letter every 10 seconds.
+    rotationTimer = Timer.periodic(Duration(seconds: 10), (timer) {
+      setState(() {
+        final participants = widget.call.state.value.callParticipants;
+        if (participants.isNotEmpty) {
+          activeParticipantIndex = (activeParticipantIndex + 1) % participants.length;
+          currentRandomLetter = alphabet[Random().nextInt(alphabet.length)];
+        }
+      });
+    });
+
+    // Reset microphone with delays.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      // First immediate reset
       await widget.call.setMicrophoneEnabled(enabled: false);
       await Future.delayed(const Duration(milliseconds: 500));
       await widget.call.setMicrophoneEnabled(enabled: true);
     });
 
-    // Handle permission requests
+    // Automatically grant requested permissions.
     widget.call.onPermissionRequest = (permissionRequest) {
-      // Automatically grant permissions for this example
       widget.call.grantPermissions(
         userId: permissionRequest.user.id,
         permissions: permissionRequest.permissions.toList(),
@@ -404,7 +402,8 @@ class _VoiceChatViewState extends State<VoiceChatView> {
 
   @override
   void dispose() {
-    // Cancel the subscription to avoid memory leaks
+    // Cancel timer and subscription.
+    rotationTimer.cancel();
     _callStateSubscription.cancel();
     _leaveRoom();
     super.dispose();
@@ -414,7 +413,6 @@ class _VoiceChatViewState extends State<VoiceChatView> {
     try {
       await widget.call.leave();
 
-      // Update participant count and list in Firestore
       if (currentUser != null) {
         await FirebaseFirestore.instance
             .collection('voice_chat_rooms')
@@ -424,7 +422,6 @@ class _VoiceChatViewState extends State<VoiceChatView> {
           'participants': FieldValue.arrayRemove([currentUser!.uid]),
         });
 
-        // Check if the room is now empty
         final roomDoc = await FirebaseFirestore.instance
             .collection('voice_chat_rooms')
             .doc(widget.roomId)
@@ -434,7 +431,6 @@ class _VoiceChatViewState extends State<VoiceChatView> {
           final data = roomDoc.data();
           if (data != null &&
               (data['participantCount'] <= 0 || data['participants'].isEmpty)) {
-            // Close the room if it's empty
             await FirebaseFirestore.instance
                 .collection('voice_chat_rooms')
                 .doc(widget.roomId)
@@ -536,7 +532,6 @@ class _VoiceChatViewState extends State<VoiceChatView> {
                               FirebaseAuth.instance.currentUser?.uid;
                           final isSpeaking = participant.audioLevel > 0.1;
                           final isAudioEnabled = participant.audioLevel > 0.0;
-
                           return Container(
                             margin: const EdgeInsets.symmetric(
                                 horizontal: 16, vertical: 8),
@@ -552,20 +547,44 @@ class _VoiceChatViewState extends State<VoiceChatView> {
                             ),
                             child: ListTile(
                               contentPadding: const EdgeInsets.all(16),
-                              leading: CircleAvatar(
-                                backgroundColor:
-                                    Colors.deepPurple.withOpacity(0.7),
-                                radius: 24,
-                                child: Text(
-                                  (participant.name.isNotEmpty
-                                      ? participant.name[0].toUpperCase()
-                                      : participant.userId[0].toUpperCase()),
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 18,
+                              leading: Stack(
+                                children: [
+                                  CircleAvatar(
+                                    backgroundColor: Colors.deepPurple.withOpacity(0.7),
+                                    radius: 24,
+                                    child: Text(
+                                      (participant.name.isNotEmpty
+                                          ? participant.name[0].toUpperCase()
+                                          : participant.userId[0].toUpperCase()),
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 18,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  // Show the rotating random letter on the active participant.
+                                  if (index == activeParticipantIndex)
+                                    Positioned(
+                                      top: 0,
+                                      right: 0,
+                                      child: Container(
+                                        padding: const EdgeInsets.all(4),
+                                        decoration: const BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: Colors.red,
+                                        ),
+                                        child: Text(
+                                          currentRandomLetter,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                               title: Row(
                                 children: [
@@ -586,8 +605,7 @@ class _VoiceChatViewState extends State<VoiceChatView> {
                                         vertical: 2,
                                       ),
                                       decoration: BoxDecoration(
-                                        color:
-                                            Colors.deepPurple.withOpacity(0.5),
+                                        color: Colors.deepPurple.withOpacity(0.5),
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: const Text(
@@ -613,9 +631,7 @@ class _VoiceChatViewState extends State<VoiceChatView> {
                                 children: [
                                   Icon(
                                     isAudioEnabled ? Icons.mic : Icons.mic_off,
-                                    color: isAudioEnabled
-                                        ? Colors.white
-                                        : Colors.red,
+                                    color: isAudioEnabled ? Colors.white : Colors.red,
                                   ),
                                 ],
                               ),
@@ -624,15 +640,13 @@ class _VoiceChatViewState extends State<VoiceChatView> {
                         },
                       ),
               ),
-
-              // Bottom controls for the call
+              // Bottom call controls remain unchanged.
               Container(
                 padding: const EdgeInsets.all(24),
                 color: const Color(0xFF1A0E2A),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    // Mute/Unmute button
                     InkWell(
                       onTap: _toggleMicrophone,
                       child: Column(
@@ -641,8 +655,7 @@ class _VoiceChatViewState extends State<VoiceChatView> {
                           Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color:
-                                  isMicMuted ? Colors.red : Colors.deepPurple,
+                              color: isMicMuted ? Colors.red : Colors.deepPurple,
                               shape: BoxShape.circle,
                             ),
                             child: Icon(
@@ -659,8 +672,6 @@ class _VoiceChatViewState extends State<VoiceChatView> {
                         ],
                       ),
                     ),
-
-                    // Speaker on/off button
                     InkWell(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -668,9 +679,7 @@ class _VoiceChatViewState extends State<VoiceChatView> {
                           Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: isSpeakerOn
-                                  ? Colors.deepPurple
-                                  : Colors.grey.shade700,
+                              color: isSpeakerOn ? Colors.deepPurple : Colors.grey.shade700,
                               shape: BoxShape.circle,
                             ),
                             child: Icon(
@@ -687,8 +696,6 @@ class _VoiceChatViewState extends State<VoiceChatView> {
                         ],
                       ),
                     ),
-
-                    // Hang up button
                     InkWell(
                       onTap: () {
                         _leaveRoom();
@@ -728,11 +735,8 @@ class _VoiceChatViewState extends State<VoiceChatView> {
         child: isMicMuted ? const Icon(Icons.mic_off) : const Icon(Icons.mic),
         onPressed: () async {
           if (isMicMuted) {
-            // Request permission if not already granted
-            if (!widget.call
-                .hasPermission(stream_video.CallPermission.sendAudio)) {
-              await widget.call
-                  .requestPermissions([stream_video.CallPermission.sendAudio]);
+            if (!widget.call.hasPermission(stream_video.CallPermission.sendAudio)) {
+              await widget.call.requestPermissions([stream_video.CallPermission.sendAudio]);
             }
             await widget.call.setMicrophoneEnabled(enabled: true);
             setState(() {

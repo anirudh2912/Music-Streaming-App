@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
+import 'chatfeature.dart'; // Import your chat widget
 
-// Add this extension for the firstWhereOrNull function
+// Extension for firstWhereOrNull function
 extension IterableExtension<T> on Iterable<T> {
   T? firstWhereOrNull(bool Function(T) test) {
     for (var element in this) {
@@ -39,7 +40,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       if (user == null) throw Exception("User not logged in");
 
       // Create a room document in Firestore.
-      final roomRef = await FirebaseFirestore.instance.collection('live_rooms').add({
+      final roomRef =
+          await FirebaseFirestore.instance.collection('live_rooms').add({
         'name': _roomController.text.trim(),
         'hostName': user.displayName ?? 'Anonymous',
         'hostId': user.uid,
@@ -153,7 +155,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                 .update({
                               'viewerCount': FieldValue.increment(1),
                             });
-                                
+
                             Navigator.push(
                               context,
                               MaterialPageRoute(
@@ -166,9 +168,12 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                               ),
                             );
                           } else {
-                            debugPrint('Failed to join call: ${joinResult.toString()}');
+                            debugPrint(
+                                'Failed to join call: ${joinResult.toString()}');
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Failed to join call: ${joinResult.toString()}')),
+                              SnackBar(
+                                  content: Text(
+                                      'Failed to join call: ${joinResult.toString()}')),
                             );
                           }
                         },
@@ -190,14 +195,14 @@ class LiveStreamView extends StatefulWidget {
   final stream_video.Call livestreamCall;
   final String roomId;
   final bool isHost;
-  final String? hostId;  // Add hostId to help identify the host
+  final String? hostId; // For identifying the host in viewer mode
 
   const LiveStreamView({
     Key? key,
     required this.livestreamCall,
     required this.roomId,
     required this.isHost,
-    this.hostId,  // Optional for host, required for viewers
+    this.hostId, // Optional for host, required for viewers
   }) : super(key: key);
 
   @override
@@ -220,16 +225,17 @@ class _LiveStreamViewState extends State<LiveStreamView> {
     }
     super.dispose();
   }
-  
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<stream_video.CallState>(
       stream: widget.livestreamCall.state.asStream(),
       builder: (context, snapshot) {
-        final callState = snapshot.data ?? widget.livestreamCall.state.value;
-        
-        // For host, show their own video
+        final callState =
+            snapshot.data ?? widget.livestreamCall.state.value;
+
         if (widget.isHost) {
+          // Host view: display own video, room info, and the chat widget
           return Scaffold(
             appBar: AppBar(
               title: const Text("Live Stream (Host)"),
@@ -238,10 +244,9 @@ class _LiveStreamViewState extends State<LiveStreamView> {
                   icon: const Icon(Icons.call_end),
                   color: Colors.red,
                   onPressed: () async {
-                    // Just use leave() as endCall() isn't available
+                    // Host leaves the call
                     await widget.livestreamCall.leave();
-                    
-                    // Update the room status in Firestore
+                    // Update room status in Firestore
                     await FirebaseFirestore.instance
                         .collection('live_rooms')
                         .doc(widget.roomId)
@@ -249,7 +254,6 @@ class _LiveStreamViewState extends State<LiveStreamView> {
                       'isLive': false,
                       'isActive': false,
                     });
-                    
                     if (context.mounted) {
                       Navigator.of(context).pop();
                     }
@@ -259,28 +263,31 @@ class _LiveStreamViewState extends State<LiveStreamView> {
             ),
             body: Column(
               children: [
+                // Video Feed
                 Container(
                   width: MediaQuery.of(context).size.width,
-                  height: MediaQuery.of(context).size.height * 0.6,
+                  height: MediaQuery.of(context).size.height * 0.5,
                   color: Colors.black,
                   child: callState.localParticipant != null
                       ? stream_video.StreamVideoRenderer(
                           call: widget.livestreamCall,
-                          videoTrackType: stream_video.SfuTrackType.video,
+                          videoTrackType:
+                              stream_video.SfuTrackType.video,
                           participant: callState.localParticipant!,
                         )
                       : const Center(
-                          child: Text("Loading your camera...", 
-                            style: TextStyle(color: Colors.white)),
-                        ),
+                          child: Text(
+                          "Loading your camera...",
+                          style: TextStyle(color: Colors.white),
+                        )),
                 ),
-                const SizedBox(height: 20),
-                const Text("You are live streaming", 
-                  style: TextStyle(color: Colors.white, fontSize: 18)),
-                Text("Room ID: ${widget.roomId}", 
-                  style: const TextStyle(color: Colors.white70, fontSize: 14)),
-                
-                // Viewer count
+                const SizedBox(height: 10),
+                const Text("You are live streaming",
+                    style: TextStyle(color: Colors.white, fontSize: 18)),
+                Text("Room ID: ${widget.roomId}",
+                    style: const TextStyle(
+                        color: Colors.white70, fontSize: 14)),
+                // Viewer count display
                 StreamBuilder<DocumentSnapshot>(
                   stream: FirebaseFirestore.instance
                       .collection('live_rooms')
@@ -288,40 +295,43 @@ class _LiveStreamViewState extends State<LiveStreamView> {
                       .snapshots(),
                   builder: (context, snapshot) {
                     if (snapshot.hasData) {
-                      final data = snapshot.data!.data() as Map<String, dynamic>?;
+                      final data = snapshot.data!.data()
+                          as Map<String, dynamic>?;
                       final viewerCount = data?['viewerCount'] ?? 0;
                       return Text(
                         "$viewerCount viewers watching",
-                        style: const TextStyle(color: Colors.white70, fontSize: 14),
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 14),
                       );
                     }
                     return const SizedBox();
                   },
                 ),
+                // Chat widget takes up remaining space
+                Expanded(
+                  child: LiveChatFeature(roomId: widget.roomId),
+                ),
               ],
             ),
           );
         }
-        
-        // For viewers, try to find the host participant using hostId
+
+        // Viewer view: show host's video, room info, and integrated chat
         stream_video.CallParticipantState? hostParticipant;
-        
-        // First approach: Try to find the participant by hostId if available
+
+        // Try to find the host participant by hostId
         if (widget.hostId != null) {
           hostParticipant = callState.callParticipants.firstWhereOrNull(
-            (participant) => participant.userId == widget.hostId
-          );
+              (participant) => participant.userId == widget.hostId);
         }
-        
-        // Second approach: If can't find by ID, just pick any participant that's not local
+        // If not found, choose any participant that's not local
         if (hostParticipant == null) {
           hostParticipant = callState.callParticipants.firstWhereOrNull(
-            (participant) => participant != callState.localParticipant
-          );
+              (participant) => participant != callState.localParticipant);
         }
-        
+
         if (hostParticipant == null) {
-          // If no host is found, show waiting message
+          // Waiting screen if host's video is not yet available
           return Scaffold(
             appBar: AppBar(
               title: const Text("Live Stream (Viewer)"),
@@ -352,8 +362,8 @@ class _LiveStreamViewState extends State<LiveStreamView> {
             ),
           );
         }
-        
-        // Show the host's video
+
+        // Viewer view with host's video and chat integration.
         return Scaffold(
           appBar: AppBar(
             title: const Text("Live Stream (Viewer)"),
@@ -371,9 +381,10 @@ class _LiveStreamViewState extends State<LiveStreamView> {
           ),
           body: Column(
             children: [
+              // Host video feed
               Container(
                 width: MediaQuery.of(context).size.width,
-                height: MediaQuery.of(context).size.height * 0.6,
+                height: MediaQuery.of(context).size.height * 0.5,
                 color: Colors.black,
                 child: stream_video.StreamVideoRenderer(
                   call: widget.livestreamCall,
@@ -381,13 +392,10 @@ class _LiveStreamViewState extends State<LiveStreamView> {
                   participant: hostParticipant,
                 ),
               ),
-              const SizedBox(height: 20),
-              const Text(
-                "Viewing host's stream",
-                style: TextStyle(color: Colors.white, fontSize: 18),
-              ),
-              
-              // Display viewer count
+              const SizedBox(height: 10),
+              const Text("Viewing host's stream",
+                  style: TextStyle(color: Colors.white, fontSize: 18)),
+              // Viewer count display
               StreamBuilder<DocumentSnapshot>(
                 stream: FirebaseFirestore.instance
                     .collection('live_rooms')
@@ -395,15 +403,21 @@ class _LiveStreamViewState extends State<LiveStreamView> {
                     .snapshots(),
                 builder: (context, snapshot) {
                   if (snapshot.hasData) {
-                    final data = snapshot.data!.data() as Map<String, dynamic>?;
+                    final data = snapshot.data!.data()
+                        as Map<String, dynamic>?;
                     final viewerCount = data?['viewerCount'] ?? 0;
                     return Text(
                       "$viewerCount viewers watching",
-                      style: const TextStyle(color: Colors.white70, fontSize: 14),
+                      style: const TextStyle(
+                          color: Colors.white70, fontSize: 14),
                     );
                   }
                   return const SizedBox();
                 },
+              ),
+              // Chat widget takes up remaining space
+              Expanded(
+                child: LiveChatFeature(roomId: widget.roomId),
               ),
             ],
           ),

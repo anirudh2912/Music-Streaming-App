@@ -13,6 +13,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:app_links/app_links.dart';
 import 'package:websonix/services/stream_token_service.dart';
 import 'package:websonix/components/music_player_bar.dart';
+import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:firebase_analytics/observer.dart';
+import 'package:websonix/pages/blend/join_blend_screen.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 // Custom token service
@@ -34,17 +37,27 @@ Future<void> main() async {
   // Listen for incoming links (if needed)
   final appLinks = AppLinks();
   appLinks.uriLinkStream.listen((Uri? uri) {
-    // Handle deep links here if necessary.
+    if (uri != null && uri.pathSegments.contains('joinblend')) {
+      String? username = uri.queryParameters['username'];
+      navigatorKey.currentState?.push(
+        MaterialPageRoute(
+          builder: (context) => JoinBlendScreen(username: username),
+        ),
+      );
+    }
   });
 }
-
 class MyApp extends StatelessWidget {
+static FirebaseAnalytics analytics = FirebaseAnalytics.instance;
+  static FirebaseAnalyticsObserver observer =
+    FirebaseAnalyticsObserver(analytics: analytics);
   const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: navigatorKey,
+      navigatorObservers: [observer],
       theme: ThemeData(
         scaffoldBackgroundColor: const Color(0xFF140A20),
         textTheme: const TextTheme(
