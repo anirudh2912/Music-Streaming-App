@@ -93,6 +93,27 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
       appBar: AppBar(title: const Text('Live Chat')),
       body: Column(
         children: [
+          Container(
+            alignment: Alignment.centerRight,
+            decoration: BoxDecoration(
+              color: Color(0xFF1A0A33), // Dark purple
+              borderRadius: BorderRadius.circular(10),
+            ),
+            padding: EdgeInsets.all(8),
+            child: Row(
+              children: [
+                Image.asset(""), // image of coin
+                SizedBox(width: 4),
+                Text(
+                  "200",
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
           Expanded(child: _buildMessageList()),
           _buildMessageInput(),
         ],
@@ -106,18 +127,109 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
       padding: const EdgeInsets.all(8.0),
       child: Row(
         children: [
+          IconButton(
+            icon: Icon(Icons.attach_file,
+                color: Color.fromRGBO(122, 122, 255, 1)),
+            onPressed: () {},
+          ),
           Expanded(
-            child: TextField(
-              controller: _messageController,
-              decoration: const InputDecoration(
-                hintText: 'Type your message...',
-                border: OutlineInputBorder(),
+            child: Container(
+              padding: EdgeInsets.symmetric(horizontal: 15),
+              decoration: BoxDecoration(
+                color: Color(0xFF2E2E5B), // Purple background
+                borderRadius: BorderRadius.circular(25),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      decoration: InputDecoration(
+                        hintText: "Message...",
+                        hintStyle: TextStyle(color: Colors.white70),
+                        border: InputBorder.none,
+                      ),
+                      style: TextStyle(color: Colors.white),
+                    ),
+                  ),
+                  // Send Button
+                  CircleAvatar(
+                    radius: 15,
+                    backgroundColor: Color(0xFF6644EE), // Purple button
+                    child: Icon(Icons.arrow_upward, color: Colors.white),
+                  ),
+                ],
               ),
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.arrow_upward, color: Colors.blue),
-            onPressed: _sendMessage,
+          GestureDetector(
+            onTap: () {
+              showDialog(
+                  context: context,
+                  builder: (context) {
+                    return Dialog(
+                      backgroundColor: Colors.white,
+                      child: Container(
+                        padding: EdgeInsets.all(8),
+                        child: Column(
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  "Send Coins ",
+                                  style: TextStyle(
+                                      color: Colors.black,
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w600),
+                                ),
+                                Image.asset("") // image of coin
+                              ],
+                            ),
+                            SizedBox(height: 5),
+                            Text(
+                              "Send coins to your favorite Artist",
+                              style:
+                                  TextStyle(color: Colors.black54, fontSize: 13,fontWeight: FontWeight.w400),
+                            ),
+                            SizedBox(height: 20),
+                            Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            decoration: InputDecoration(
+                              hintText: "Enter amount",
+                              border: OutlineInputBorder(borderRadius:BorderRadius.circular(19) ),
+                            ),
+                            keyboardType: TextInputType.number,
+                          ),
+                        ),
+                        SizedBox(width: 5,),
+                        Icon(Icons.monetization_on, color: Colors.amber),
+                      ],
+                                        ),
+                          ],
+                        ),
+                      ),
+                    );
+                  });
+            },
+            child: Container(
+              decoration: BoxDecoration(
+                color: Color(0xFF2E2E5B), // Dark purple
+                borderRadius: BorderRadius.circular(20),
+              ),
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                children: [
+                  Text(
+                    "Send Coins",
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  SizedBox(width: 4),
+                  Image.asset("") // image of coin
+                ],
+              ),
+            ),
           ),
         ],
       ),
