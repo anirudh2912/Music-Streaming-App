@@ -152,10 +152,15 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
                     ),
                   ),
                   // Send Button
-                  CircleAvatar(
-                    radius: 15,
-                    backgroundColor: Color(0xFF6644EE), // Purple button
-                    child: Icon(Icons.arrow_upward, color: Colors.white),
+                  GestureDetector(
+                    onTap: () {
+                      _sendMessage();
+                    },
+                    child: CircleAvatar(
+                      radius: 15,
+                      backgroundColor: Color(0xFF6644EE), // Purple button
+                      child: Icon(Icons.arrow_upward, color: Colors.white),
+                    ),
                   ),
                 ],
               ),
