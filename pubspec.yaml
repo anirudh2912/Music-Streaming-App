@@ -103,6 +103,7 @@ flutter:
 #   - images/a_dot_ham.jpeg
     - lib/assets/videos/
     - lib/assets/interact/
+    - lib/assets/coin.png
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
