@@ -12,6 +12,7 @@ import 'package:websonix/pages/library/my_library.dart';
 import 'package:websonix/pages/prompttp/prompt_to_playlist.dart';
 import '../components/premium_button_appbar.dart';
 import 'superListenerScreen.dart';
+import 'package:websonix/pages/blend/Handbump.dart';
 
 class TabsScreen extends StatefulWidget {
   const TabsScreen({super.key});
@@ -82,7 +83,7 @@ class _TabsScreenState extends State<TabsScreen> {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (context) => const BlendScreen(),
+                          builder: (context) => const LocationUpdatePage(),
                         ),
                       );
                     },

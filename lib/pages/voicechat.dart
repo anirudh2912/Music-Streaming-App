@@ -25,6 +25,8 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
 
   // Host creates a voice chat room.
   Future<void> _createVoiceChatRoom() async {
+
+    
     if (_roomController.text.trim().isEmpty) return;
     setState(() => isCreatingRoom = true);
     try {
@@ -42,6 +44,11 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
         'participantCount': 1, // Creator is the first participant
         'createdAt': FieldValue.serverTimestamp(),
         'participants': [user.uid], // Track participants
+        'gameStarted': false,
+        'gameEndTime': null,
+        'currentActiveUser': '', // User who is currently singing
+        'playerScores': {}, // Map of userId to score
+        'currentRoundStartTime': null,
       });
 
       setState(() {
@@ -71,6 +78,14 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
         await Future.delayed(const Duration(milliseconds: 500));
         await call.setMicrophoneEnabled(enabled: true);
 
+        // Initialize player score for the creator
+        await FirebaseFirestore.instance
+            .collection('voice_chat_rooms')
+            .doc(roomRef.id)
+            .update({
+          'playerScores.${user.uid}': 0,
+        });
+
         if (mounted) {
           Navigator.push(
             context,
@@ -79,6 +94,7 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
                 call: call,
                 roomId: roomRef.id,
                 roomName: _roomController.text.trim(),
+                isCreator: true,
               ),
             ),
           );
@@ -104,7 +120,10 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text("Voice Chat Rooms")),
+      appBar: AppBar(
+        title: const Text("Antakshari Voice Rooms"),
+        backgroundColor: const Color(0xFF2A1B3D),
+      ),
       body: StreamBuilder<QuerySnapshot>(
         stream: FirebaseFirestore.instance
             .collection('voice_chat_rooms')
@@ -145,7 +164,7 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
                         height: 20,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Text("Create Voice Chat Room"),
+                    : const Text("Create Antakshari Room"),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.deepPurple,
                   foregroundColor: Colors.white,
@@ -157,7 +176,7 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16.0),
                 child: Text(
-                  "Active Voice Chat Rooms",
+                  "Active Antakshari Rooms",
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 18,
@@ -170,7 +189,7 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
                 child: rooms.isEmpty
                     ? const Center(
                         child: Text(
-                          "No active voice chat rooms.\nCreate one to get started!",
+                          "No active Antakshari rooms.\nCreate one to get started!",
                           textAlign: TextAlign.center,
                           style: TextStyle(color: Colors.white70),
                         ),
@@ -183,6 +202,7 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
                           final roomId = rooms[index].id;
                           final participantCount =
                               room['participantCount'] ?? 0;
+                          final gameStarted = room['gameStarted'] ?? false;
 
                           return Card(
                             margin: const EdgeInsets.symmetric(
@@ -214,6 +234,13 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
                                     "$participantCount participant${participantCount == 1 ? '' : 's'}",
                                     style:
                                         const TextStyle(color: Colors.white70),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    gameStarted ? "Game in progress" : "Waiting to start",
+                                    style: TextStyle(
+                                      color: gameStarted ? Colors.greenAccent : Colors.orangeAccent,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -270,12 +297,14 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
                                       await call.setMicrophoneEnabled(enabled: true);
                                       debugPrint('Microphone enabled for joiner.');
 
+                                      // Update participant count and add to participants list
                                       await FirebaseFirestore.instance
                                           .collection('voice_chat_rooms')
                                           .doc(roomId)
                                           .update({
                                         'participantCount': FieldValue.increment(1),
                                         'participants': FieldValue.arrayUnion([user.uid]),
+                                        'playerScores.${user.uid}': 0, // Initialize player score
                                       });
 
                                       if (mounted) {
@@ -285,7 +314,8 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
                                             builder: (context) => VoiceChatView(
                                               call: call,
                                               roomId: roomId,
-                                              roomName: room['name'] ?? 'Voice Chat',
+                                              roomName: room['name'] ?? 'Antakshari',
+                                              isCreator: room['creatorId'] == user.uid,
                                             ),
                                           ),
                                         );
@@ -330,15 +360,18 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
 }
 
 class VoiceChatView extends StatefulWidget {
+
   final stream_video.Call call;
   final String roomId;
   final String roomName;
+  final bool isCreator;
 
   const VoiceChatView({
     Key? key,
     required this.call,
     required this.roomId,
     required this.roomName,
+    required this.isCreator,
   }) : super(key: key);
 
   @override
@@ -349,14 +382,28 @@ class _VoiceChatViewState extends State<VoiceChatView> {
   bool isMicMuted = false;
   bool isSpeakerOn = true;
   final currentUser = FirebaseAuth.instance.currentUser;
-
+  
   late StreamSubscription<stream_video.CallState> _callStateSubscription;
+  late StreamSubscription<DocumentSnapshot> _roomStateSubscription;
 
-  // Timer for rotating letter feature
-  late Timer rotationTimer;
-  int activeParticipantIndex = 0;
+  // Game state variables
   String currentRandomLetter = "";
+  bool isGameStarted = false;
+  int activeParticipantIndex = 0;
   final String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  DateTime? gameEndTime;
+  String activeUserId = "";
+  String activeUserName = "";
+  bool hasVoted = false;
+  int myScore = 0;
+  Map<String, dynamic> playerScores = {};
+  
+  // Game timers
+  Timer? gameTimer;
+  Timer? letterRotationTimer;
+  
+  int remainingGameSeconds = 5 * 60; // 5 minutes in seconds
+  int remainingRoundSeconds = 40; // 40 seconds for each round
 
   @override
   void initState() {
@@ -366,17 +413,13 @@ class _VoiceChatViewState extends State<VoiceChatView> {
     _callStateSubscription = widget.call.state.valueStream.listen((callState) {
       _onCallStateChanged();
     });
-
-    // Start a periodic timer to update the active participant and generate a random letter every 10 seconds.
-    rotationTimer = Timer.periodic(Duration(seconds: 10), (timer) {
-      setState(() {
-        final participants = widget.call.state.value.callParticipants;
-        if (participants.isNotEmpty) {
-          activeParticipantIndex = (activeParticipantIndex + 1) % participants.length;
-          currentRandomLetter = alphabet[Random().nextInt(alphabet.length)];
-        }
-      });
-    });
+    
+    // Listen to room state changes.
+    _roomStateSubscription = FirebaseFirestore.instance
+        .collection('voice_chat_rooms')
+        .doc(widget.roomId)
+        .snapshots()
+        .listen(_onRoomStateChanged);
 
     // Reset microphone with delays.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -394,19 +437,404 @@ class _VoiceChatViewState extends State<VoiceChatView> {
     };
   }
 
+  DateTime? currentRoundStartTime;
+  Timer? roundCountdownTimer;
+  void _onRoomStateChanged(DocumentSnapshot snapshot) {
+    
+    
+  if (!snapshot.exists || !mounted) return;
+  final data = snapshot.data() as Map<String, dynamic>?;
+  if (data == null) return;
+
+  setState(() {
+    currentRandomLetter = data['currentLetter'] ?? "";
+    isGameStarted = data['gameStarted'] ?? false;
+    activeUserId = data['currentActiveUser'] ?? '';
+      
+      // Update scores
+      playerScores = data['playerScores'] ?? {};
+      if (currentUser != null && playerScores.containsKey(currentUser!.uid)) {
+        myScore = playerScores[currentUser!.uid];
+      }
+      
+      // Handle game timer
+      if (isGameStarted && data['gameEndTime'] != null) {
+        final endTime = (data['gameEndTime'] as Timestamp).toDate();
+        gameEndTime = endTime;
+        
+        // Update remaining time
+        final now = DateTime.now();
+        if (endTime.isAfter(now)) {
+          remainingGameSeconds = endTime.difference(now).inSeconds;
+          if (gameTimer == null || !gameTimer!.isActive) {
+            _startGameTimer();
+          }
+        } else if (isGameStarted) {
+          // Game should be ended
+          _endGame();
+        }
+      }
+      
+      // Check if vote was reset
+    if (data['currentRoundStartTime'] != null) {
+      currentRoundStartTime =
+          (data['currentRoundStartTime'] as Timestamp).toDate();
+    }
+  });
+  
+  // Start the round countdown timer if game is started and round start time is available.
+  if (isGameStarted && currentRoundStartTime != null) {
+    _startRoundCountdownTimer();
+  }
+}
+
+void _startRoundCountdownTimer() {
+  // Cancel any existing timer to avoid duplicates.
+  roundCountdownTimer?.cancel();
+  
+  roundCountdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+    if (currentRoundStartTime == null) return;
+    final now = DateTime.now();
+    final remaining = max(0, 40 - now.difference(currentRoundStartTime!).inSeconds);
+    
+    setState(() {
+      remainingRoundSeconds = remaining;
+    });
+    
+    // When the round reaches 0, cancel this timer.
+    if (remaining <= 0) {
+      timer.cancel();
+      // Optionally, trigger the letter rotation immediately if not already triggered.
+      // For example:
+      //_startLetterRotationTimer();
+    }
+  });
+}
+
+  
+
   void _onCallStateChanged() {
     if (mounted) {
-      setState(() {});
+      setState(() {
+        // Get active user's name
+        if (isGameStarted && activeUserId.isNotEmpty) {
+          final participants = widget.call.state.value.callParticipants;
+          for (final participant in participants) {
+            if (participant.userId == activeUserId) {
+              activeUserName = participant.name.isNotEmpty 
+                  ? participant.name 
+                  : 'User ${participant.userId.substring(0, 4)}';
+              break;
+            }
+          }
+        }
+      });
     }
   }
 
   @override
-  void dispose() {
-    // Cancel timer and subscription.
-    rotationTimer.cancel();
-    _callStateSubscription.cancel();
-    _leaveRoom();
-    super.dispose();
+void dispose() {
+  roundCountdownTimer?.cancel();
+  letterRotationTimer?.cancel();
+  gameTimer?.cancel();
+  _callStateSubscription.cancel();
+  _roomStateSubscription.cancel();
+  _leaveRoom();
+  super.dispose();
+}
+  
+  void _startGame() async {
+    if (!widget.isCreator) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Only the room creator can start the game')),
+      );
+      return;
+    }
+    
+    try {
+      final participants = widget.call.state.value.callParticipants;
+      if (participants.length < 2) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Need at least 2 participants to start the game')),
+        );
+        return;
+      }
+      
+      // Set game end time (5 minutes from now)
+      final now = DateTime.now();
+      final endTime = now.add(const Duration(minutes: 5));
+      
+      // Choose a random active user and letter
+      final random = Random();
+      activeParticipantIndex = random.nextInt(participants.length);
+      final activeParticipant = participants[activeParticipantIndex];
+      currentRandomLetter = alphabet[random.nextInt(alphabet.length)];
+      
+      // Update Firestore
+      await FirebaseFirestore.instance
+          .collection('voice_chat_rooms')
+          .doc(widget.roomId)
+          .update({
+        'gameStarted': true,
+        'gameEndTime': endTime,
+        'currentActiveUser': activeParticipant.userId,
+        'currentLetter': currentRandomLetter,
+        'currentRoundStartTime': now,
+        'votedUsers': [], // Reset voted users
+      });
+      
+      // Start the game timer
+      setState(() {
+        gameEndTime = endTime;
+        remainingGameSeconds = 5 * 60;
+        isGameStarted = true;
+        activeUserId = activeParticipant.userId;
+      });
+      
+      _startGameTimer();
+      _startLetterRotationTimer();
+      
+    } catch (e) {
+      debugPrint('Error starting game: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error starting game: $e')),
+      );
+    }
+  }
+  
+  void _startGameTimer() {
+    gameTimer?.cancel();
+    gameTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (mounted) {
+        setState(() {
+          if (remainingGameSeconds > 0) {
+            remainingGameSeconds--;
+          } else {
+            timer.cancel();
+            if (isGameStarted) {
+              _endGame();
+            }
+          }
+        });
+      } else {
+        timer.cancel();
+      }
+    });
+  }
+  
+  void _startLetterRotationTimer() {
+    letterRotationTimer?.cancel();
+    letterRotationTimer = Timer.periodic(const Duration(seconds: 40), (timer) async {
+      if (!mounted || !isGameStarted) {
+        timer.cancel();
+        return;
+      }
+      
+      try {
+        final participants = widget.call.state.value.callParticipants;
+        if (participants.isEmpty) {
+          timer.cancel();
+          return;
+        }
+        
+        // Choose next participant
+        final random = Random();
+        activeParticipantIndex = (activeParticipantIndex + 1) % participants.length;
+        final activeParticipant = participants[activeParticipantIndex];
+        final newLetter = alphabet[random.nextInt(alphabet.length)];
+        
+        // Update Firestore
+        await FirebaseFirestore.instance
+            .collection('voice_chat_rooms')
+            .doc(widget.roomId)
+            .update({
+          'currentActiveUser': activeParticipant.userId,
+          'currentLetter': newLetter,
+          'currentRoundStartTime': DateTime.now(),
+          'votedUsers': [], // Reset voted users
+        });
+        
+        setState(() {
+          currentRandomLetter = newLetter;
+          activeUserId = activeParticipant.userId;
+          hasVoted = false;
+          remainingRoundSeconds = 40;
+        });
+      } catch (e) {
+        debugPrint('Error rotating letter: $e');
+      }
+    });
+  }
+  
+  void _endGame() async {
+    if (!isGameStarted) return;
+    
+    try {
+      await FirebaseFirestore.instance
+          .collection('voice_chat_rooms')
+          .doc(widget.roomId)
+          .update({
+        'gameStarted': false,
+        'gameEndTime': null,
+        'currentActiveUser': '',
+        'currentLetter': '',
+      });
+      
+      setState(() {
+        isGameStarted = false;
+      });
+      
+      gameTimer?.cancel();
+      letterRotationTimer?.cancel();
+      
+      // Show results dialog
+      if (mounted) {
+        _showGameResults();
+      }
+    } catch (e) {
+      debugPrint('Error ending game: $e');
+    }
+  }
+  
+  void _showGameResults() {
+    // Sort players by score
+    final sortedPlayers = playerScores.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF2A1B3D),
+        title: const Text(
+          'Game Results',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          textAlign: TextAlign.center,
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Final Scores:',
+              style: TextStyle(color: Colors.white70),
+            ),
+            const SizedBox(height: 16),
+            ...sortedPlayers.asMap().entries.map((entry) {
+              final index = entry.key;
+              final playerId = entry.value.key;
+              final score = entry.value.value;
+              
+              // Find player name from participants
+              String playerName = 'User ${playerId.substring(0, 4)}';
+              final participants = widget.call.state.value.callParticipants;
+              for (final participant in participants) {
+                if (participant.userId == playerId) {
+                  playerName = participant.name.isNotEmpty
+                      ? participant.name
+                      : playerName;
+                  break;
+                }
+              }
+              
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Text(
+                      '${index + 1}.',
+                      style: TextStyle(
+                        color: index == 0 ? Colors.amber : Colors.white,
+                        fontWeight: index == 0 ? FontWeight.bold : FontWeight.normal,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        playerName,
+                        style: TextStyle(
+                          color: index == 0 ? Colors.amber : Colors.white,
+                          fontWeight: index == 0 ? FontWeight.bold : FontWeight.normal,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '$score pts',
+                      style: TextStyle(
+                        color: index == 0 ? Colors.amber : Colors.white,
+                        fontWeight: index == 0 ? FontWeight.bold : FontWeight.normal,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+            },
+            child: const Text(
+              'Close',
+              style: TextStyle(color: Colors.deepPurple),
+            ),
+          ),
+          if (widget.isCreator)
+            ElevatedButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                _startGame();
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.deepPurple,
+              ),
+              child: const Text('New Game'),
+            ),
+        ],
+      ),
+    );
+  }
+  
+  // Vote function for when a participant sings with the given letter
+  void _voteOnSinging(bool approve) async {
+    if (!isGameStarted || hasVoted || activeUserId == currentUser?.uid) return;
+    
+    try {
+      // Mark this user as having voted
+      await FirebaseFirestore.instance
+          .collection('voice_chat_rooms')
+          .doc(widget.roomId)
+          .update({
+        'votedUsers': FieldValue.arrayUnion([currentUser!.uid]),
+      });
+      
+      // If approved, increase the active user's score
+      if (approve) {
+        await FirebaseFirestore.instance
+            .collection('voice_chat_rooms')
+            .doc(widget.roomId)
+            .update({
+          'playerScores.$activeUserId': FieldValue.increment(5),
+        });
+      }
+      
+      setState(() {
+        hasVoted = true;
+      });
+      
+      // Show feedback
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(approve 
+              ? 'You approved the song! +5 points to ${activeUserName}'
+              : 'You voted that the song does not match the letter ${currentRandomLetter}'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Error voting: $e');
+    }
   }
 
   Future<void> _leaveRoom() async {
@@ -414,27 +842,68 @@ class _VoiceChatViewState extends State<VoiceChatView> {
       await widget.call.leave();
 
       if (currentUser != null) {
-        await FirebaseFirestore.instance
-            .collection('voice_chat_rooms')
-            .doc(widget.roomId)
-            .update({
-          'participantCount': FieldValue.increment(-1),
-          'participants': FieldValue.arrayRemove([currentUser!.uid]),
-        });
-
+        // If this was the active user, choose a new one
         final roomDoc = await FirebaseFirestore.instance
             .collection('voice_chat_rooms')
             .doc(widget.roomId)
             .get();
-
+        
         if (roomDoc.exists) {
           final data = roomDoc.data();
-          if (data != null &&
-              (data['participantCount'] <= 0 || data['participants'].isEmpty)) {
+          if (data != null) {
+            final Map<String, dynamic> updates = {
+              'participantCount': FieldValue.increment(-1),
+              'participants': FieldValue.arrayRemove([currentUser!.uid]),
+            };
+            
+            // If the leaving user was the active singer, need to choose a new one
+            if (data['currentActiveUser'] == currentUser!.uid && isGameStarted) {
+              final participants = List<String>.from(data['participants'] ?? []);
+              participants.remove(currentUser!.uid);
+              
+              if (participants.isNotEmpty) {
+                final random = Random();
+                final newActiveUser = participants[random.nextInt(participants.length)];
+                final newLetter = alphabet[random.nextInt(alphabet.length)];
+                
+                updates['currentActiveUser'] = newActiveUser;
+                updates['currentLetter'] = newLetter;
+                updates['currentRoundStartTime'] = DateTime.now();
+                updates['votedUsers'] = [];
+              }
+            }
+            
+            // If creator is leaving and game is in progress, end the game
+            if (data['creatorId'] == currentUser!.uid && isGameStarted) {
+              updates['gameStarted'] = false;
+              updates['gameEndTime'] = null;
+            }
+            
+            // Remove player's score
+            updates['playerScores.${currentUser!.uid}'] = FieldValue.delete();
+            
             await FirebaseFirestore.instance
                 .collection('voice_chat_rooms')
                 .doc(widget.roomId)
-                .update({'isActive': false});
+                .update(updates);
+            
+            // Check if room should be marked inactive
+            final updatedDoc = await FirebaseFirestore.instance
+                .collection('voice_chat_rooms')
+                .doc(widget.roomId)
+                .get();
+                
+            if (updatedDoc.exists) {
+              final updatedData = updatedDoc.data();
+              if (updatedData != null &&
+                  (updatedData['participantCount'] <= 0 || 
+                   (updatedData['participants'] as List).isEmpty)) {
+                await FirebaseFirestore.instance
+                    .collection('voice_chat_rooms')
+                    .doc(widget.roomId)
+                    .update({'isActive': false});
+              }
+            }
           }
         }
       }
@@ -449,8 +918,14 @@ class _VoiceChatViewState extends State<VoiceChatView> {
     });
     widget.call.setMicrophoneEnabled(enabled: !isMicMuted);
   }
+  
+  String _formatTime(int seconds) {
+    final minutes = seconds ~/ 60;
+    final remainingSeconds = seconds % 60;
+    return '$minutes:${remainingSeconds.toString().padLeft(2, '0')}';
+  }
 
-  @override
+ @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
@@ -474,47 +949,255 @@ class _VoiceChatViewState extends State<VoiceChatView> {
 
           return Column(
             children: [
+              // Game status bar with timer
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
                 color: const Color(0xFF2A1B3D),
                 child: Column(
                   children: [
-                    const Text(
-                      "Voice Chat Room",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          "Antakshari Room",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        // Game timer
+                        if (isGameStarted)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.deepPurple.withOpacity(0.5),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Text(
+                              "Time: ${_formatTime(remainingGameSeconds)}",
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 8),
-                    StreamBuilder<DocumentSnapshot>(
-                      stream: FirebaseFirestore.instance
-                          .collection('voice_chat_rooms')
-                          .doc(widget.roomId)
-                          .snapshots(),
-                      builder: (context, snapshot) {
-                        if (snapshot.hasData && snapshot.data != null) {
-                          final data =
-                              snapshot.data!.data() as Map<String, dynamic>?;
-                          final participantCount =
-                              data?['participantCount'] ?? 0;
-                          return Text(
-                            "$participantCount participant${participantCount == 1 ? '' : 's'} in the room",
-                            style: const TextStyle(color: Colors.white70),
-                          );
-                        }
-                        return const Text(
-                          "Loading participants...",
-                          style: TextStyle(color: Colors.white70),
-                        );
-                      },
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        StreamBuilder<DocumentSnapshot>(
+                          stream: FirebaseFirestore.instance
+                              .collection('voice_chat_rooms')
+                              .doc(widget.roomId)
+                              .snapshots(),
+                          builder: (context, snapshot) {
+                            if (snapshot.hasData && snapshot.data != null) {
+                              final data = snapshot.data!.data() as Map<String, dynamic>?;
+                              final participantCount = data?['participantCount'] ?? 0;
+                              return Text(
+                                "$participantCount participant${participantCount == 1 ? '' : 's'}",
+                                style: const TextStyle(color: Colors.white70),
+                              );
+                            }
+                            return const Text(
+                              "Loading participants...",
+                              style: TextStyle(color: Colors.white70),
+                            );
+                          },
+                        ),
+                        // My score display
+                        if (isGameStarted) 
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.amber.withOpacity(0.3),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Text(
+                              "My Score: $myScore",
+                              style: const TextStyle(
+                                color: Colors.amber,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              
+              // Game controls for creator
+              if (widget.isCreator && !isGameStarted)
+                Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: ElevatedButton.icon(
+                    onPressed: _startGame,
+                    icon: const Icon(Icons.play_arrow),
+                    label: const Text("Start Antakshari Game"),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.deepPurple,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                    ),
+                  ),
+                ),
+              
+              // Current singer and letter indicator
+              if (isGameStarted)
+                Container(
+                  margin: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF3C2A5B),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.deepPurple),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                "Current Singer",
+                                style: TextStyle(color: Colors.white70),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                activeUserName.isEmpty 
+                                    ? "Selecting..." 
+                                    : activeUserName,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Column(
+                            children: [
+                              const Text(
+                                "Sing with letter",
+                                style: TextStyle(color: Colors.white70),
+                              ),
+                              const SizedBox(height: 4),
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: Colors.deepPurple,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  currentRandomLetter,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 24,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Column(
+                            children: [
+                              const Text(
+                                "Time left",
+                                style: TextStyle(color: Colors.white70),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                "$remainingRoundSeconds sec",
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      
+                      // Voting controls (only show if not the current singer and not voted yet)
+                      if (isGameStarted && 
+                          activeUserId.isNotEmpty && 
+                          currentUser != null && 
+                          activeUserId != currentUser!.uid && 
+                          !hasVoted)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              const Text(
+                                "Did they sing with the correct letter?",
+                                style: TextStyle(color: Colors.white),
+                              ),
+                              Row(
+                                children: [
+                                  ElevatedButton.icon(
+                                    onPressed: () => _voteOnSinging(true),
+                                    icon: const Icon(Icons.check, color: Colors.green),
+                                    label: const Text("Yes"),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.green.withOpacity(0.2),
+                                      foregroundColor: Colors.white,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  ElevatedButton.icon(
+                                    onPressed: () => _voteOnSinging(false),
+                                    icon: const Icon(Icons.close, color: Colors.red),
+                                    label: const Text("No"),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.red.withOpacity(0.2),
+                                      foregroundColor: Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      
+                      // If user has already voted
+                      if (isGameStarted && hasVoted)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 16),
+                          child: Text(
+                            "Thanks for voting! Waiting for next turn...",
+                            style: TextStyle(color: Colors.white70, fontStyle: FontStyle.italic),
+                          ),
+                        ),
+                        
+                      // If user is the current singer
+                      if (isGameStarted && activeUserId == currentUser?.uid)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: Text(
+                            "It's your turn! Sing a song starting with the letter '$currentRandomLetter'",
+                            style: const TextStyle(
+                              color: Colors.greenAccent,
+                              fontWeight: FontWeight.bold,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              
+              // Participants list
               Expanded(
                 child: participants.isEmpty
                     ? const Center(
@@ -528,20 +1211,28 @@ class _VoiceChatViewState extends State<VoiceChatView> {
                         itemCount: participants.length,
                         itemBuilder: (context, index) {
                           final participant = participants[index];
-                          final isLocalUser = participant.userId ==
-                              FirebaseAuth.instance.currentUser?.uid;
+                          final isLocalUser = participant.userId == currentUser?.uid;
                           final isSpeaking = participant.audioLevel > 0.1;
                           final isAudioEnabled = participant.audioLevel > 0.0;
+                          final isActiveSinger = participant.userId == activeUserId;
+                          
+                          // Get player score if game is started
+                          int playerScore = 0;
+                          if (isGameStarted && playerScores.containsKey(participant.userId)) {
+                            playerScore = playerScores[participant.userId];
+                          }
+                          
                           return Container(
-                            margin: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 8),
+                            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF2A1B3D),
+                              color: isActiveSinger 
+                                  ? const Color(0xFF3C2A5B) 
+                                  : const Color(0xFF2A1B3D),
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: isSpeaking
-                                    ? Colors.deepPurple
-                                    : Colors.transparent,
+                                color: isActiveSinger 
+                                    ? Colors.amber 
+                                    : (isSpeaking ? Colors.deepPurple : Colors.transparent),
                                 width: 2,
                               ),
                             ),
@@ -550,7 +1241,9 @@ class _VoiceChatViewState extends State<VoiceChatView> {
                               leading: Stack(
                                 children: [
                                   CircleAvatar(
-                                    backgroundColor: Colors.deepPurple.withOpacity(0.7),
+                                    backgroundColor: isActiveSinger
+                                        ? Colors.amber.withOpacity(0.7)
+                                        : Colors.deepPurple.withOpacity(0.7),
                                     radius: 24,
                                     child: Text(
                                       (participant.name.isNotEmpty
@@ -563,8 +1256,7 @@ class _VoiceChatViewState extends State<VoiceChatView> {
                                       ),
                                     ),
                                   ),
-                                  // Show the rotating random letter on the active participant.
-                                  if (index == activeParticipantIndex)
+                                  if (isActiveSinger)
                                     Positioned(
                                       top: 0,
                                       right: 0,
@@ -591,7 +1283,7 @@ class _VoiceChatViewState extends State<VoiceChatView> {
                                   Text(
                                     participant.name.isNotEmpty
                                         ? participant.name
-                                        : participant.userId,
+                                        : "User ${participant.userId.substring(0, 4)}",
                                     style: const TextStyle(
                                       color: Colors.white,
                                       fontWeight: FontWeight.bold,
@@ -618,13 +1310,49 @@ class _VoiceChatViewState extends State<VoiceChatView> {
                                     ),
                                 ],
                               ),
-                              subtitle: Text(
-                                isSpeaking ? "Speaking..." : "Silent",
-                                style: TextStyle(
-                                  color: isSpeaking
-                                      ? Colors.greenAccent
-                                      : Colors.white70,
-                                ),
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Text(
+                                        isSpeaking ? "Speaking..." : "Silent",
+                                        style: TextStyle(
+                                          color: isSpeaking
+                                              ? Colors.greenAccent
+                                              : Colors.white70,
+                                        ),
+                                      ),
+                                      if (isGameStarted) ...[
+                                        const SizedBox(width: 12),
+                                        Icon(
+                                          Icons.emoji_events, 
+                                          color: Colors.amber, 
+                                          size: 16
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          "$playerScore pts",
+                                          style: const TextStyle(
+                                            color: Colors.amber,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ]
+                                    ],
+                                  ),
+                                  if (isActiveSinger)
+                                    const Padding(
+                                      padding: EdgeInsets.only(top: 4),
+                                      child: Text(
+                                        "Currently singing 🎤",
+                                        style: TextStyle(
+                                          color: Colors.amber,
+                                          fontStyle: FontStyle.italic,
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -640,7 +1368,8 @@ class _VoiceChatViewState extends State<VoiceChatView> {
                         },
                       ),
               ),
-              // Bottom call controls remain unchanged.
+              
+              // Bottom call controls
               Container(
                 padding: const EdgeInsets.all(24),
                 color: const Color(0xFF1A0E2A),
@@ -732,6 +1461,7 @@ class _VoiceChatViewState extends State<VoiceChatView> {
         },
       ),
       floatingActionButton: FloatingActionButton(
+        backgroundColor: isMicMuted ? Colors.red : Colors.deepPurple,
         child: isMicMuted ? const Icon(Icons.mic_off) : const Icon(Icons.mic),
         onPressed: () async {
           if (isMicMuted) {
