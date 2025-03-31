@@ -13,6 +13,8 @@ class LiveChatFeature extends StatefulWidget {
 class _LiveChatFeatureState extends State<LiveChatFeature> {
   final TextEditingController _messageController = TextEditingController();
 
+  String coin = "lib/assets/coin.png";
+
   // Send message to Firestore
   void _sendMessage() async {
     if (_messageController.text.isEmpty) return;
@@ -90,28 +92,33 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      
       appBar: AppBar(title: const Text('Live Chat')),
       body: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
+          Align(
             alignment: Alignment.centerRight,
-            decoration: BoxDecoration(
-              color: Color(0xFF1A0A33), // Dark purple
-              borderRadius: BorderRadius.circular(10),
-            ),
-            padding: EdgeInsets.all(8),
-            child: Row(
-              children: [
-                Image.asset(""), // image of coin
-                SizedBox(width: 4),
-                Text(
-                  "200",
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600),
-                ),
-              ],
+            child: Container(
+              decoration: BoxDecoration(
+                color: Color(0xFF1A0A33), // Dark purple
+                borderRadius: BorderRadius.circular(10),
+              ),
+              padding: EdgeInsets.all(8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Image.asset(coin), // image of coin
+                  SizedBox(width: 4),
+                  Text(
+                    "200",
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
             ),
           ),
           Expanded(child: _buildMessageList()),
@@ -143,6 +150,7 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
                 children: [
                   Expanded(
                     child: TextField(
+                      controller: _messageController,
                       decoration: InputDecoration(
                         hintText: "Message...",
                         hintStyle: TextStyle(color: Colors.white70),
@@ -152,30 +160,32 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
                     ),
                   ),
                   // Send Button
-                  GestureDetector(
-                    onTap: () {
-                      _sendMessage();
-                    },
-                    child: CircleAvatar(
-                      radius: 15,
-                      backgroundColor: Color(0xFF6644EE), // Purple button
-                      child: Icon(Icons.arrow_upward, color: Colors.white),
-                    ),
+                  CircleAvatar(
+                    backgroundColor: Colors.pink,
+                    child: IconButton(
+                        onPressed: _sendMessage,
+                        icon: Icon(Icons.arrow_upward, color: Colors.white,)),
                   ),
                 ],
               ),
             ),
           ),
+          SizedBox(
+            width: 5,
+          ),
           GestureDetector(
             onTap: () {
               showDialog(
+
                   context: context,
                   builder: (context) {
                     return Dialog(
+                     shape: Border(),
                       backgroundColor: Colors.white,
                       child: Container(
-                        padding: EdgeInsets.all(8),
+                        padding: EdgeInsets.all(24),
                         child: Column(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Row(
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -187,31 +197,38 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
                                       fontSize: 22,
                                       fontWeight: FontWeight.w600),
                                 ),
-                                Image.asset("") // image of coin
+                                Image.asset(coin) // image of coin
                               ],
                             ),
                             SizedBox(height: 5),
                             Text(
                               "Send coins to your favorite Artist",
-                              style:
-                                  TextStyle(color: Colors.black54, fontSize: 13,fontWeight: FontWeight.w400),
+                              style: TextStyle(
+                                  color: Colors.black54,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w400),
                             ),
                             SizedBox(height: 20),
                             Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            decoration: InputDecoration(
-                              hintText: "Enter amount",
-                              border: OutlineInputBorder(borderRadius:BorderRadius.circular(19) ),
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    decoration: InputDecoration(
+                                      hintText: "Enter amount",
+                                      border: OutlineInputBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(19)),
+                                    ),
+                                    keyboardType: TextInputType.number,
+                                  ),
+                                ),
+                                SizedBox(
+                                  width: 5,
+                                ),
+                                Icon(Icons.monetization_on,
+                                    color: Colors.amber),
+                              ],
                             ),
-                            keyboardType: TextInputType.number,
-                          ),
-                        ),
-                        SizedBox(width: 5,),
-                        Icon(Icons.monetization_on, color: Colors.amber),
-                      ],
-                                        ),
                           ],
                         ),
                       ),
@@ -231,7 +248,7 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
                     style: TextStyle(color: Colors.white),
                   ),
                   SizedBox(width: 4),
-                  Image.asset("") // image of coin
+                  Image.asset(coin) // image of coin
                 ],
               ),
             ),
