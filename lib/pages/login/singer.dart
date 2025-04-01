@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../homepage.dart';
+import 'package:websonix/pages/tabs2.dart';
+
 
 class SingerPage extends StatefulWidget {
   final String email; // Pass the email to save preferences
@@ -44,7 +45,7 @@ class _SingerPageState extends State<SingerPage> {
       // Navigate to the homepage after saving preferences
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (context) => const Homepage()),
+        MaterialPageRoute(builder: (context) => const TabsScreen()),
       );
     } catch (e) {
       print(e);
@@ -73,13 +74,14 @@ class _SingerPageState extends State<SingerPage> {
               ),
               SizedBox(height: 20),
               Container(
-                height: MediaQuery.of(context).size.height *
-                    0.6, // Adjust height as needed
+                height: MediaQuery.of(context).size.height 
+                    , // Adjust height as needed
                 child: GridView.builder(
                   itemCount: artists.length,
                   shrinkWrap: true,
                   physics: NeverScrollableScrollPhysics(), // Disable scrolling
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    mainAxisExtent: 130,
                     crossAxisCount: 3,
                     mainAxisSpacing: 20,
                     crossAxisSpacing: 20,

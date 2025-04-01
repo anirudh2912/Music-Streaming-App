@@ -4,6 +4,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:lottie/lottie.dart';
 import 'package:websonix/pages/homepage.dart'; // Import the Homepage
+import 'package:websonix/pages/login/musictype.dart';
 import 'package:websonix/pages/login/singer.dart'; // Import the SingerPage
 import 'package:websonix/services/stream_token_service.dart'; // Import the Stream Token Service
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
@@ -83,12 +84,47 @@ class _SignupPageState extends State<SignupPage> {
 
       // Authenticate with Stream Video
       await _authenticateWithStream();
+      
+      // checkIfDocumentExists(String email) async {
+      //   try {
+      //     // Get reference to the document
+      //     DocumentSnapshot documentSnapshot = await FirebaseFirestore.instance
+      //         .collection('preferences')
+      //         .doc(email)
+      //         .get();
 
-      // Navigate to Tabs2 after login
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => TabsScreen()), // Pass the email
-      );
+      //     // Return true if the document exists
+      //     return documentSnapshot.exists;
+      //   } catch (e) {
+      //     // Handle any errors
+      //     print('Error checking document: $e');
+      //     return false;
+      //   }
+      // }
+
+      FirebaseFirestore.instance
+          .collection('preferences')
+          .doc(email)
+          .get()
+          .then((DocumentSnapshot documentSnapshot) {
+        if (documentSnapshot.exists) {
+          print('Document exists!');
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+                builder: (context) => TabsScreen()), // Pass the email
+          );
+        } else {
+          print('Document does not exist!');
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+                builder: (context) => MusictypePage(
+                      email: email!,
+                    )),
+          );
+        }
+      });
     } catch (e) {
       print(e);
       ScaffoldMessenger.of(context).showSnackBar(

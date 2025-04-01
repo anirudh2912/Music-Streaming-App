@@ -67,13 +67,7 @@ class _MusictypePageState extends State<MusictypePage> {
                     fontSize: 26,
                     fontWeight: FontWeight.w600),
               ),
-              Text(
-                "Type",
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 26,
-                    fontWeight: FontWeight.w600),
-              ),
+              
               SizedBox(height: 20),
               GridView.builder(
                 itemCount: genres.length,
