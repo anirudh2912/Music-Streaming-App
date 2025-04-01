@@ -1,4 +1,6 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:websonix/pages/login/signup.dart';
 import 'package:websonix/pages/reward/reward.dart';
 import 'package:websonix/pages/reward/superartist.dart';
 
@@ -9,38 +11,42 @@ class Customdrawer extends StatelessWidget {
   Widget build(BuildContext context) {
     return Drawer(
         child: Container(
-
             color: Color(0xFF140A20),
             child: ListView(
               padding: EdgeInsets.only(top: 40),
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
-  children: [
-    Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        
-        Text(
-          "Harshavardhan",
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
-        ),
-        Text(
-          "View Profile",
-          style: TextStyle(fontSize: 16, color: Colors.white70),
-        ),
-      ],
-    ),
-     // Pushes the profile image to the right
-     SizedBox(width: 10,),
-    CircleAvatar(
-      radius: 25,
-      backgroundImage: AssetImage("assets/profile.png"), // Your profile image
-    ),
-  ],
-),
-SizedBox(height: 10), // Spacing before divider
-Divider(color: Colors.grey, thickness: 1), // Horizontal line
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          "Harshavardhan",
+                          style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white),
+                        ),
+                        Text(
+                          "View Profile",
+                          style: TextStyle(fontSize: 16, color: Colors.white70),
+                        ),
+                      ],
+                    ),
+                    // Pushes the profile image to the right
+                    SizedBox(
+                      width: 10,
+                    ),
+                    CircleAvatar(
+                      radius: 25,
+                      backgroundImage: AssetImage(
+                          "assets/profile.png"), // Your profile image
+                    ),
+                  ],
+                ),
+                SizedBox(height: 10), // Spacing before divider
+                Divider(color: Colors.grey, thickness: 1), // Horizontal line
 
                 ListTile(
                   title: Text("User Activity",
@@ -95,7 +101,11 @@ Divider(color: Colors.grey, thickness: 1), // Horizontal line
                           fontSize: 18,
                           fontWeight: FontWeight.w500)),
                   onTap: () {
-                    Navigator.push(context, MaterialPageRoute(builder: (context) => SuperartistPage(),));
+                    Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => SuperartistPage(),
+                        ));
                   },
                 ),
                 ListTile(
@@ -105,7 +115,11 @@ Divider(color: Colors.grey, thickness: 1), // Horizontal line
                           fontSize: 25,
                           fontWeight: FontWeight.w700)),
                   onTap: () {
-                    Navigator.push(context, MaterialPageRoute(builder: (context) => RewardPage(),));
+                    Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => RewardPage(),
+                        ));
                   },
                 ),
                 ListTile(
@@ -130,7 +144,15 @@ Divider(color: Colors.grey, thickness: 1), // Horizontal line
                           color: Colors.white,
                           fontSize: 25,
                           fontWeight: FontWeight.w700)),
-                  onTap: () {},
+                  onTap: () async {
+                    final FirebaseAuth _auth = FirebaseAuth.instance;
+                    await _auth.signOut();
+                    Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => SignupPage(),
+                        ));
+                  },
                 ),
               ],
             )));

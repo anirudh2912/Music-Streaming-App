@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:google_sign_in/google_sign_in.dart';
@@ -35,6 +37,33 @@ class _SignupPageState extends State<SignupPage> {
       return;
     }
 
+
+    // check before login type 
+    try{
+      firebase_auth.UserCredential userCredential = await _auth.signInWithEmailAndPassword(
+      email: email!,
+      password: password!,
+    );
+      firebase_auth.User? user = userCredential.user;
+      if (user != null && user.emailVerified) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+            builder: (context) => ProfileScreen(
+                email: email!,
+                profileImage:
+                    '')), // Pass the email and a default profile image
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Please verify your email before logging in."))
+      );
+    }
+    }catch(e){}
+
+
+
+  // creating new account 
     try {
       firebase_auth.UserCredential userCredential =
           await _auth.createUserWithEmailAndPassword(
@@ -45,17 +74,13 @@ class _SignupPageState extends State<SignupPage> {
       await userCredential.user?.sendEmailVerification();
 
       // Authenticate with Stream Video
-      await _authenticateWithStream();
+      
+      
+// Authenticate with Stream Video
+    await _authenticateWithStream();
 
       // Navigate to ProfileScreen after signup
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-            builder: (context) => ProfileScreen(
-                email: email!,
-                profileImage:
-                    '')), // Pass the email and a default profile image
-      );
+      
     } catch (e) {
       print(e);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -83,8 +108,8 @@ class _SignupPageState extends State<SignupPage> {
       );
 
       // Authenticate with Stream Video
-      await _authenticateWithStream();
-      
+      // await _authenticateWithStream();
+
       // checkIfDocumentExists(String email) async {
       //   try {
       //     // Get reference to the document
@@ -383,3 +408,4 @@ class _SignupPageState extends State<SignupPage> {
     );
   }
 }
+
