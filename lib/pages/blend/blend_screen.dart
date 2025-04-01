@@ -161,4 +161,3 @@ void _generateInviteLink(BuildContext context) {
 }
 }
 
-// Page 1, Next page is lib/pages/join_blend_screen.dart

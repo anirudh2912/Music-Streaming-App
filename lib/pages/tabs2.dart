@@ -12,6 +12,7 @@ import 'package:websonix/pages/library/my_library.dart';
 import 'package:websonix/pages/prompttp/prompt_to_playlist.dart';
 import '../components/premium_button_appbar.dart';
 import 'superListenerScreen.dart';
+import 'package:websonix/pages/blend/Handbump.dart';
 
 class TabsScreen extends StatefulWidget {
   const TabsScreen({super.key});
@@ -82,7 +83,7 @@ class _TabsScreenState extends State<TabsScreen> {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (context) => const BlendScreen(),
+                          builder: (context) => const LocationUpdatePage(),
                         ),
                       );
                     },
@@ -190,12 +191,27 @@ class _TabsScreenState extends State<TabsScreen> {
           onTap: _onItemTapped,
           items: [
             BottomNavigationBarItem(
-              icon: Icon(Icons.home),
+              icon: Image.asset(
+                'lib/assets/icons/home.png',
+                height: 24,
+                width: 24,
+              ),
+              activeIcon: Image.asset(
+                'lib/assets/icons/home_active.png',
+                height: 24,
+                width: 24,
+              ),
               backgroundColor: Color(0xFF140A20),
               label: 'Home',
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.search),
+              icon: Icon(
+                Icons.search,
+                color: const Color(0xFF786F8C),
+              ),
+              activeIcon: Icon(
+                Icons.search,
+              ),
               backgroundColor: Color(0xFF140A20),
               label: 'Search',
             ),
@@ -205,11 +221,22 @@ class _TabsScreenState extends State<TabsScreen> {
                 height: 24,
                 width: 24,
               ),
+              activeIcon: Image.asset(
+                'lib/assets/icons/vibe_active.png',
+                height: 24,
+                width: 24,
+              ),
               backgroundColor: Color(0xFF362551),
               label: 'Vibe',
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.library_add),
+              icon: Icon(
+                Icons.library_add,
+                color: const Color(0xFF786F8C),
+              ),
+              activeIcon: Icon(
+                Icons.library_add,
+              ),
               backgroundColor: Color(0xFF140A20),
               label: 'Library',
             ),
