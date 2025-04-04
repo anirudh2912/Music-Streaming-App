@@ -1,7 +1,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:websonix/components/mood_selection.dart';
-import 'package:websonix/pages/ai_dj_prompt.dart';
+import 'package:websonix/pages/Aidj/ai_dj_prompt.dart';
 
 class MoodDJScreen extends StatefulWidget {
   @override
@@ -73,7 +73,7 @@ class _MoodDJScreenState extends State<MoodDJScreen> {
               child: ElevatedButton(
                 onPressed: () {
                   Navigator.push(context,
-                    MaterialPageRoute(builder: (context) => MoodDJPromptScreen()));
+                    MaterialPageRoute(builder: (context) => AIDJScreen()));
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.pinkAccent,

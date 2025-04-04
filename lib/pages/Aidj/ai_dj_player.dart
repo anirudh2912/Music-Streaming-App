@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:websonix/pages/ai_dj_options.dart';
+import 'package:websonix/pages/Aidj/ai_dj_options.dart';
 import 'package:websonix/pages/playlist_list.dart';
 
-import 'playlist_screen.dart';
+import '../playlist_screen.dart';
 // import 'package:audioplayers/audioplayers.dart';
 
 class AiDjMusicPlayer extends StatefulWidget {

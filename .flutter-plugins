@@ -2,6 +2,7 @@
 app_links=C:\\Users\\varun\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\app_links-6.4.0\\
 app_links_linux=C:\\Users\\varun\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\app_links_linux-1.0.3\\
 app_links_web=C:\\Users\\varun\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\app_links_web-1.0.4\\
+audio_session=C:\\Users\\varun\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\audio_session-0.1.25\\
 audioplayers=C:\\Users\\varun\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\audioplayers-6.4.0\\
 audioplayers_android=C:\\Users\\varun\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\audioplayers_android-5.2.0\\
 audioplayers_darwin=C:\\Users\\varun\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\audioplayers_darwin-6.2.0\\
@@ -40,6 +41,8 @@ google_sign_in_ios=C:\\Users\\varun\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev
 google_sign_in_web=C:\\Users\\varun\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\google_sign_in_web-0.12.4+4\\
 gtk=C:\\Users\\varun\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\gtk-2.1.0\\
 ios_platform_images=C:\\Users\\varun\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\ios_platform_images-0.2.4+3\\
+just_audio=C:\\Users\\varun\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\just_audio-0.9.46\\
+just_audio_web=C:\\Users\\varun\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\just_audio_web-0.4.14\\
 location=C:\\Users\\varun\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\location-8.0.0\\
 location_web=C:\\Users\\varun\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\location_web-6.0.0\\
 package_info_plus=C:\\Users\\varun\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\package_info_plus-8.3.0\\

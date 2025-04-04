@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/components/customdrawer.dart';
 import 'package:websonix/components/vibe_components.dart';
-import 'package:websonix/pages/ai_dj.dart';
+import 'package:websonix/pages/Aidj/ai_dj.dart';
 import 'package:websonix/pages/album.dart';
 import 'package:websonix/pages/blend/blend_screen.dart';
 import 'package:websonix/pages/explorePage.dart';
 import 'package:websonix/pages/homepage.dart';
 import 'package:websonix/pages/create_playlist.dart';
 import 'package:websonix/pages/jam/jam_screen.dart';
+import 'package:websonix/pages/jam/jam.dart';
 import 'package:websonix/pages/library/my_library.dart';
 import 'package:websonix/pages/prompttp/prompt_to_playlist.dart';
 import '../components/premium_button_appbar.dart';
@@ -95,7 +96,7 @@ class _TabsScreenState extends State<TabsScreen> {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (context) => const JamScreen(),
+                          builder: (context) => const AudioRoomScreen(),
                         ),
                       );
                     },

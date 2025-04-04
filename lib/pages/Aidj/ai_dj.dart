@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:websonix/pages/ai_dj_mood_selection.dart';
+import 'package:websonix/pages/Aidj/ai_dj_mood_selection.dart';
 
 class AiDjScreen extends StatelessWidget {
   const AiDjScreen({super.key});
