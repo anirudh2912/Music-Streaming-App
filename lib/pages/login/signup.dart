@@ -8,6 +8,7 @@ import 'package:lottie/lottie.dart';
 import 'package:websonix/pages/homepage.dart'; // Import the Homepage
 import 'package:websonix/pages/login/musictype.dart';
 import 'package:websonix/pages/login/singer.dart'; // Import the SingerPage
+import 'package:websonix/pages/reward/reward.dart';
 import 'package:websonix/services/stream_token_service.dart'; // Import the Stream Token Service
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import './profile.dart'; // Import the ProfileScreen
@@ -37,33 +38,31 @@ class _SignupPageState extends State<SignupPage> {
       return;
     }
 
-
-    // check before login type 
-    try{
-      firebase_auth.UserCredential userCredential = await _auth.signInWithEmailAndPassword(
-      email: email!,
-      password: password!,
-    );
+    // check before login type
+    try {
+      firebase_auth.UserCredential userCredential =
+          await _auth.signInWithEmailAndPassword(
+        email: email!,
+        password: password!,
+      );
       firebase_auth.User? user = userCredential.user;
       if (user != null && user.emailVerified) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-            builder: (context) => ProfileScreen(
-                email: email!,
-                profileImage:
-                    '')), // Pass the email and a default profile image
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Please verify your email before logging in."))
-      );
-    }
-    }catch(e){}
+        CoinsController.initializeUserCoins();
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+              builder: (context) => ProfileScreen(
+                  email: email!,
+                  profileImage:
+                      '')), // Pass the email and a default profile image
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text("Please verify your email before logging in.")));
+      }
+    } catch (e) {}
 
-
-
-  // creating new account 
+    // creating new account
     try {
       firebase_auth.UserCredential userCredential =
           await _auth.createUserWithEmailAndPassword(
@@ -74,13 +73,11 @@ class _SignupPageState extends State<SignupPage> {
       await userCredential.user?.sendEmailVerification();
 
       // Authenticate with Stream Video
-      
-      
+
 // Authenticate with Stream Video
-    await _authenticateWithStream();
+      await _authenticateWithStream();
 
       // Navigate to ProfileScreen after signup
-      
     } catch (e) {
       print(e);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -106,6 +103,7 @@ class _SignupPageState extends State<SignupPage> {
         email: email!,
         password: password!,
       );
+      CoinsController.initializeUserCoins();
 
       // Authenticate with Stream Video
       // await _authenticateWithStream();
@@ -408,4 +406,3 @@ class _SignupPageState extends State<SignupPage> {
     );
   }
 }
-
