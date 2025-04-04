@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:location/location.dart';
 import 'package:permission_handler/permission_handler.dart' as perm;
+import 'package:websonix/components/nearby_Search.dart';
 import 'package:websonix/pages/blend/join_blend_screen.dart';
 
 class LocationUpdatePage extends StatefulWidget {
@@ -226,14 +227,14 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
           actions: [
             TextButton(
               onPressed: () {
-                _respondToJoinRequest(requesterId, false);
+                // _respondToJoinRequest(requesterId, false);
                 Navigator.of(context).pop();
               },
               child: Text("Decline"),
             ),
             TextButton(
               onPressed: () {
-                _respondToJoinRequest(requesterId, true);
+                // _respondToJoinRequest(requesterId, true);
                 Navigator.of(context).pop();
                 // Optionally, navigate to your blend screen after approval.
               },
@@ -301,58 +302,223 @@ void _navigateToJoinBlendScreen(String acceptorName) {
   }
 
   @override
+  // Widget build(BuildContext context) {
+  //   return Scaffold(
+  //     appBar: AppBar(
+  //       title: const Text("Location & Nearby Users"),
+  //       actions: [
+  //         IconButton(
+  //           icon: const Icon(Icons.refresh),
+  //           onPressed: _queryNearbyLocations,
+  //         ),
+  //       ],
+  //     ),
+  //     body: Column(
+  //       children: [
+  //         Container(
+  //           padding: const EdgeInsets.all(16),
+  //           child: _currentLocation == null
+  //               ? _isLoadingLocation
+  //                   ? const CircularProgressIndicator()
+  //                   : const Text("Location not available")
+  //               : Text(
+  //                   "Your location: ${_currentLocation!.latitude!.toStringAsFixed(4)}, "
+  //                   "${_currentLocation!.longitude!.toStringAsFixed(4)}",
+  //                   style: const TextStyle(fontSize: 16),
+  //                 ),
+  //         ),
+  //         const Divider(),
+  //         Expanded(
+  //           child: _nearbyUsers.isEmpty
+  //               ? const Center(child: Text("No nearby users found."))
+  //               : ListView.builder(
+  //                   itemCount: _nearbyUsers.length,
+  //                   itemBuilder: (context, index) {
+  //                     final user = _nearbyUsers[index];
+  //                     return ListTile(
+  //                       leading:
+  //                           const CircleAvatar(child: Icon(Icons.person)),
+  //                       title: Text(user.username),
+  //                       subtitle: Text(
+  //                           "Distance: ${user.distance.toStringAsFixed(1)} m"),
+  //                       onTap: () {
+  //                         // When tapping on a nearby user's name, send a join request.
+  //                         _sendJoinRequest(user.id, user.username);
+  //                       },
+  //                     );
+  //                   },
+  //                 ),
+  //         ),
+  //       ],
+  //     ),
+  //   );
+  // }
+
+
+  // Widget build(BuildContext context) {
+  //   return Scaffold(
+  //     // backgroundColor: Colors.black,
+  //     body: Column(
+  //       children: [
+  //         const SizedBox(height: 60),
+  //         Text(
+  //           "Click The Avatar To Send",
+  //           style: TextStyle(
+  //             fontSize: 20,
+  //             fontWeight: FontWeight.bold,
+  //             color: Colors.white,
+  //           ),
+  //         ),
+  //         const SizedBox(height: 5),
+  //         Text(
+  //           "Discover New Devices To Connect",
+  //           style: TextStyle(
+  //             fontSize: 14,
+  //             color: Colors.white70,
+  //           ),
+  //         ),
+  //         const SizedBox(height: 40),
+  //         // Center(
+  //         //   child: SizedBox(
+  //         //     width: 300,
+  //         //     height: 300,
+  //         //     child: Stack(
+  //         //       alignment: Alignment.center,
+  //         //       children: [
+  //         //         // Background circles
+  //         //         CircleAvatar(radius: 150, backgroundColor: Color(0xff4d4eeb)),
+  //         //         CircleAvatar(radius: 120, backgroundColor: Color(0xff4443de)),
+  //         //         CircleAvatar(radius: 90, backgroundColor: Color(0xff3533ab)),
+  //         //         // Center user avatar
+  //         //         CircleAvatar(
+  //         //           radius: 30,
+  //         //           backgroundColor: Colors.white,
+  //         //           child: Icon(Icons.person, color: Colors.black),
+  //         //         ),
+  //         //         // _buildAvatar("Android211", top: 30, left: 130),
+  //         //         // _buildAvatar("Ppws", left: 20, bottom: 60),
+  //         //         // _buildAvatar("Iphone User", right: 30, bottom: 80),
+  //         //         // _buildAvatar("Esw", left: 50, bottom: 20),
+  //         //       ],
+  //         //     ),
+  //         //   ),
+  //         // ),
+
+  //         NearbySearchAnimation(),
+
+  //         SizedBox(
+  //           height: 150,
+            
+  //           child: _nearbyUsers.isEmpty
+  //               ? const Center(child: Text("No nearby users found.", style: TextStyle(color: Colors.white70)))
+  //               : ListView.builder(
+  //                   itemCount: _nearbyUsers.length,
+  //                   itemBuilder: (context, index) {
+  //                     final user = _nearbyUsers[index];
+  //                     return ListTile(
+  //                       leading: const CircleAvatar(child: Icon(Icons.person)),
+  //                       title: Text(user.username, style: TextStyle(color: Colors.white)),
+  //                       subtitle: Text("Distance: ${user.distance.toStringAsFixed(1)} m", style: TextStyle(color: Colors.white)),
+  //                       onTap: () => _sendJoinRequest(user.id, user.username),
+  //                     );
+  //                   },
+  //                 ),
+  //         ),
+  //         const SizedBox(height: 60),
+  //         Row(
+  //           mainAxisSize: MainAxisSize.min,
+  //           mainAxisAlignment: MainAxisAlignment.center,
+  //           children: [
+  //             const Divider(color: Colors.white, thickness: 2),
+  //               Text(
+  //                 "or\nInvite Friend Through Link Sharing",
+  //                 textAlign: TextAlign.center,
+  //                 style: TextStyle(color: Colors.white70),
+  //               ),
+  //             const Divider(color: Colors.white70, thickness: 2),
+  //           ],
+  //         ),
+  //         ElevatedButton(
+  //           onPressed: () {},
+  //           style: ElevatedButton.styleFrom(
+  //             backgroundColor: Colors.pinkAccent,
+  //             padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 15),
+  //             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+  //           ),
+  //           child: Text("Share Link", style: TextStyle(fontSize: 16, color: Colors.white)),
+  //         ),
+  //       ],
+  //     ),
+  //   );
+  // }
+
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text("Location & Nearby Users"),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _queryNearbyLocations,
-          ),
-        ],
-      ),
+      backgroundColor: Colors.white,
       body: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            child: _currentLocation == null
-                ? _isLoadingLocation
-                    ? const CircularProgressIndicator()
-                    : const Text("Location not available")
-                : Text(
-                    "Your location: ${_currentLocation!.latitude!.toStringAsFixed(4)}, "
-                    "${_currentLocation!.longitude!.toStringAsFixed(4)}",
-                    style: const TextStyle(fontSize: 16),
-                  ),
+          const Center(child: AnimatedRippleEffect()),
+          const SizedBox(height: 20),
+          const Text(
+            "Loading....",
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black),
           ),
-          const Divider(),
-          Expanded(
+          const SizedBox(height: 20),
+
+  SizedBox(
+            height: 150,
             child: _nearbyUsers.isEmpty
-                ? const Center(child: Text("No nearby users found."))
+                ? const Center(child: Text("No nearby users found.", style: TextStyle(color: Colors.white70)))
                 : ListView.builder(
                     itemCount: _nearbyUsers.length,
                     itemBuilder: (context, index) {
                       final user = _nearbyUsers[index];
                       return ListTile(
-                        leading:
-                            const CircleAvatar(child: Icon(Icons.person)),
-                        title: Text(user.username),
-                        subtitle: Text(
-                            "Distance: ${user.distance.toStringAsFixed(1)} m"),
-                        onTap: () {
-                          // When tapping on a nearby user's name, send a join request.
-                          _sendJoinRequest(user.id, user.username);
-                        },
+                        leading: const CircleAvatar(child: Icon(Icons.person)),
+                        title: Text(user.username, style: TextStyle(color: Colors.black)),
+                        subtitle: Text("Distance: ${user.distance.toStringAsFixed(1)} m", style: TextStyle(color: Colors.black)),
+                        onTap: () => _sendJoinRequest(user.id, user.username),
                       );
                     },
                   ),
+          ),
+
+          const SizedBox(height: 30),
+          Row(
+            children: const [
+              Expanded(child: Divider(thickness: 1, indent: 40, endIndent: 10)),
+              Text("or" , style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.black),),
+              Expanded(child: Divider(thickness: 1, indent: 10, endIndent: 40)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            "Invite Friends Through Link Sharing",
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.black),
+          ),
+          const SizedBox(height: 20),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(30),
+                side: const BorderSide(color: Colors.purple),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 10),
+            ),
+            onPressed: () {},
+            child: const Text(
+              "Share Link",
+              style: TextStyle(color: Colors.purple, fontSize: 16),
+            ),
           ),
         ],
       ),
     );
   }
 }
+
 
 
 class NearbyUser {
