@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import '../../providers/music_player_provider.dart';
+import './song_announcer.dart';
 
 class AIDJScreen extends StatefulWidget {
   @override
@@ -11,6 +12,8 @@ class AIDJScreen extends StatefulWidget {
 }
 
 class _AIDJScreenState extends State<AIDJScreen> {
+  bool _isPlayingOrAnnouncing = false;
+  final SongAnnouncer _songAnnouncer = SongAnnouncer();
   final TextEditingController _textController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
   final List<ChatMessage> _messages = [];
@@ -31,13 +34,22 @@ class _AIDJScreenState extends State<AIDJScreen> {
         _resizeToAvoidBottomInset = _focusNode.hasFocus;
       });
     });
-    _addMessage("Hi there! I'm your AI DJ. Tell me your mood or which song you'd like to hear today!", false);
+    _addMessage(
+        "Hi there! I'm your AI DJ. Tell me your mood or which song you'd like to hear today!",
+        false);
   }
 
-
 Future<void> _playSongFromFirebase(String songName) async {
+  // If already playing or announcing, prevent multiple clicks
+  if (_isPlayingOrAnnouncing) return;
+  
   try {
-    // Clean up the song name first - remove any quotes or trailing punctuation
+    // Set the flag to prevent multiple clicks
+    setState(() {
+      _isPlayingOrAnnouncing = true;
+    });
+    
+    // Clean up the song name first
     songName = songName.replaceAll('"', '').replaceAll('"', '').trim();
     songName = songName.replaceAll(RegExp(r'[,.!?]$'), '').trim();
     
@@ -47,7 +59,7 @@ Future<void> _playSongFromFirebase(String songName) async {
       'Video': 'Video Killed the Radio Star',
       'Kabhi': 'Kabhi Kabhi Aditi',
       'Bling': 'Bling Bang Bang Born',
-      // Add other partial to full mappings as needed
+      // Add other mappings as needed
     };
     
     // Check if we need to expand a partial song name
@@ -59,15 +71,60 @@ Future<void> _playSongFromFirebase(String songName) async {
     
     print('Searching for song with name: $songName');
     
-    // Query Firestore for NFTs with matching name
+    // Show loading indicator
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text("Finding and preparing: $songName")),
+    );
+    
+    // Do the Firestore query early to have data ready
     final QuerySnapshot songQuery = await FirebaseFirestore.instance
         .collection('nfts')
         .where('metadata.name', isEqualTo: songName)
         .limit(1)
         .get();
-
+        
+    DocumentSnapshot? songDocument;
+    String correctSongName = songName;
+    
     if (songQuery.docs.isNotEmpty) {
-      final data = songQuery.docs.first.data() as Map<String, dynamic>;
+      songDocument = songQuery.docs.first;
+    } else {
+      // Try fuzzy search if exact match not found
+      final QuerySnapshot fuzzyQuery = await FirebaseFirestore.instance
+          .collection('nfts')
+          .get();
+      
+      // Manual filtering to find closest match
+      for (var doc in fuzzyQuery.docs) {
+        final data = doc.data() as Map<String, dynamic>;
+        final metadata = data['metadata'] as Map<String, dynamic>;
+        String docName = metadata['name'] ?? '';
+        
+        if (docName.toLowerCase().contains(songName.toLowerCase()) ||
+            songName.toLowerCase().contains(docName.toLowerCase())) {
+          songDocument = doc;
+          correctSongName = metadata['name'] ?? songName;
+          break;
+        }
+      }
+    }
+    
+    if (songDocument == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Song '$songName' not found in database")),
+      );
+      setState(() {
+        _isPlayingOrAnnouncing = false;
+      });
+      return;
+    }
+    
+    // First announce the song with TTS and wait for it to complete
+    bool announcementComplete = await _songAnnouncer.announceSong(context, correctSongName);
+    
+    // Only play the song AFTER the announcement is complete
+    if (announcementComplete) {
+      final data = songDocument.data() as Map<String, dynamic>;
       final metadata = data['metadata'] as Map<String, dynamic>;
       
       String imageUrl = metadata['image'] ?? '';
@@ -79,84 +136,37 @@ Future<void> _playSongFromFirebase(String songName) async {
         imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
       }
       
-      // Update the MusicPlayerProvider
+      // Update the MusicPlayerProvider to play the song
       Provider.of<MusicPlayerProvider>(context, listen: false).playSong(
-        songName,
+        correctSongName,
         artistName,
         imageUrl,
         musicFileUrl,
       );
       
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Now playing: $songName")),
+        SnackBar(content: Text("Now playing: $correctSongName")),
       );
-    } else {
-      // If exact match not found, try a different approach - search by contains
-      final QuerySnapshot fuzzyQuery = await FirebaseFirestore.instance
-          .collection('nfts')
-          .get();
-      
-      // Manual filtering to find closest match
-      DocumentSnapshot? matchedDoc;
-      for (var doc in fuzzyQuery.docs) {
-        final data = doc.data() as Map<String, dynamic>;
-        final metadata = data['metadata'] as Map<String, dynamic>;
-        String docName = metadata['name'] ?? '';
-        
-        if (docName.toLowerCase().contains(songName.toLowerCase()) ||
-            songName.toLowerCase().contains(docName.toLowerCase())) {
-          matchedDoc = doc;
-          break;
-        }
-      }
-      
-      if (matchedDoc != null) {
-        final data = matchedDoc.data() as Map<String, dynamic>;
-        final metadata = data['metadata'] as Map<String, dynamic>;
-        
-        String imageUrl = metadata['image'] ?? '';
-        String musicFileUrl = data['musicFileUrl'] ?? '';
-        String artistName = data['artist'] ?? 'WebSoniX';
-        String correctSongName = metadata['name'] ?? songName;
-        
-        // Convert IPFS URL if needed
-        if (imageUrl.startsWith('ipfs://')) {
-          imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
-        }
-        
-        // Update the MusicPlayerProvider
-        Provider.of<MusicPlayerProvider>(context, listen: false).playSong(
-          correctSongName,
-          artistName,
-          imageUrl,
-          musicFileUrl,
-        );
-        
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Now playing: $correctSongName")),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Song '$songName' not found in database")),
-        );
-      }
     }
   } catch (e) {
     print('Error playing song: $e');
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text("Error playing song: $e")),
     );
+  } finally {
+    // Reset the flag when done, regardless of success or failure
+    setState(() {
+      _isPlayingOrAnnouncing = false;
+    });
   }
 }
+
   // Add a new message to the chat
-  void _addMessage(String text, bool isUser, {String? song, bool isButton = false}) {
+  void _addMessage(String text, bool isUser,
+      {String? song, bool isButton = false}) {
     setState(() {
       _messages.add(ChatMessage(
-        text: text, 
-        isUser: isUser, 
-        isButton: isButton, 
-        song: song
-      ));
+          text: text, isUser: isUser, isButton: isButton, song: song));
     });
   }
 
@@ -164,105 +174,114 @@ Future<void> _playSongFromFirebase(String songName) async {
   String _cleanResponse(String text) {
     // Clean up unicode escape sequences
     String cleaned = text;
-    
+
     // Handle explicit unicode escapes like \uXXXX
     RegExp unicodeRegExp = RegExp(r'\\u([0-9a-fA-F]{4})');
     cleaned = cleaned.replaceAllMapped(unicodeRegExp, (Match match) {
       int hexValue = int.parse(match.group(1)!, radix: 16);
       return String.fromCharCode(hexValue);
     });
-    
+
     // Handle weird encoded text like ud83cudfa7
     // First remove any 'ud83c' type patterns followed by letters/numbers
     cleaned = cleaned.replaceAll(RegExp(r'ud83c[a-zA-Z0-9]{4}'), '');
     // Remove any standalone 'ud83' patterns
     cleaned = cleaned.replaceAll(RegExp(r'ud83[a-zA-Z0-9]{0,4}'), '');
-    
+
     // Remove any other random alphanumeric codes that appear to be encoding artifacts
-    cleaned = cleaned.replaceAll(RegExp(r'\b[a-zA-Z0-9]{5,7}\b(?!\s*[A-Za-z]{2,})'), '');
-    
+    cleaned = cleaned.replaceAll(
+        RegExp(r'\b[a-zA-Z0-9]{5,7}\b(?!\s*[A-Za-z]{2,})'), '');
+
     // Clean up the spacing
     while (cleaned.contains('  ')) {
       cleaned = cleaned.replaceAll('  ', ' ');
     }
-    
+
     return cleaned.trim();
   }
 
   // Parse and extract song suggestions from text
 // Update the _extractSongSuggestion method
-Map<String, String> _extractSongSuggestion(String text) {
-  String cleanedText = text;
-  String songName = '';
-  
-  // First look for the [SONG_SUGGESTION: X] format
-  final RegExp exactSongRegex = RegExp(r'\[SONG_SUGGESTION: (.*?)\]');
-  final exactMatch = exactSongRegex.firstMatch(cleanedText);
-  
-  if (exactMatch != null && exactMatch.group(1) != null) {
-    songName = exactMatch.group(1)!;
-    // Remove the song suggestion tag completely from the text
-    cleanedText = cleanedText.replaceAll(exactSongRegex, '').trim();
-  } else {
-    // Alternative pattern detection if the exact pattern isn't found
-    final RegExp songLabelRegex = RegExp(r'SONG_SUGGESTION:\s*([^,\.!?\n]+)', caseSensitive: false);
-    final labelMatch = songLabelRegex.firstMatch(cleanedText);
-    
-    if (labelMatch != null && labelMatch.group(1) != null) {
-      songName = labelMatch.group(1)!.trim();
-      // Remove the song suggestion text completely
-      cleanedText = cleanedText.replaceAll(songLabelRegex, '').trim();
+  Map<String, String> _extractSongSuggestion(String text) {
+    String cleanedText = text;
+    String songName = '';
+
+    // First look for the [SONG_SUGGESTION: X] format
+    final RegExp exactSongRegex = RegExp(r'\[SONG_SUGGESTION: (.*?)\]');
+    final exactMatch = exactSongRegex.firstMatch(cleanedText);
+
+    if (exactMatch != null && exactMatch.group(1) != null) {
+      songName = exactMatch.group(1)!;
+      // Remove the song suggestion tag completely from the text
+      cleanedText = cleanedText.replaceAll(exactSongRegex, '').trim();
     } else {
-      // Look for known song names in the text
-      List<String> songList = [
-        'Millionaire', 'As it was', 'All Black', 'Bling Bang Bang Born', 
-        'Video Killed the Radio Star', 'Karma Police', 'Nissar', 
-        'Kabhi Kabhi Aditi', 'Lucky', 'Iluminati'
-      ];
-      
-      // Check for full song names first
-      for (String fullSongName in songList) {
-        if (cleanedText.contains(fullSongName)) {
-          songName = fullSongName;
-          break;
-        }
-      }
-      
-      // If no full song name found, look for partial matches
-      if (songName.isEmpty) {
-        for (String potentialSong in songList) {
-          // Look for song name followed by a quotation mark or at end of text
-          final RegExp songWithQuoteRegex = RegExp(
-            RegExp.escape(potentialSong.split(' ')[0]) + r'[^"]*"', 
-            caseSensitive: false
-          );
-          
-          final quoteMatch = songWithQuoteRegex.firstMatch(cleanedText);
-          if (quoteMatch != null) {
-            // Find the full song from our list that starts with this partial match
-            for (String fullSong in songList) {
-              if (fullSong.toLowerCase().startsWith(
-                  potentialSong.split(' ')[0].toLowerCase())) {
-                songName = fullSong;
-                break;
-              }
-            }
+      // Alternative pattern detection if the exact pattern isn't found
+      final RegExp songLabelRegex =
+          RegExp(r'SONG_SUGGESTION:\s*([^,\.!?\n]+)', caseSensitive: false);
+      final labelMatch = songLabelRegex.firstMatch(cleanedText);
+
+      if (labelMatch != null && labelMatch.group(1) != null) {
+        songName = labelMatch.group(1)!.trim();
+        // Remove the song suggestion text completely
+        cleanedText = cleanedText.replaceAll(songLabelRegex, '').trim();
+      } else {
+        // Look for known song names in the text
+        List<String> songList = [
+          'Millionaire',
+          'As it was',
+          'All Black',
+          'Bling Bang Bang Born',
+          'Video Killed the Radio Star',
+          'Karma Police',
+          'Nissar',
+          'Kabhi Kabhi Aditi',
+          'Lucky',
+          'Iluminati'
+        ];
+
+        // Check for full song names first
+        for (String fullSongName in songList) {
+          if (cleanedText.contains(fullSongName)) {
+            songName = fullSongName;
             break;
+          }
+        }
+
+        // If no full song name found, look for partial matches
+        if (songName.isEmpty) {
+          for (String potentialSong in songList) {
+            // Look for song name followed by a quotation mark or at end of text
+            final RegExp songWithQuoteRegex = RegExp(
+                RegExp.escape(potentialSong.split(' ')[0]) + r'[^"]*"',
+                caseSensitive: false);
+
+            final quoteMatch = songWithQuoteRegex.firstMatch(cleanedText);
+            if (quoteMatch != null) {
+              // Find the full song from our list that starts with this partial match
+              for (String fullSong in songList) {
+                if (fullSong
+                    .toLowerCase()
+                    .startsWith(potentialSong.split(' ')[0].toLowerCase())) {
+                  songName = fullSong;
+                  break;
+                }
+              }
+              break;
+            }
           }
         }
       }
     }
+
+    // Clean up any trailing quotes or punctuation from the song name
+    if (songName.isNotEmpty) {
+      songName = songName.replaceAll('"', '').replaceAll('"', '').trim();
+      // Remove any trailing punctuation
+      songName = songName.replaceAll(RegExp(r'[,.!?]$'), '').trim();
+    }
+
+    return {'text': cleanedText, 'song': songName};
   }
-  
-  // Clean up any trailing quotes or punctuation from the song name
-  if (songName.isNotEmpty) {
-    songName = songName.replaceAll('"', '').replaceAll('"', '').trim();
-    // Remove any trailing punctuation
-    songName = songName.replaceAll(RegExp(r'[,.!?]$'), '').trim();
-  }
-  
-  return {'text': cleanedText, 'song': songName};
-}
 
   Future<void> _sendToAI(String userInput) async {
     final url = 'https://varunpadha-deepseekchat.hf.space/gradio_api/call/chat';
@@ -309,8 +328,9 @@ Map<String, String> _extractSongSuggestion(String text) {
 
           for (var line in resultData) {
             if (line.startsWith('data:')) {
-              String responseData = line.substring(5).trim(); // Remove 'data: ' prefix
-              
+              String responseData =
+                  line.substring(5).trim(); // Remove 'data: ' prefix
+
               try {
                 // Attempt to parse as JSON if possible
                 final jsonData = json.decode(responseData);
@@ -323,10 +343,12 @@ Map<String, String> _extractSongSuggestion(String text) {
                 // If not valid JSON, use as raw string
                 aiResponse = responseData;
               }
-              
+
               // Clean up the AI response
-              aiResponse = aiResponse.replaceAll(RegExp(r'\\n'), '\n'); // Replace \n with actual new lines
-              aiResponse = aiResponse.replaceAll(RegExp(r'\[|\]|\\'), ''); // Remove [] and backslashes
+              aiResponse = aiResponse.replaceAll(
+                  RegExp(r'\\n'), '\n'); // Replace \n with actual new lines
+              aiResponse = aiResponse.replaceAll(
+                  RegExp(r'\[|\]|\\'), ''); // Remove [] and backslashes
               break;
             }
           }
@@ -335,21 +357,22 @@ Map<String, String> _extractSongSuggestion(String text) {
           if (aiResponse.isNotEmpty) {
             // First clean any strange encoding or artifacts
             aiResponse = _cleanResponse(aiResponse);
-            
+
             // Extract any song suggestions and clean the message text
-            Map<String, String> processedResponse = _extractSongSuggestion(aiResponse);
+            Map<String, String> processedResponse =
+                _extractSongSuggestion(aiResponse);
             String cleanedText = processedResponse['text'] ?? '';
             String suggestedSong = processedResponse['song'] ?? '';
-            
+
             // Add the cleaned AI response message (without song suggestion text)
             if (cleanedText.isNotEmpty) {
               _addMessage(cleanedText, false);
             }
-            
+
             // Add the song button if a song was suggested
             if (suggestedSong.isNotEmpty) {
               _latestSuggestedSong = suggestedSong;
-              
+
               // Add a song button message
               _addMessage('', false, isButton: true, song: suggestedSong);
             }
@@ -393,10 +416,8 @@ Map<String, String> _extractSongSuggestion(String text) {
       ),
       body: Container(
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Color(0xff36215A), Color(0xff7447C0)]
-          )
-        ),
+            gradient:
+                LinearGradient(colors: [Color(0xff36215A), Color(0xff7447C0)])),
         child: Column(
           children: [
             // Chat area
@@ -446,46 +467,47 @@ Map<String, String> _extractSongSuggestion(String text) {
     );
   }
 
-Widget _buildChatBubble(ChatMessage message) {
-  // Handle song button display
-  if (message.isButton && message.song != null) {
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: 10),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: ElevatedButton.icon(
-          onPressed: () {
-            // Replace the existing code with this:
-            _playSongFromFirebase(message.song!);
-          },
-          icon: Icon(Icons.play_circle_filled, color: Colors.white),
-          label: Text(
-            "Play ${message.song}",
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.pinkAccent,
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          ),
-        ),
-      ),
-    );
-  } else {
-      // Only show the text bubble if there's actually text to show
-      if (message.text.isEmpty) return SizedBox.shrink();
-      
+  Widget _buildChatBubble(ChatMessage message) {
+    // Handle song button display
+    if (message.isButton && message.song != null) {
       return Padding(
         padding: EdgeInsets.symmetric(vertical: 10),
         child: Align(
-          alignment: message.isUser ? Alignment.centerRight : Alignment.centerLeft,
+          alignment: Alignment.centerLeft,
+          child: ElevatedButton.icon(
+            onPressed: () {
+              // Replace the existing code with this:
+              _playSongFromFirebase(message.song!);
+            },
+            icon: Icon(Icons.play_circle_filled, color: Colors.white),
+            label: Text(
+              "Play ${message.song}",
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.pinkAccent,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            ),
+          ),
+        ),
+      );
+    } else {
+      // Only show the text bubble if there's actually text to show
+      if (message.text.isEmpty) return SizedBox.shrink();
+
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: 10),
+        child: Align(
+          alignment:
+              message.isUser ? Alignment.centerRight : Alignment.centerLeft,
           child: Container(
             decoration: BoxDecoration(
               color: message.isUser ? Colors.pinkAccent : Colors.white24,
@@ -515,10 +537,13 @@ Widget _buildChatBubble(ChatMessage message) {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Suggested moods
-          if (_messages.length <= 2) ... [
+          if (_messages.length <= 2) ...[
             Text(
               "Suggested...",
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+              style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white),
             ),
             SizedBox(height: 10),
             Column(
@@ -539,8 +564,10 @@ Widget _buildChatBubble(ChatMessage message) {
                           ),
                           child: Text(
                             '"$mood"',
-                            style: TextStyle(color: Colors.white,
-                                fontStyle: FontStyle.italic, fontSize: 16),
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontStyle: FontStyle.italic,
+                                fontSize: 16),
                           ),
                         ),
                       ))
