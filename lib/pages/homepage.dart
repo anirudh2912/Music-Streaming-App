@@ -3,9 +3,9 @@ import 'package:marquee/marquee.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../components/playlist_card.dart';
 import '../pages/artist_details.dart';
-import 'package:audioplayers/audioplayers.dart';
 import 'package:provider/provider.dart';
 import '../providers/music_player_provider.dart';
+import '../components/music_player_bar.dart'; // Make sure to import this
 
 class Homepage extends StatefulWidget {
   const Homepage({super.key});
@@ -75,22 +75,12 @@ class _HomepageState extends State<Homepage> {
                     borderRadius: BorderRadius.circular(20),
                     boxShadow: [
                       BoxShadow(
-                        // color: Colors.amber.withOpacity(0.5),
                         blurRadius: 8,
                         offset: const Offset(0, 4),
                       )
                     ],
                   ),
                   height: 150,
-                  // child: const Center(
-                  //   child: Text(
-                  //     "Featured Content",
-                  //     style: TextStyle(
-                  //       fontSize: 20,
-                  //       fontWeight: FontWeight.bold,
-                  //     ),
-                  //   ),
-                  // ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     child: Row(
@@ -180,13 +170,35 @@ class _HomepageState extends State<Homepage> {
                 SizedBox(
                   height: 10,
                 ),
-                // Placeholder for new releases
+                // Add some extra space at the bottom to account for the music player bar
+                SizedBox(
+                  height: 80,
+                ),
               ],
             ),
           ),
-          Consumer<MusicPlayerProvider>(builder: (context, musicPlayer, _) {
-            return const SizedBox.shrink();
-          }),
+          // Music Player Bar positioned at the bottom
+          Consumer<MusicPlayerProvider>(
+            builder: (context, musicPlayer, _) {
+              // Debugging: Print to check how many times this is called
+              print("MusicPlayerProvider rebuild called");
+              if (musicPlayer.currentSongName != null) {
+                return Positioned(
+  left: 0,  // Remove horizontal padding
+  right: 0,  // Remove horizontal padding
+  bottom: 0,  // Place completely at bottom
+  child: MusicPlayerBar(
+    songName: musicPlayer.currentSongName!,
+    artistName: musicPlayer.currentArtistName!,
+    imageUrl: musicPlayer.currentImageUrl!,
+    musicFileUrl: musicPlayer.currentMusicFileUrl!,
+    audioPlayer: musicPlayer.audioPlayer,
+  ),
+);
+              }
+              return const SizedBox(height: 0, width: 0);
+            },
+          ),
         ],
       ),
     );
