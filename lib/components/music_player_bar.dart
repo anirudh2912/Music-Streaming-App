@@ -21,9 +21,13 @@ class MusicPlayerBar extends StatefulWidget {
   State<MusicPlayerBar> createState() => _MusicPlayerBarState();
 }
 
-class _MusicPlayerBarState extends State<MusicPlayerBar> {
+class _MusicPlayerBarState extends State<MusicPlayerBar> with SingleTickerProviderStateMixin {
   bool isPlaying = false;
-
+  bool isLiked = false;
+  Duration _duration = Duration.zero;
+  Duration _position = Duration.zero;
+  late AnimationController _textScrollController;
+  
   @override
   void initState() {
     super.initState();
@@ -35,97 +39,255 @@ class _MusicPlayerBarState extends State<MusicPlayerBar> {
         });
       }
     });
+
+    // Listen to duration changes
+    widget.audioPlayer.onDurationChanged.listen((newDuration) {
+      if (mounted) {
+        setState(() {
+          _duration = newDuration;
+        });
+      }
+    });
+
+    // Listen to position changes
+    widget.audioPlayer.onPositionChanged.listen((newPosition) {
+      if (mounted) {
+        setState(() {
+          _position = newPosition;
+        });
+      }
+    });
+    
+    // For scrolling text animation
+    _textScrollController = AnimationController(
+      duration: const Duration(seconds: 3),
+      vsync: this,
+    )..repeat(reverse: true);
+  }
+  
+  @override
+  void dispose() {
+    _textScrollController.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    double screenWidth = MediaQuery.of(context).size.width;
+    
     return Container(
-      height: 60,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      constraints: BoxConstraints(maxHeight: 70), // Constrain height to avoid overflow
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF251440), Color(0xFF7447C0)],
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-        ),
-        borderRadius: BorderRadius.circular(10),
+        color: const Color(0xFF5E35B1), // Deep purple color that matches the image
+        borderRadius: BorderRadius.circular(24),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          // Album Art
-          ClipRRect(
-            borderRadius: BorderRadius.circular(5),
-            child: Image.network(
-              widget.imageUrl,
-              width: 40,
-              height: 40,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) {
-                return Container(
-                  width: 40,
-                  height: 40,
-                  color: Colors.grey,
-                  child: const Icon(Icons.error),
-                );
-              },
-            ),
-          ),
-          const SizedBox(width: 12),
-
-          // Song Info
+          // Main player content
           Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Text(
+                // Album Art
+                Padding(
+                  padding: const EdgeInsets.only(left: 10),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(5),
+                    child: Image.network(
+                      widget.imageUrl,
+                      width: 40,
+                      height: 40,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) {
+                        return Container(
+                          width: 40,
+                          height: 40,
+                          color: Colors.grey,
+                          child: const Icon(Icons.error),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+
+                // Song Info with Heart moved further right
+Expanded(
+  flex: 2,
+  child: Row(
+    children: [
+      // Song name and artist name in column
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            // Scrolling text for song name
+            ShaderMask(
+              shaderCallback: (Rect bounds) {
+                return LinearGradient(
+                  colors: [
+                    Colors.transparent,
+                    Colors.white,
+                    Colors.white,
+                    Colors.transparent
+                  ],
+                  stops: [0.0, 0.1, 0.9, 1.0],
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                ).createShader(bounds);
+              },
+              blendMode: BlendMode.dstIn,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: Offset.zero,
+                  end: Offset(widget.songName.length > 15 ? -0.2 : 0.0, 0.0),
+                ).animate(_textScrollController),
+                child: Text(
                   widget.songName,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 14,
+                    fontSize: 16,
                     fontWeight: FontWeight.bold,
                   ),
-                  overflow: TextOverflow.ellipsis,
+                  overflow: TextOverflow.visible,
                 ),
-                Text(
-                  widget.artistName,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 12,
-                  ),
-                  overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            // Artist name
+            Text(
+              widget.artistName,
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 12,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+      // Heart icon - positioned far right
+      Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: GestureDetector(
+          onTap: () {
+            setState(() {
+              isLiked = !isLiked;
+            });
+          },
+          child: Icon(
+            isLiked ? Icons.favorite : Icons.favorite_border,
+            color: isLiked ? Colors.red : Colors.white,
+            size: 20,
+          ),
+        ),
+      ),
+    ],
+  ),
+),
+
+                // Media Controls
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    // Loop icon moved to the left of previous button
+                    IconButton(
+                      icon: const Icon(Icons.loop, color: Colors.white60, size: 20),
+                      onPressed: () {
+                        // Handle repeat
+                      },
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 24,
+                        minHeight: 24,
+                      ),
+                    ),
+                    
+                    // Previous button
+                    IconButton(
+                      icon: const Icon(Icons.skip_previous, color: Colors.white, size: 24),
+                      onPressed: () {
+                        // Handle previous
+                      },
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 30,
+                        minHeight: 30,
+                      ),
+                    ),
+                    
+                    // Play/Pause button
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                      child: IconButton(
+                        icon: Icon(
+                          isPlaying ? Icons.pause : Icons.play_arrow,
+                          color: const Color(0xFF5E35B1),
+                          size: 20,
+                        ),
+                        onPressed: () async {
+                          if (isPlaying) {
+                            await widget.audioPlayer.pause();
+                          } else {
+                            await widget.audioPlayer
+                                .setSource(UrlSource(widget.musicFileUrl));
+                            await widget.audioPlayer.resume();
+                          }
+                        },
+                        padding: EdgeInsets.zero,
+                      ),
+                    ),
+                    
+                    // Next button
+                    IconButton(
+                      icon: const Icon(Icons.skip_next, color: Colors.white, size: 24),
+                      onPressed: () {
+                        // Handle next
+                      },
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 30,
+                        minHeight: 30,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                 ),
               ],
             ),
           ),
-
-          // Playback Controls
-          IconButton(
-            icon: const Icon(Icons.skip_previous, color: Colors.white),
-            onPressed: () {
-              // Handle previous
-            },
-          ),
-          IconButton(
-            icon: Icon(
-              isPlaying ? Icons.pause : Icons.play_arrow,
-              color: Colors.white,
+          
+          // Progress bar with thumb - positioned at bottom of the container
+          SizedBox(
+            height: 14,
+            child: SliderTheme(
+              data: SliderThemeData(
+                trackHeight: 3,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 8),
+                activeTrackColor: Colors.white,
+                inactiveTrackColor: Colors.white.withOpacity(0.3),
+                thumbColor: Colors.white,
+                overlayColor: Colors.white.withOpacity(0.2),
+              ),
+              child: Slider(
+                min: 0,
+                max: _duration.inSeconds.toDouble() > 0 ? _duration.inSeconds.toDouble() : 100,
+                value: _position.inSeconds.toDouble().clamp(
+                  0,
+                  _duration.inSeconds.toDouble() > 0 ? _duration.inSeconds.toDouble() : 100,
+                ),
+                onChanged: (value) {
+                  final newPosition = Duration(seconds: value.toInt());
+                  widget.audioPlayer.seek(newPosition);
+                },
+              ),
             ),
-            onPressed: () async {
-              if (isPlaying) {
-                await widget.audioPlayer.pause();
-              } else {
-                await widget.audioPlayer
-                    .setSource(UrlSource(widget.musicFileUrl));
-                await widget.audioPlayer.resume();
-              }
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.skip_next, color: Colors.white),
-            onPressed: () {
-              // Handle next
-            },
           ),
         ],
       ),
