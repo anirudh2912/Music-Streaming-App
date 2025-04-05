@@ -30,6 +30,9 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
   List<NearbyUser> _nearbyUsers = [];
   StreamSubscription<QuerySnapshot>? _locationSubscription;
   StreamSubscription<DocumentSnapshot>? _joinRequestSubscription;
+  
+  // Set to track processed request IDs to avoid processing the same request multiple times
+  final Set<String> _processedRequestIds = {};
 
   @override
   void initState() {
@@ -48,6 +51,9 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
       return;
     }
 
+    // Clear any existing join requests for this user when the page initializes
+    await _clearExistingJoinRequests();
+    
     // Mark user as active on the location page.
     await _updatePresence(true);
     // Request location permission.
@@ -66,6 +72,26 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
     _queryNearbyLocations();
     // Listen for incoming join requests (for this device as host).
     _listenForJoinRequests();
+  }
+
+  // Add this new method to clear existing join requests
+  Future<void> _clearExistingJoinRequests() async {
+    if (_currentUser == null) return;
+    
+    try {
+      // Check if there are any requests where this user is the requester
+      QuerySnapshot requestsAsRequester = await _firestore
+          .collection('join_requests')
+          .where('requesterId', isEqualTo: _currentUser!.uid)
+          .get();
+      
+      // Delete any requests where this user is the requester
+      for (var doc in requestsAsRequester.docs) {
+        await doc.reference.delete();
+      }
+    } catch (e) {
+      print("Error clearing existing join requests: $e");
+    }
   }
 
   Future<void> _requestLocationPermission() async {
@@ -184,13 +210,17 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
     String requesterId = _currentUser!.uid;
     String requesterName = _currentUser!.displayName ?? "User-${requesterId.substring(0, 5)}";
 
+    // Generate a unique request ID
+    String requestId = DateTime.now().millisecondsSinceEpoch.toString();
+    
     // Write the join request into a dedicated collection "join_requests".
-    // We use the target user's UID as the document id (for simplicity).
+    // We use the target user's UID as the document id (they're the host)
     await _firestore.collection('join_requests').doc(targetUserId).set({
       'requesterId': requesterId,
       'requesterName': requesterName,
       'timestamp': FieldValue.serverTimestamp(),
       'status': 'pending',
+      'requestId': requestId,
     });
     _showSnackBar("Join request sent to $targetUsername");
   }
@@ -206,17 +236,24 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
         .listen((snapshot) {
       if (snapshot.exists && snapshot.data() != null) {
         Map<String, dynamic> data = snapshot.data() as Map<String, dynamic>;
+        
+        // Check if this is a pending request
         if (data['status'] == 'pending') {
           String requesterId = data['requesterId'];
           String requesterName = data['requesterName'];
-          _showJoinRequestDialog(requesterId, requesterName);
+          String requestId = data['requestId'] ?? '';
+          
+          // Only show the dialog if we haven't processed this request yet
+          if (!_processedRequestIds.contains(requestId)) {
+            _showJoinRequestDialog(requesterId, requesterName, requestId);
+          }
         }
       }
     });
   }
 
   /// Show a popup dialog on the target device asking to accept or decline the join request.
-  void _showJoinRequestDialog(String requesterId, String requesterName) {
+  void _showJoinRequestDialog(String requesterId, String requesterName, String requestId) {
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -227,16 +264,15 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
           actions: [
             TextButton(
               onPressed: () {
-                // _respondToJoinRequest(requesterId, false);
+                _respondToJoinRequest(requesterId, false, requestId);
                 Navigator.of(context).pop();
               },
               child: Text("Decline"),
             ),
             TextButton(
               onPressed: () {
-                // _respondToJoinRequest(requesterId, true);
+                _respondToJoinRequest(requesterId, true, requestId);
                 Navigator.of(context).pop();
-                // Optionally, navigate to your blend screen after approval.
               },
               child: Text("Accept"),
             ),
@@ -247,46 +283,75 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
   }
 
   /// Respond to the join request by updating its status.
-Future<void> _respondToJoinRequest(String requesterId, bool accepted) async {
-  if (_currentUser == null) return;
-  String acceptorName = _currentUser!.displayName ?? "User-${_currentUser!.uid.substring(0, 5)}";
-  await _firestore.collection('join_requests').doc(requesterId).update({
-    'status': accepted ? 'accepted' : 'rejected',
-    'responseTimestamp': FieldValue.serverTimestamp(),
-    'acceptorName': accepted ? acceptorName : null,
-  });
-  if (accepted) {
-    _showSnackBar("You accepted $requesterId's request.");
-    // Additional actions upon acceptance
-  } else {
-    _showSnackBar("You declined $requesterId's request.");
-  }
-}
-
-void _listenForJoinRequestResponse() {
-  if (_currentUser == null) return;
-
-  _firestore.collection('join_requests').doc(_currentUser!.uid).snapshots().listen((snapshot) {
-    if (snapshot.exists && snapshot.data() != null) {
-      Map<String, dynamic> data = snapshot.data() as Map<String, dynamic>;
-      if (data['status'] == 'accepted' && data['acceptorName'] != null) {
-        String acceptorName = data['acceptorName'];
-        _navigateToJoinBlendScreen(acceptorName);
-      }
+  Future<void> _respondToJoinRequest(String requesterId, bool accepted, String requestId) async {
+    if (_currentUser == null) return;
+    
+    // Mark this request as processed
+    _processedRequestIds.add(requestId);
+    
+    String acceptorId = _currentUser!.uid;
+    String acceptorName = _currentUser!.displayName ?? "User-${acceptorId.substring(0, 5)}";
+    String requesterName = _currentUser!.displayName ?? "User-${requesterId.substring(0, 5)}";
+    
+    // Update the document with the response
+    await _firestore.collection('join_requests').doc(_currentUser!.uid).update({
+      'status': accepted ? 'accepted' : 'rejected',
+      'responseTimestamp': FieldValue.serverTimestamp(),
+      'acceptorId': acceptorId,
+      'acceptorName': accepted ? acceptorName : null,
+    });
+    
+    if (accepted) {
+      _showSnackBar("You accepted $requesterName's request.");
+      // No navigation here - the requester will navigate when they see the response
+    } else {
+      _showSnackBar("You declined the request.");
+      // Clean up rejected requests
+      await _firestore.collection('join_requests').doc(_currentUser!.uid).delete();
     }
-  });
-}
+  }
 
-void _navigateToJoinBlendScreen(String acceptorName) {
-  Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (context) => JoinBlendScreen(username: acceptorName),
-    ),
-  );
-}
+  void _listenForJoinRequestResponse() {
+    if (_currentUser == null) return;
 
+    // Listen for responses to requests WHERE I AM THE REQUESTER
+    _firestore
+        .collection('join_requests')
+        .where('requesterId', isEqualTo: _currentUser!.uid)
+        .where('status', isEqualTo: 'accepted')
+        .snapshots()
+        .listen((snapshot) {
+      if (snapshot.docs.isNotEmpty) {
+        for (var doc in snapshot.docs) {
+          Map<String, dynamic> data = doc.data();
+          String requestId = data['requestId'] ?? '';
+          
+          // Only process if this is a new request (not one we've already handled)
+          if (!_processedRequestIds.contains(requestId)) {
+            // Mark this request as processed
+            _processedRequestIds.add(requestId);
+            
+            String acceptorName = data['acceptorName'] ?? 'Unknown';
+            
+            // Navigate to join blend screen because my request was accepted
+            _navigateToJoinBlendScreen(acceptorName);
+            
+            // Clean up the request document after it's been processed
+            doc.reference.delete();
+          }
+        }
+      }
+    });
+  }
 
+  void _navigateToJoinBlendScreen(String acceptorName) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => JoinBlendScreen(username: acceptorName),
+      ),
+    );
+  }
 
   void _showSnackBar(String message) {
     ScaffoldMessenger.of(context)
@@ -300,157 +365,6 @@ void _navigateToJoinBlendScreen(String acceptorName) {
     _updatePresence(false);
     super.dispose();
   }
-
-  @override
-  // Widget build(BuildContext context) {
-  //   return Scaffold(
-  //     appBar: AppBar(
-  //       title: const Text("Location & Nearby Users"),
-  //       actions: [
-  //         IconButton(
-  //           icon: const Icon(Icons.refresh),
-  //           onPressed: _queryNearbyLocations,
-  //         ),
-  //       ],
-  //     ),
-  //     body: Column(
-  //       children: [
-  //         Container(
-  //           padding: const EdgeInsets.all(16),
-  //           child: _currentLocation == null
-  //               ? _isLoadingLocation
-  //                   ? const CircularProgressIndicator()
-  //                   : const Text("Location not available")
-  //               : Text(
-  //                   "Your location: ${_currentLocation!.latitude!.toStringAsFixed(4)}, "
-  //                   "${_currentLocation!.longitude!.toStringAsFixed(4)}",
-  //                   style: const TextStyle(fontSize: 16),
-  //                 ),
-  //         ),
-  //         const Divider(),
-  //         Expanded(
-  //           child: _nearbyUsers.isEmpty
-  //               ? const Center(child: Text("No nearby users found."))
-  //               : ListView.builder(
-  //                   itemCount: _nearbyUsers.length,
-  //                   itemBuilder: (context, index) {
-  //                     final user = _nearbyUsers[index];
-  //                     return ListTile(
-  //                       leading:
-  //                           const CircleAvatar(child: Icon(Icons.person)),
-  //                       title: Text(user.username),
-  //                       subtitle: Text(
-  //                           "Distance: ${user.distance.toStringAsFixed(1)} m"),
-  //                       onTap: () {
-  //                         // When tapping on a nearby user's name, send a join request.
-  //                         _sendJoinRequest(user.id, user.username);
-  //                       },
-  //                     );
-  //                   },
-  //                 ),
-  //         ),
-  //       ],
-  //     ),
-  //   );
-  // }
-
-
-  // Widget build(BuildContext context) {
-  //   return Scaffold(
-  //     // backgroundColor: Colors.black,
-  //     body: Column(
-  //       children: [
-  //         const SizedBox(height: 60),
-  //         Text(
-  //           "Click The Avatar To Send",
-  //           style: TextStyle(
-  //             fontSize: 20,
-  //             fontWeight: FontWeight.bold,
-  //             color: Colors.white,
-  //           ),
-  //         ),
-  //         const SizedBox(height: 5),
-  //         Text(
-  //           "Discover New Devices To Connect",
-  //           style: TextStyle(
-  //             fontSize: 14,
-  //             color: Colors.white70,
-  //           ),
-  //         ),
-  //         const SizedBox(height: 40),
-  //         // Center(
-  //         //   child: SizedBox(
-  //         //     width: 300,
-  //         //     height: 300,
-  //         //     child: Stack(
-  //         //       alignment: Alignment.center,
-  //         //       children: [
-  //         //         // Background circles
-  //         //         CircleAvatar(radius: 150, backgroundColor: Color(0xff4d4eeb)),
-  //         //         CircleAvatar(radius: 120, backgroundColor: Color(0xff4443de)),
-  //         //         CircleAvatar(radius: 90, backgroundColor: Color(0xff3533ab)),
-  //         //         // Center user avatar
-  //         //         CircleAvatar(
-  //         //           radius: 30,
-  //         //           backgroundColor: Colors.white,
-  //         //           child: Icon(Icons.person, color: Colors.black),
-  //         //         ),
-  //         //         // _buildAvatar("Android211", top: 30, left: 130),
-  //         //         // _buildAvatar("Ppws", left: 20, bottom: 60),
-  //         //         // _buildAvatar("Iphone User", right: 30, bottom: 80),
-  //         //         // _buildAvatar("Esw", left: 50, bottom: 20),
-  //         //       ],
-  //         //     ),
-  //         //   ),
-  //         // ),
-
-  //         NearbySearchAnimation(),
-
-  //         SizedBox(
-  //           height: 150,
-            
-  //           child: _nearbyUsers.isEmpty
-  //               ? const Center(child: Text("No nearby users found.", style: TextStyle(color: Colors.white70)))
-  //               : ListView.builder(
-  //                   itemCount: _nearbyUsers.length,
-  //                   itemBuilder: (context, index) {
-  //                     final user = _nearbyUsers[index];
-  //                     return ListTile(
-  //                       leading: const CircleAvatar(child: Icon(Icons.person)),
-  //                       title: Text(user.username, style: TextStyle(color: Colors.white)),
-  //                       subtitle: Text("Distance: ${user.distance.toStringAsFixed(1)} m", style: TextStyle(color: Colors.white)),
-  //                       onTap: () => _sendJoinRequest(user.id, user.username),
-  //                     );
-  //                   },
-  //                 ),
-  //         ),
-  //         const SizedBox(height: 60),
-  //         Row(
-  //           mainAxisSize: MainAxisSize.min,
-  //           mainAxisAlignment: MainAxisAlignment.center,
-  //           children: [
-  //             const Divider(color: Colors.white, thickness: 2),
-  //               Text(
-  //                 "or\nInvite Friend Through Link Sharing",
-  //                 textAlign: TextAlign.center,
-  //                 style: TextStyle(color: Colors.white70),
-  //               ),
-  //             const Divider(color: Colors.white70, thickness: 2),
-  //           ],
-  //         ),
-  //         ElevatedButton(
-  //           onPressed: () {},
-  //           style: ElevatedButton.styleFrom(
-  //             backgroundColor: Colors.pinkAccent,
-  //             padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 15),
-  //             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-  //           ),
-  //           child: Text("Share Link", style: TextStyle(fontSize: 16, color: Colors.white)),
-  //         ),
-  //       ],
-  //     ),
-  //   );
-  // }
 
   Widget build(BuildContext context) {
     return Scaffold(
@@ -466,10 +380,10 @@ void _navigateToJoinBlendScreen(String acceptorName) {
           ),
           const SizedBox(height: 20),
 
-  SizedBox(
+          SizedBox(
             height: 150,
             child: _nearbyUsers.isEmpty
-                ? const Center(child: Text("No nearby users found.", style: TextStyle(color: Colors.white70)))
+                ? const Center(child: Text("No nearby users found.", style: TextStyle(color: Colors.black54)))
                 : ListView.builder(
                     itemCount: _nearbyUsers.length,
                     itemBuilder: (context, index) {
@@ -477,7 +391,7 @@ void _navigateToJoinBlendScreen(String acceptorName) {
                       return ListTile(
                         leading: const CircleAvatar(child: Icon(Icons.person)),
                         title: Text(user.username, style: TextStyle(color: Colors.black)),
-                        subtitle: Text("Distance: ${user.distance.toStringAsFixed(1)} m", style: TextStyle(color: Colors.black)),
+                        subtitle: Text("Distance: ${user.distance.toStringAsFixed(1)} m", style: TextStyle(color: Colors.black54)),
                         onTap: () => _sendJoinRequest(user.id, user.username),
                       );
                     },
@@ -518,8 +432,6 @@ void _navigateToJoinBlendScreen(String acceptorName) {
     );
   }
 }
-
-
 
 class NearbyUser {
   final String id;
