@@ -30,6 +30,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_background_service: ^5.1.0
+  flutter_local_notifications: ^19.0.0
+  audioplayers: ^6.4.0
+  audio_service: ^0.18.9
   flutter_file_dialog: ^3.0.0
   just_audio: ^0.9.36
   flutter_tts: ^4.2.2
@@ -52,7 +56,6 @@ dependencies:
   gradient_txt: ^1.0.0
   fluttertoast: ^8.2.12
   cached_network_image: ^3.4.1
-  audioplayers: ^6.4.0
   share_plus: ^10.1.4
   firebase_auth: ^5.5.1
   google_sign_in: ^6.3.0
