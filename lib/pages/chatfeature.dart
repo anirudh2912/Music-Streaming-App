@@ -3,27 +3,81 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class LiveChatFeature extends StatefulWidget {
-  final String roomId; // Dynamic room ID for unique chat rooms
-  const LiveChatFeature({super.key, required this.roomId});
+  final String roomId;
+  final String hostEmail;
+
+  const LiveChatFeature({super.key, required this.roomId, required this.hostEmail});
 
   @override
   State<LiveChatFeature> createState() => _LiveChatFeatureState();
 }
 
-class _LiveChatFeatureState extends State<LiveChatFeature> {
+class _LiveChatFeatureState extends State<LiveChatFeature> with SingleTickerProviderStateMixin {
   final TextEditingController _messageController = TextEditingController();
+  final TextEditingController _coinController = TextEditingController();
+  String coinImg = "lib/assets/coin.png";
 
-  String coin = "lib/assets/coin.png";
+  int myCoins = 0;
+  bool isSending = false;
 
-  // Send message to Firestore
+  @override
+  void initState() {
+    super.initState();
+    _getMyCoins();
+  }
+
+  void _getMyCoins() async {
+    final email = FirebaseAuth.instance.currentUser?.email;
+    if (email != null) {
+      var doc = await FirebaseFirestore.instance.collection("users").doc(email).get();
+      if (doc.exists && doc.data()!.containsKey('coins')) {
+        setState(() {
+          myCoins = doc['coins'];
+        });
+      }
+    }
+  }
+
+  Future<void> _sendCoins(int amount) async {
+    final senderEmail = FirebaseAuth.instance.currentUser?.email;
+    final hostEmail = widget.hostEmail;
+
+    if (senderEmail == null || amount <= 0 || amount > myCoins) return;
+
+    setState(() => isSending = true);
+
+    // Update Firestore in a transaction
+    final firestore = FirebaseFirestore.instance;
+    await firestore.runTransaction((transaction) async {
+      final senderRef = firestore.collection("users").doc(senderEmail);
+      final receiverRef = firestore.collection("users").doc(hostEmail);
+
+      final senderSnap = await transaction.get(senderRef);
+      final receiverSnap = await transaction.get(receiverRef);
+
+      int senderCoins = senderSnap['coins'];
+      int receiverCoins = receiverSnap['coins'];
+
+      if (senderCoins >= amount) {
+        transaction.update(senderRef, {'coins': senderCoins - amount});
+        transaction.update(receiverRef, {'coins': receiverCoins + amount});
+      }
+    });
+
+    _getMyCoins(); // refresh balance
+    _coinController.clear();
+
+    await Future.delayed(Duration(milliseconds: 800)); // simulate animation
+    setState(() => isSending = false);
+  }
+
   void _sendMessage() async {
     if (_messageController.text.isEmpty) return;
-    String username =
-        FirebaseAuth.instance.currentUser?.displayName ?? "Anonymous";
+    String username = FirebaseAuth.instance.currentUser?.displayName ?? "Anonymous";
 
     await FirebaseFirestore.instance
         .collection('chats')
-        .doc(widget.roomId) // Use dynamic roomId here
+        .doc(widget.roomId)
         .collection('messages')
         .add({
       'username': username,
@@ -34,24 +88,21 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
     _messageController.clear();
   }
 
-  // Display chat messages
   Widget _buildMessageList() {
     return StreamBuilder(
       stream: FirebaseFirestore.instance
           .collection('chats')
-          .doc(widget.roomId) // Use dynamic roomId here
+          .doc(widget.roomId)
           .collection('messages')
           .orderBy('timestamp', descending: true)
           .snapshots(),
-      builder: (context, AsyncSnapshot<QuerySnapshot> snapshot) {
-        if (!snapshot.hasData) {
-          return const Center(child: CircularProgressIndicator());
-        }
+      builder: (context, AsyncSnapshot snapshot) {
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
         return ListView.builder(
           reverse: true,
           itemCount: snapshot.data!.docs.length,
           itemBuilder: (context, index) {
-            var message = snapshot.data!.docs[index];
+            var message = snapshot.data.docs[index];
             return _buildMessageItem(message);
           },
         );
@@ -59,91 +110,45 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
     );
   }
 
-  // Build each message item
-  Widget _buildMessageItem(QueryDocumentSnapshot message) {
-    return Row(
-      children: [
-        const CircleAvatar(),
-        const SizedBox(width: 8.0),
-        RichText(
-          text: TextSpan(
-            children: [
-              TextSpan(
-                text: message['username'] + ": ",
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700),
-              ),
-              TextSpan(
-                text: message['message'],
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500),
-              )
-            ],
-          ),
-        )
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      
-      appBar: AppBar(title: const Text('Live Chat')),
-      body: Column(
-        mainAxisSize: MainAxisSize.min,
+  Widget _buildMessageItem(dynamic message) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4.0, horizontal: 8.0),
+      child: Row(
         children: [
-          Align(
-            alignment: Alignment.centerRight,
-            child: Container(
-              decoration: BoxDecoration(
-                color: Color(0xFF1A0A33), // Dark purple
-                borderRadius: BorderRadius.circular(10),
-              ),
-              padding: EdgeInsets.all(8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+          const CircleAvatar(),
+          const SizedBox(width: 8),
+          Expanded(
+            child: RichText(
+              text: TextSpan(
                 children: [
-                  Image.asset(coin), // image of coin
-                  SizedBox(width: 4),
-                  Text(
-                    "200",
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600),
+                  TextSpan(
+                    text: "${message['username']}: ",
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  ),
+                  TextSpan(
+                    text: message['message'],
+                    style: const TextStyle(color: Colors.white70),
                   ),
                 ],
               ),
             ),
           ),
-          Expanded(child: _buildMessageList()),
-          _buildMessageInput(),
         ],
       ),
     );
   }
 
-  // Message input field
   Widget _buildMessageInput() {
     return Padding(
-      padding: const EdgeInsets.all(8.0),
+      padding: const EdgeInsets.all(8),
       child: Row(
         children: [
-          IconButton(
-            icon: Icon(Icons.attach_file,
-                color: Color.fromRGBO(122, 122, 255, 1)),
-            onPressed: () {},
-          ),
+          IconButton(icon: const Icon(Icons.attach_file, color: Colors.blueAccent), onPressed: () {}),
           Expanded(
             child: Container(
-              padding: EdgeInsets.symmetric(horizontal: 15),
+              padding: const EdgeInsets.symmetric(horizontal: 15),
               decoration: BoxDecoration(
-                color: Color(0xFF2E2E5B), // Purple background
+                color: const Color(0xFF2E2E5B),
                 borderRadius: BorderRadius.circular(25),
               ),
               child: Row(
@@ -151,108 +156,124 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
                   Expanded(
                     child: TextField(
                       controller: _messageController,
-                      decoration: InputDecoration(
+                      decoration: const InputDecoration(
                         hintText: "Message...",
-                        hintStyle: TextStyle(color: Colors.white70),
                         border: InputBorder.none,
+                        hintStyle: TextStyle(color: Colors.white54),
                       ),
-                      style: TextStyle(color: Colors.white),
+                      style: const TextStyle(color: Colors.white),
                     ),
                   ),
-                  // Send Button
                   CircleAvatar(
                     backgroundColor: Colors.pink,
                     child: IconButton(
-                        onPressed: _sendMessage,
-                        icon: Icon(Icons.arrow_upward, color: Colors.white,)),
+                      onPressed: _sendMessage,
+                      icon: const Icon(Icons.arrow_upward, color: Colors.white),
+                    ),
                   ),
                 ],
               ),
             ),
           ),
-          SizedBox(
-            width: 5,
-          ),
+          const SizedBox(width: 6),
           GestureDetector(
             onTap: () {
               showDialog(
-
-                  context: context,
-                  builder: (context) {
-                    return Dialog(
-                     shape: Border(),
-                      backgroundColor: Colors.white,
-                      child: Container(
-                        padding: EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
+                context: context,
+                builder: (_) => Dialog(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  "Send Coins ",
-                                  style: TextStyle(
-                                      color: Colors.black,
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.w600),
-                                ),
-                                Image.asset(coin) // image of coin
-                              ],
-                            ),
-                            SizedBox(height: 5),
-                            Text(
-                              "Send coins to your favorite Artist",
-                              style: TextStyle(
-                                  color: Colors.black54,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w400),
-                            ),
-                            SizedBox(height: 20),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: TextField(
-                                    decoration: InputDecoration(
-                                      hintText: "Enter amount",
-                                      border: OutlineInputBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(19)),
-                                    ),
-                                    keyboardType: TextInputType.number,
-                                  ),
-                                ),
-                                SizedBox(
-                                  width: 5,
-                                ),
-                                Icon(Icons.monetization_on,
-                                    color: Colors.amber),
-                              ],
-                            ),
+                            const Text("Send Coins", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                            const SizedBox(width: 6),
+                            Image.asset(coinImg, width: 24),
                           ],
                         ),
-                      ),
-                    );
-                  });
+                        const SizedBox(height: 10),
+                        const Text("Support your favorite artist!", style: TextStyle(color: Colors.grey)),
+                        const SizedBox(height: 20),
+                        TextField(
+                          controller: _coinController,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            hintText: "Enter coins",
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                        const SizedBox(height: 15),
+                        isSending
+                            ? const CircularProgressIndicator()
+                            : ElevatedButton(
+                                onPressed: () {
+                                  final int amount = int.tryParse(_coinController.text) ?? 0;
+                                  Navigator.pop(context);
+                                  _sendCoins(amount);
+                                },
+                                style: ElevatedButton.styleFrom(backgroundColor: Colors.purple),
+                                child: const Text("Send"),
+                              ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
             },
             child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                color: Color(0xFF2E2E5B), // Dark purple
+                color: const Color(0xFF2E2E5B),
                 borderRadius: BorderRadius.circular(20),
               ),
-              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
                 children: [
-                  Text(
-                    "Send Coins",
-                    style: TextStyle(color: Colors.white),
-                  ),
-                  SizedBox(width: 4),
-                  Image.asset(coin) // image of coin
+                  const Text("Send Coins", style: TextStyle(color: Colors.white)),
+                  const SizedBox(width: 4),
+                  Image.asset(coinImg, width: 18),
                 ],
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0F0F2F),
+      appBar: AppBar(title: const Text('Live Chat')),
+      body: Column(
+        children: [
+          Align(
+            alignment: Alignment.centerRight,
+            child: Container(
+              margin: const EdgeInsets.all(8),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1A0A33),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Image.asset(coinImg, width: 20),
+                  const SizedBox(width: 4),
+                  Text(
+                    "$myCoins",
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(child: _buildMessageList()),
+          _buildMessageInput(),
         ],
       ),
     );

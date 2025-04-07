@@ -5,7 +5,6 @@ import '../components/playlist_card.dart';
 import '../pages/artist_details.dart';
 import 'package:provider/provider.dart';
 import '../providers/music_player_provider.dart';
-import '../components/music_player_bar.dart'; // Make sure to import this
 
 class Homepage extends StatefulWidget {
   const Homepage({super.key});
@@ -178,27 +177,6 @@ class _HomepageState extends State<Homepage> {
             ),
           ),
           // Music Player Bar positioned at the bottom
-          Consumer<MusicPlayerProvider>(
-            builder: (context, musicPlayer, _) {
-              // Debugging: Print to check how many times this is called
-              print("MusicPlayerProvider rebuild called");
-              if (musicPlayer.currentSongName != null) {
-                return Positioned(
-  left: 0,  // Remove horizontal padding
-  right: 0,  // Remove horizontal padding
-  bottom: 0,  // Place completely at bottom
-  child: MusicPlayerBar(
-    songName: musicPlayer.currentSongName!,
-    artistName: musicPlayer.currentArtistName!,
-    imageUrl: musicPlayer.currentImageUrl!,
-    musicFileUrl: musicPlayer.currentMusicFileUrl!,
-    audioPlayer: musicPlayer.audioPlayer,
-  ),
-);
-              }
-              return const SizedBox(height: 0, width: 0);
-            },
-          ),
         ],
       ),
     );

@@ -31,16 +31,16 @@ class MusicPlayerProvider extends ChangeNotifier {
     debugPrint("Notifications initialized successfully");
   }
 
-  void _setupAudioPlayerListeners() {
-    // Throttle position updates to reduce rebuilds
-    _audioPlayer.positionStream.listen((position) {
-      _position = position;
-      // Only notify listeners once every 300ms for position changes (for smooth slider)
-      if (DateTime.now().difference(_lastUiUpdate).inMilliseconds > 300) {
-        _lastUiUpdate = DateTime.now();
-        notifyListeners();
-      }
-    });
+void _setupAudioPlayerListeners() {
+  // Increase the throttle time from 300ms to 500ms or 1000ms
+  _audioPlayer.positionStream.listen((position) {
+    _position = position;
+    // Only notify listeners once every 1000ms for position changes
+    if (DateTime.now().difference(_lastUiUpdate).inMilliseconds > 1000) {
+      _lastUiUpdate = DateTime.now();
+      notifyListeners();
+    }
+  });
 
     _audioPlayer.durationStream.listen((duration) {
       if (duration != null) {

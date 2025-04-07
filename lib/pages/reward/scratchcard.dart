@@ -14,17 +14,22 @@ class _ScratchCardScreenState extends State<ScratchCardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Center(
+    return Material(
+      borderRadius: BorderRadius.circular(15),
+      color: Colors.transparent,
+      child: Container(
+        padding: EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+        ),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Scratcher(
-              
               brushSize: 30,
-              threshold: 50,
-              image: Image.asset("lib/assets/scratch.png"),
+              threshold: 40,
+              color: Colors.grey.shade400, // This acts as the scratch layer
               onChange: (value) {
                 setState(() {
                   _scratchProgress = value;
@@ -40,26 +45,34 @@ class _ScratchCardScreenState extends State<ScratchCardScreen> {
                 height: 250,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Colors.amber.shade100,
                   borderRadius: BorderRadius.circular(15),
                 ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.card_giftcard, size: 50, color: Colors.orange),
+                    Icon(Icons.card_giftcard,
+                        size: 50, color: Colors.orangeAccent),
                     SizedBox(height: 10),
-                    Text("₹100 Cashback!",
-                        style: TextStyle(color: Colors.black,
-                            fontSize: 20, fontWeight: FontWeight.bold)),
+                    Text("🎉 ₹100 Cashback!",
+                        style: TextStyle(
+                            color: Colors.black,
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold)),
                   ],
                 ),
               ),
             ),
+            SizedBox(height: 20),
+            if (_isScratched)
+              ElevatedButton(
+                  onPressed: () {
+                    Navigator.pop(context);
+                  },
+                  child: Text("Claim Reward"))
           ],
         ),
       ),
     );
   }
-
-
 }

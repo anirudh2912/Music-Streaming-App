@@ -28,6 +28,30 @@ class _SignupPageState extends State<SignupPage> {
   bool isLoginMode = true; // Toggle between login and signup
 
   Future<void> _signUpWithEmail() async {
+final user = firebase_auth.FirebaseAuth.instance.currentUser;
+
+if (user != null) {
+  await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+    'uid': user.uid,
+    'email': user.email,
+    'createdAt': DateTime.now(),
+    'profileImage': user.photoURL ?? '', // from Google profile
+    'name': user.displayName ?? '',      // from Google profile
+    'coins': 0,
+  }, SetOptions(merge: true)); // to avoid overwriting if already exists
+}
+
+if (user != null) {
+  await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+    'uid': user.uid,
+    'email': user.email,
+    'createdAt': DateTime.now(),
+    'profileImage': '', // default or placeholder image
+    'name': '', // You can ask for name input or leave it empty for now
+    'coins': 0,
+  });
+}
+
     if (email == null ||
         email!.isEmpty ||
         password == null ||
