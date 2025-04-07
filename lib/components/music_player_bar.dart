@@ -8,7 +8,7 @@ class MusicPlayerBar extends StatefulWidget {
   final String imageUrl;
   final String musicFileUrl;
   final AudioPlayer audioPlayer;
-  
+  final String? songId;
 
   const MusicPlayerBar({
     Key? key,
@@ -17,6 +17,7 @@ class MusicPlayerBar extends StatefulWidget {
     required this.imageUrl,
     required this.musicFileUrl,
     required this.audioPlayer,
+    this.songId,
   }) : super(key: key);
 
   @override
@@ -31,34 +32,51 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
   Duration _position = Duration.zero;
   late AnimationController _textScrollController;
   ListeningTracker? _listeningTracker;
+  String? _currentTrackingId;
+  bool _autoPlayEnabled = true; // Add auto-play toggle
 
   @override
   void initState() {
     super.initState();
+    
+    // Create a unique song ID using a combination of song and artist
+    _setupTrackerForCurrentSong();
+    
     // Listen to player state changes
-widget.audioPlayer.playerStateStream.listen((state) {
-  if (mounted) {
-    setState(() {
-      isPlaying = state.playing;
+    widget.audioPlayer.playerStateStream.listen((state) {
+      if (mounted) {
+        setState(() {
+          isPlaying = state.playing;
+        });
+        
+        // Handle automatic tracking based on player state
+        _handlePlayerStateChange(state);
+        
+        // Stop tracking if the song has completed
+        if (state.processingState == ProcessingState.completed) {
+          if (_listeningTracker != null) {
+            _listeningTracker!.stopTracking();
+            print('Auto-stopped tracking due to song completion for: $_currentTrackingId');
+          }
+        }
+      }
     });
-  }
-});
 
-widget.audioPlayer.durationStream.listen((newDuration) {
-  if (mounted && newDuration != null) {
-    setState(() {
-      _duration = newDuration;
+    widget.audioPlayer.durationStream.listen((newDuration) {
+      if (mounted && newDuration != null) {
+        setState(() {
+          _duration = newDuration;
+        });
+      }
     });
-  }
-});
 
-widget.audioPlayer.positionStream.listen((newPosition) {
-  if (mounted) {
-    setState(() {
-      _position = newPosition;
+    widget.audioPlayer.positionStream.listen((newPosition) {
+      if (mounted) {
+        setState(() {
+          _position = newPosition;
+        });
+      }
     });
-  }
-});
 
     // For scrolling text animation
     _textScrollController = AnimationController(
@@ -67,24 +85,88 @@ widget.audioPlayer.positionStream.listen((newPosition) {
     )..repeat(reverse: true);
   }
 
-@override
-void dispose() {
-  _textScrollController.dispose();
-  _listeningTracker?.stopTracking();
-  super.dispose();
-}
+  // Generate a unique ID for this song
+  String _generateSongId() {
+    // Use provided songId if available, otherwise generate from song and artist
+    return widget.songId ?? '${widget.artistName}_${widget.songName}'.replaceAll(' ', '_');
+  }
 
+  void _setupTrackerForCurrentSong() {
+    // Stop any existing tracker
+    if (_listeningTracker != null) {
+      _listeningTracker!.stopTracking();
+      _listeningTracker = null;
+    }
+
+    String songId = _generateSongId();
+
+    // Create a new tracker
+    _listeningTracker = ListeningTracker(
+      songId: songId,
+      songName: widget.songName,
+      artistName: widget.artistName,
+    );
+    
+    _currentTrackingId = songId;
+    
+    // Start tracking if the player is already playing
+    if (widget.audioPlayer.playing) {
+      _listeningTracker!.startTracking();
+      print('Started tracking for song: $songId');
+    }
+  }
+
+  void _handlePlayerStateChange(PlayerState state) {
+    // First check if the song ID is still the same
+    String currentSongId = _generateSongId();
+    if (_currentTrackingId != currentSongId) {
+      // If we're tracking a different song, reset and create a new tracker
+      _setupTrackerForCurrentSong();
+    }
+
+    // Only start tracking if the player is actively playing (not just loaded)
+    if (state.playing && state.processingState != ProcessingState.completed) {
+      if (_listeningTracker != null) {
+        _listeningTracker!.startTracking();
+        print('Auto-started tracking from state change for: $_currentTrackingId');
+      }
+    } else {
+      // Stop tracking when paused or completed
+      if (_listeningTracker != null) {
+        _listeningTracker!.stopTracking();
+        print('Auto-stopped tracking from state change for: $_currentTrackingId');
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(MusicPlayerBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    
+    // Check if the song has changed
+    if (oldWidget.songName != widget.songName || 
+        oldWidget.artistName != widget.artistName) {
+      _setupTrackerForCurrentSong();
+    }
+  }
+
+  @override
+  void dispose() {
+    _textScrollController.dispose();
+    _listeningTracker?.stopTracking();
+    _listeningTracker = null;
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    // Your existing build code...
     double screenWidth = MediaQuery.of(context).size.width;
 
     return Container(
-      constraints:
-          BoxConstraints(maxHeight: 70), // Constrain height to avoid overflow
+      constraints: BoxConstraints(maxHeight: 70),
       decoration: BoxDecoration(
-        color:
-            const Color(0xFF5E35B1), // Deep purple color that matches the image
+        color: const Color(0xFF5E35B1),
         borderRadius: BorderRadius.circular(24),
       ),
       child: Column(
@@ -117,7 +199,7 @@ void dispose() {
                 ),
                 const SizedBox(width: 10),
 
-                // Song Info with Heart moved further right
+                // Song Info
                 Expanded(
                   flex: 2,
                   child: Row(
@@ -174,7 +256,7 @@ void dispose() {
                           ],
                         ),
                       ),
-                      // Heart icon - positioned far right
+                      // Heart icon
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: GestureDetector(
@@ -198,12 +280,20 @@ void dispose() {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    // Loop icon moved to the left of previous button
+                    // Auto-play toggle button
                     IconButton(
-                      icon: const Icon(Icons.loop,
-                          color: Colors.white60, size: 20),
+                      icon: Icon(
+                        _autoPlayEnabled ? Icons.repeat : Icons.repeat_one,
+                        color: _autoPlayEnabled ? Colors.white : Colors.white60,
+                        size: 20
+                      ),
                       onPressed: () {
-                        // Handle repeat
+                        setState(() {
+                          _autoPlayEnabled = !_autoPlayEnabled;
+                        });
+                        // This assumes you have a method in your provider to toggle auto-play
+                        // You'll need to access your provider here
+                        // context.read<MusicPlayerProvider>().toggleAutoPlay();
                       },
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(
@@ -212,7 +302,6 @@ void dispose() {
                       ),
                     ),
 
-                    // Previous button
                     IconButton(
                       icon: const Icon(Icons.skip_previous,
                           color: Colors.white, size: 24),
@@ -240,38 +329,43 @@ void dispose() {
                           color: const Color(0xFF5E35B1),
                           size: 20,
                         ),
-onPressed: () async {
-  if (isPlaying) {
-    await widget.audioPlayer.pause();
-    _listeningTracker?.stopTracking();
-  } else {
-    // Stop any existing tracker before creating a new one
-    _listeningTracker?.reset();
+                        onPressed: () async {
+                          // Enhanced play/pause handling
+                          if (isPlaying) {
+                            print('Attempting to pause');
+                            await widget.audioPlayer.pause();
+                            // Don't manually call stopTracking here - let the state listener handle it
+                            print('Paused player');
+                          } else {
+                            print('Attempting to play');
+                            String songId = _generateSongId();
+                            print('Current song ID: $songId vs tracking ID: $_currentTrackingId');
+                            
+                            if (_currentTrackingId != songId) {
+                              print('Song ID mismatch, setting up new tracker');
+                              _setupTrackerForCurrentSong();
+                            }
 
-    // Create a new tracker instance for this song
-    _listeningTracker = ListeningTracker(
-      songId: widget.songName, // Use a unique song ID if available
-      songName: widget.songName,
-      artistName: widget.artistName,
-    );
-
-    if (widget.audioPlayer.playerState.processingState == ProcessingState.idle) {
-      await widget.audioPlayer.setUrl(widget.musicFileUrl);
-    }
-    await widget.audioPlayer.play();
-    _listeningTracker?.startTracking();
-  }
-},
+                            if (widget.audioPlayer.playerState.processingState == ProcessingState.idle) {
+                              print('Setting URL');
+                              await widget.audioPlayer.setUrl(widget.musicFileUrl);
+                            }
+                                          
+                            await widget.audioPlayer.play();
+                            _listeningTracker?.startTracking();
+                            print('Manually started tracking for: $_currentTrackingId');
+                          }
+                        },
                         padding: EdgeInsets.zero,
                       ),
                     ),
 
-                    // Next button
                     IconButton(
                       icon: const Icon(Icons.skip_next,
                           color: Colors.white, size: 24),
                       onPressed: () {
-                        // Handle next
+                        // Here you would add code to play a random next song
+                        // context.read<MusicPlayerProvider>().playRandomSong();
                       },
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(
@@ -286,7 +380,7 @@ onPressed: () async {
             ),
           ),
 
-          // Progress bar with thumb - positioned at bottom of the container
+          // Progress bar
           SizedBox(
             height: 14,
             child: SliderTheme(

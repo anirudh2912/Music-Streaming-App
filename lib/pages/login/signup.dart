@@ -94,7 +94,6 @@ class _SignupPageState extends State<SignupPage> {
       );
     } else {
       // User has completed everything, go to main app
-      await CoinsController.initializeUserCoins();
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (context) => TabsScreen()),

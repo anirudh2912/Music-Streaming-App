@@ -11,6 +11,7 @@ class ListeningTracker {
   bool _playCountUpdated = false; // Indicates whether we've already recorded the play count
   int _extraIntervals = 0; // Number of 15-second intervals processed after the initial 30 seconds
   bool _isTracking = false; // Flag to track if we're currently tracking
+  int _coinSecondsAccumulated = 0; // Track seconds for coin awarding
 
   // Song and artist details.
   final String songId; // Unique identifier for the song
@@ -35,6 +36,7 @@ class ListeningTracker {
 
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       _accumulatedSeconds++;
+      _coinSecondsAccumulated++;
 
       // When we reach 30 seconds for the first time, update play count once
       if (!_playCountUpdated && _accumulatedSeconds >= 30) {
@@ -47,6 +49,12 @@ class ListeningTracker {
           _updateStats(playCountUpdate: false, seconds: 15);
           _extraIntervals = intervalsPassed;
         }
+      }
+
+      // Check if user has accumulated 100 seconds for a coin
+      if (_coinSecondsAccumulated >= 100) {
+        _awardCoins(coinsToAward: 1);
+        _coinSecondsAccumulated = 0; // Reset accumulated seconds for coins
       }
     });
   }
@@ -82,6 +90,41 @@ class ListeningTracker {
     _playCountUpdated = false;
     _extraIntervals = 0;
     _isTracking = false;
+    _coinSecondsAccumulated = 0;
+  }
+
+  /// Award coins to the user based on listening time
+  Future<void> _awardCoins({required int coinsToAward}) async {
+    final user = _auth.currentUser;
+    if (user == null || user.email == null) return;
+    final String userEmail = user.email!;
+
+    // Reference to the coins collection document
+    final DocumentReference coinsDocRef =
+        _firestore.collection('coins').doc(userEmail);
+
+    try {
+      // First try to get the current document to check if it exists
+      final docSnapshot = await coinsDocRef.get();
+      
+      if (docSnapshot.exists) {
+        // Document exists, update the coins field
+        await coinsDocRef.update({
+          'coins': FieldValue.increment(coinsToAward),
+          'lastUpdated': FieldValue.serverTimestamp(),
+        });
+      } else {
+        // Document doesn't exist, create it with initial coins value
+        await coinsDocRef.set({
+          'coins': coinsToAward,
+          'lastUpdated': FieldValue.serverTimestamp(),
+        });
+      }
+      
+      print('Awarded $coinsToAward coin(s) to $userEmail for listening to $songName');
+    } catch (e) {
+      print('Error awarding coins: $e');
+    }
   }
 
   /// Update Firestore statistics.
@@ -114,9 +157,7 @@ class ListeningTracker {
           'artistName': artistName,
         }
       },
-      'artists': {
-        artistName: FieldValue.increment(seconds),
-      },
+'artists.$artistName': FieldValue.increment(seconds),
     };
 
     // Only increment play count once per song play

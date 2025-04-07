@@ -56,13 +56,7 @@ class _RewardPageState extends State<RewardPage> {
                             fontWeight: FontWeight.w600, fontSize: 15));
                   }
 
-                  int newTime = CoinsController.fetchTotalTimeLocal(snapshot.data!);
-                  int oldTime = snapshot.data!['totaltime'] ?? 0;
-                  int coins = (newTime ~/ 100);
-
-                  if (newTime != oldTime) {
-                    CoinsController.updateCoinsAndTime(newTime, coins);
-                  }
+                  int coins = snapshot.data!.get('coins') ?? 0;
 
                   return Text(
                     "$coins",
@@ -125,65 +119,9 @@ class _RewardPageState extends State<RewardPage> {
               isSuperFan = (title == "SuperFan");
             });
           },
-          child: Text(
-            title,
-            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 18),
-          ),
+          child: Text(title),
         ),
       ),
     );
-  }
-}
-
-class CoinsController {
-  static Future<void> initializeUserCoins() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null || user.email == null) return;
-
-    final coinRef = FirebaseFirestore.instance.collection('coins').doc(user.email);
-    final snapshot = await coinRef.get();
-
-    if (!snapshot.exists) {
-      await coinRef.set({
-        'coins': 0,
-        'totaltime': 0,
-        'lastUpdated': FieldValue.serverTimestamp(),
-      });
-    }
-  }
-
-  static int fetchTotalTimeLocal(DocumentSnapshot snapshot) {
-    try {
-      return snapshot['listeningTime'] ??
-          snapshot['totalListeningTime'] ??
-          0;
-    } catch (e) {
-      return 0;
-    }
-  }
-
-  static void updateCoinsAndTime(int time, int coins) async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null || user.email == null) return;
-
-    final coinRef = FirebaseFirestore.instance.collection('coins').doc(user.email);
-
-    await FirebaseFirestore.instance.runTransaction((transaction) async {
-      final snapshot = await transaction.get(coinRef);
-
-      if (snapshot.exists) {
-        transaction.update(coinRef, {
-          'coins': coins,
-          'totaltime': time,
-          'lastUpdated': FieldValue.serverTimestamp(),
-        });
-      } else {
-        transaction.set(coinRef, {
-          'coins': coins,
-          'totaltime': time,
-          'lastUpdated': FieldValue.serverTimestamp(),
-        });
-      }
-    });
   }
 }

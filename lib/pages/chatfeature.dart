@@ -12,62 +12,94 @@ class LiveChatFeature extends StatefulWidget {
   State<LiveChatFeature> createState() => _LiveChatFeatureState();
 }
 
-class _LiveChatFeatureState extends State<LiveChatFeature> with SingleTickerProviderStateMixin {
+class _LiveChatFeatureState extends State<LiveChatFeature> {
   final TextEditingController _messageController = TextEditingController();
   final TextEditingController _coinController = TextEditingController();
   String coinImg = "lib/assets/coin.png";
 
-  int myCoins = 0;
   bool isSending = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _getMyCoins();
-  }
-
-  void _getMyCoins() async {
-    final email = FirebaseAuth.instance.currentUser?.email;
-    if (email != null) {
-      var doc = await FirebaseFirestore.instance.collection("users").doc(email).get();
-      if (doc.exists && doc.data()!.containsKey('coins')) {
-        setState(() {
-          myCoins = doc['coins'];
-        });
-      }
-    }
-  }
+  bool showSuccess = false;
 
   Future<void> _sendCoins(int amount) async {
     final senderEmail = FirebaseAuth.instance.currentUser?.email;
     final hostEmail = widget.hostEmail;
 
-    if (senderEmail == null || amount <= 0 || amount > myCoins) return;
+    if (senderEmail == null || amount <= 0) return;
 
-    setState(() => isSending = true);
-
-    // Update Firestore in a transaction
-    final firestore = FirebaseFirestore.instance;
-    await firestore.runTransaction((transaction) async {
-      final senderRef = firestore.collection("users").doc(senderEmail);
-      final receiverRef = firestore.collection("users").doc(hostEmail);
-
-      final senderSnap = await transaction.get(senderRef);
-      final receiverSnap = await transaction.get(receiverRef);
-
-      int senderCoins = senderSnap['coins'];
-      int receiverCoins = receiverSnap['coins'];
-
-      if (senderCoins >= amount) {
-        transaction.update(senderRef, {'coins': senderCoins - amount});
-        transaction.update(receiverRef, {'coins': receiverCoins + amount});
-      }
+    setState(() {
+      isSending = true;
+      showSuccess = false;
     });
 
-    _getMyCoins(); // refresh balance
-    _coinController.clear();
+    final firestore = FirebaseFirestore.instance;
 
-    await Future.delayed(Duration(milliseconds: 800)); // simulate animation
+    try {
+      await firestore.runTransaction((transaction) async {
+        final senderRef = firestore.collection("users").doc(senderEmail);
+        final receiverRef = firestore.collection("users").doc(hostEmail);
+
+        final senderSnap = await transaction.get(senderRef);
+        final receiverSnap = await transaction.get(receiverRef);
+
+        int senderCoins = senderSnap['coins'] ?? 0;
+        int receiverCoins = receiverSnap.exists ? receiverSnap['coins'] ?? 0 : 0;
+
+        if (senderCoins < amount) {
+          setState(() => isSending = false);
+          showDialog(
+            context: context,
+            builder: (_) => AlertDialog(
+              title: const Text("Not enough coins"),
+              content: const Text("You don’t have enough coins. Please buy more."),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text("OK"),
+                )
+              ],
+            ),
+          );
+          return;
+        }
+
+        // Update sender and receiver coin balance
+        transaction.update(senderRef, {'coins': senderCoins - amount});
+        if (receiverSnap.exists) {
+          transaction.update(receiverRef, {'coins': receiverCoins + amount});
+        } else {
+          transaction.set(receiverRef, {'coins': amount});
+        }
+
+        // Save/update transaction in 'coins' collection
+        final coinDocRef = firestore.collection('coins').doc("${senderEmail}_to_$hostEmail");
+        final coinDocSnap = await transaction.get(coinDocRef);
+        if (coinDocSnap.exists) {
+          int existingAmount = coinDocSnap['amount'];
+          transaction.update(coinDocRef, {
+            'amount': existingAmount + amount,
+            'lastSent': FieldValue.serverTimestamp(),
+          });
+        } else {
+          transaction.set(coinDocRef, {
+            'from': senderEmail,
+            'to': hostEmail,
+            'amount': amount,
+            'lastSent': FieldValue.serverTimestamp(),
+          });
+        }
+      });
+
+      setState(() {
+        showSuccess = true;
+      });
+
+      await Future.delayed(const Duration(seconds: 2));
+      Navigator.pop(context); // Close dialog
+    } catch (e) {
+      print("Transaction failed: $e");
+    }
+
+    _coinController.clear();
     setState(() => isSending = false);
   }
 
@@ -180,44 +212,48 @@ class _LiveChatFeatureState extends State<LiveChatFeature> with SingleTickerProv
             onTap: () {
               showDialog(
                 context: context,
-                builder: (_) => Dialog(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          children: [
-                            const Text("Send Coins", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                            const SizedBox(width: 6),
-                            Image.asset(coinImg, width: 24),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        const Text("Support your favorite artist!", style: TextStyle(color: Colors.grey)),
-                        const SizedBox(height: 20),
-                        TextField(
-                          controller: _coinController,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            hintText: "Enter coins",
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                builder: (_) => StatefulBuilder(
+                  builder: (context, setState) => Dialog(
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            children: [
+                              const Text("Send Coins", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                              const SizedBox(width: 6),
+                              Image.asset(coinImg, width: 24),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 15),
-                        isSending
-                            ? const CircularProgressIndicator()
-                            : ElevatedButton(
-                                onPressed: () {
-                                  final int amount = int.tryParse(_coinController.text) ?? 0;
-                                  Navigator.pop(context);
-                                  _sendCoins(amount);
-                                },
-                                style: ElevatedButton.styleFrom(backgroundColor: Colors.purple),
-                                child: const Text("Send"),
-                              ),
-                      ],
+                          const SizedBox(height: 10),
+                          const Text("Support your favorite artist!", style: TextStyle(color: Colors.grey)),
+                          const SizedBox(height: 20),
+                          TextField(
+                            controller: _coinController,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              hintText: "Enter coins",
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ),
+                          const SizedBox(height: 15),
+                          if (isSending)
+                            const CircularProgressIndicator()
+                          else if (showSuccess)
+                            const Text("🎉 Coins Sent!", style: TextStyle(color: Colors.green, fontSize: 18))
+                          else
+                            ElevatedButton(
+                              onPressed: () {
+                                final int amount = int.tryParse(_coinController.text) ?? 0;
+                                _sendCoins(amount);
+                              },
+                              style: ElevatedButton.styleFrom(backgroundColor: Colors.purple),
+                              child: const Text("Send"),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -243,35 +279,52 @@ class _LiveChatFeatureState extends State<LiveChatFeature> with SingleTickerProv
     );
   }
 
+  Widget _buildCoinBalance() {
+    final email = FirebaseAuth.instance.currentUser?.email;
+    if (email == null) return const SizedBox();
+
+    return StreamBuilder<DocumentSnapshot>(
+      stream: FirebaseFirestore.instance.collection("users").doc(email).snapshots(),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData || !snapshot.data!.exists) return const SizedBox();
+        int coins = snapshot.data!['coins'] ?? 0;
+
+        return Align(
+          alignment: Alignment.centerRight,
+          child: Container(
+            margin: const EdgeInsets.all(8),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1A0A33),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Image.asset(coinImg, width: 20),
+                const SizedBox(width: 4),
+                Text(
+                  "$coins",
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF0F0F2F),
-      appBar: AppBar(title: const Text('Live Chat')),
+      appBar: AppBar(
+        title: const Text('Live Chat'),
+        actions: [_buildCoinBalance()],
+      ),
       body: Column(
         children: [
-          Align(
-            alignment: Alignment.centerRight,
-            child: Container(
-              margin: const EdgeInsets.all(8),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1A0A33),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Image.asset(coinImg, width: 20),
-                  const SizedBox(width: 4),
-                  Text(
-                    "$myCoins",
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-            ),
-          ),
           Expanded(child: _buildMessageList()),
           _buildMessageInput(),
         ],
