@@ -12,111 +12,87 @@ class RewardPage extends StatefulWidget {
 }
 
 class _RewardPageState extends State<RewardPage> {
+  final user = FirebaseAuth.instance.currentUser;
   bool isSuperFan = false;
-
-final user = FirebaseAuth.instance.currentUser;
-
 
   @override
   Widget build(BuildContext context) {
-    
     return Scaffold(
+      backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         centerTitle: true,
         title: Text(
-          "Rewards                                                                                                    ",
+          "Rewards",
           style: TextStyle(
-              color: Colors.white, fontSize: 30, fontWeight: FontWeight.w600),
+            color: Colors.white,
+            fontSize: 30,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         leading: IconButton(
-            onPressed: () {
-              Navigator.pop(context);
-            },
-            icon: Icon(
-              Icons.arrow_back,
-              color: Colors.white,
-            )),
+          onPressed: () => Navigator.pop(context),
+          icon: Icon(Icons.arrow_back, color: Colors.white),
+        ),
         actions: [
-          GestureDetector(
-            onTap: (){
-              CoinsController.updateUserCoins(10);
-            },
-            child: Container(
-              width: 78,
-              height: 40,
-              margin: EdgeInsets.only(right: 10),
-              decoration: BoxDecoration(
-                  color: Colors.white, borderRadius: BorderRadius.circular(20)),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Image.asset("lib/assets/coin.png"),
-                  SizedBox(
-                    width: 5,
-                  ),
-                  StreamBuilder<DocumentSnapshot>(
-                  stream: FirebaseFirestore.instance
-            .collection('coins')
-            .doc(user!.email)
-            .snapshots(), // 🔥 Real-time listener
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-            return Text(
-              "Loading...",
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-            );
-                    }
-            
-                    if (!snapshot.hasData || !snapshot.data!.exists) {
-            return Text(
-              "0", // Default to 0 if no data found
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-            );
-                    }
-            
-                    int coins = snapshot.data!['coins'] ?? 0;
-            
-                    return Text(
-            "$coins",
-            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-                    );
-                  },
-                )
-                ],
+          Container(
+            width: 78,
+            height: 40,
+            margin: EdgeInsets.only(right: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Center(
+              child: StreamBuilder<DocumentSnapshot>(
+                stream: FirebaseFirestore.instance
+                    .collection('coins')
+                    .doc(user!.email)
+                    .snapshots(),
+                builder: (context, snapshot) {
+                  if (!snapshot.hasData || !snapshot.data!.exists) {
+                    return Text("0",
+                        style: TextStyle(
+                            fontWeight: FontWeight.w600, fontSize: 15));
+                  }
+
+                  int coins = snapshot.data!.get('coins') ?? 0;
+
+                  return Text(
+                    "$coins",
+                    style:
+                        TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                  );
+                },
               ),
             ),
-          )
+          ),
         ],
       ),
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SearchBar(
-                hintText: "Search here",
-                leading: Icon(Icons.search),
-                backgroundColor: WidgetStatePropertyAll(
-                  Color.fromRGBO(255, 255, 255, 0.5),
-                ),
+      body: Padding(
+        padding: EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SearchBar(
+              hintText: "Search here",
+              leading: Icon(Icons.search),
+              backgroundColor: WidgetStatePropertyAll(
+                Color.fromRGBO(255, 255, 255, 0.5),
               ),
-              SizedBox(
-                height: 20,
-              ),
-              Row(
-                children: [
-                  _buildToggleButton("Common", !isSuperFan),
-                  _buildToggleButton("SuperFan", isSuperFan),
-                ],
-              ),
-              SizedBox(height: 15),
-
-              // Content Changes Based on Selection
-              isSuperFan ? Superfan() : Common(),
-            ],
-          ),
+            ),
+            SizedBox(height: 20),
+            Row(
+              children: [
+                _buildToggleButton("Common", !isSuperFan),
+                _buildToggleButton("SuperFan", isSuperFan),
+              ],
+            ),
+            SizedBox(height: 15),
+            Expanded(
+              child: isSuperFan ? Superfan() : Common(),
+            ),
+          ],
         ),
       ),
     );
@@ -130,81 +106,22 @@ final user = FirebaseAuth.instance.currentUser;
         height: 36,
         child: ElevatedButton(
           style: ElevatedButton.styleFrom(
-              padding: EdgeInsets.all(0),
-              backgroundColor: isActive ? Colors.white : Colors.transparent,
-              foregroundColor: isActive ? Colors.black : Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-              side: BorderSide(color: Colors.white)),
+            padding: EdgeInsets.all(0),
+            backgroundColor: isActive ? Colors.white : Colors.transparent,
+            foregroundColor: isActive ? Colors.black : Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            side: BorderSide(color: Colors.white),
+          ),
           onPressed: () {
             setState(() {
               isSuperFan = (title == "SuperFan");
             });
           },
-          child: Text(title,
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 18)),
+          child: Text(title),
         ),
       ),
     );
   }
-}
-
-class CoinsController {
-// basically  we need to controll the coins
-
-// we need to store the information of coin somewhere
-// we need to update the information with every change in the information of coin
-static void initializeUserCoins() async {
-  final user = FirebaseAuth.instance.currentUser;
-
-  if (user == null || user.email == null) {
-    print("No user is logged in.");
-    return;
-  }
-
-  DocumentReference coinRef =
-      FirebaseFirestore.instance.collection('coins').doc(user.email);
-
-  DocumentSnapshot snapshot = await coinRef.get();
-  if (!snapshot.exists) {
-    await coinRef.set({
-      'coins': 0, // Initialize coins to 0
-      'lastUpdated': FieldValue.serverTimestamp(),
-    });
-    print("Coins initialized to 0 for ${user.email}");
-  } else {
-    print("Coins document already exists for ${user.email}");
-  }
-}
-
-  static void updateUserCoins(int coinsToAdd) async {
-    final user = FirebaseAuth.instance.currentUser;
-
-    if (user == null || user.email == null) {
-      print("No user is logged in.");
-      return;
-    }
-
-    DocumentReference coinRef =
-        FirebaseFirestore.instance.collection('coins').doc(user.email);
-
-    FirebaseFirestore.instance.runTransaction((transaction) async {
-      DocumentSnapshot snapshot = await transaction.get(coinRef);
-      if (snapshot.exists) {
-        int currentCoins = snapshot['coins'] ?? 0;
-        transaction.update(coinRef, {
-          'coins': currentCoins + coinsToAdd,
-        });
-      } else {
-        // If the document doesn't exist, create a new one
-        transaction.set(coinRef, {
-          'coins': coinsToAdd, // Set initial coins
-          'lastUpdated': FieldValue.serverTimestamp(),
-        });
-      }
-    });
-  }
-
-  
 }

@@ -5,14 +5,14 @@ import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:lottie/lottie.dart';
-import 'package:websonix/pages/homepage.dart'; // Import the Homepage
+import 'package:websonix/pages/homepage.dart';
 import 'package:websonix/pages/login/musictype.dart';
-import 'package:websonix/pages/login/singer.dart'; // Import the SingerPage
+import 'package:websonix/pages/login/singer.dart';
 import 'package:websonix/pages/reward/reward.dart';
-import 'package:websonix/services/stream_token_service.dart'; // Import the Stream Token Service
+import 'package:websonix/services/stream_token_service.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
-import './profile.dart'; // Import the ProfileScreen
-import 'package:websonix/pages/tabs2.dart'; // Import the Tabs2 screen
+import './profile.dart';
+import 'package:websonix/pages/tabs2.dart';
 
 class SignupPage extends StatefulWidget {
   const SignupPage({super.key});
@@ -27,6 +27,80 @@ class _SignupPageState extends State<SignupPage> {
   String? email, password;
   bool isLoginMode = true; // Toggle between login and signup
 
+  // Check if user profile exists
+  Future<bool> _checkProfileExists(String userId) async {
+    try {
+      DocumentSnapshot userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(userId)
+          .get();
+      
+      if (userDoc.exists) {
+        Map<String, dynamic> userData = userDoc.data() as Map<String, dynamic>;
+        // Check if crucial profile fields exist and are not empty
+        return userData.containsKey('username') && 
+               userData['username'] != null && 
+               userData['username'].toString().isNotEmpty;
+      }
+      return false;
+    } catch (e) {
+      print('Error checking profile: $e');
+      return false;
+    }
+  }
+
+  // Check if preferences exist
+  Future<bool> _checkPreferencesExist(String userId) async {
+    try {
+      DocumentSnapshot prefsDoc = await FirebaseFirestore.instance
+          .collection('preferences')
+          .doc(userId)
+          .get();
+      
+      return prefsDoc.exists;
+    } catch (e) {
+      print('Error checking preferences: $e');
+      return false;
+    }
+  }
+
+  // Navigate based on user completion status
+  Future<void> _navigateBasedOnUserStatus(String userId, String userEmail) async {
+    bool hasProfile = await _checkProfileExists(userId);
+    bool hasPreferences = await _checkPreferencesExist(userId);
+
+    if (!hasProfile) {
+      // User needs to complete profile first
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ProfileScreen(
+            email: userEmail,
+            profileImage: _auth.currentUser?.photoURL ?? '',
+            userId: userId,
+          ),
+        ),
+      );
+    } else if (!hasPreferences) {
+      // User has profile but needs preferences
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => MusictypePage(
+            email: userEmail,
+            userId: userId,
+          ),
+        ),
+      );
+    } else {
+      // User has completed everything, go to main app
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => TabsScreen()),
+      );
+    }
+  }
+
   Future<void> _signUpWithEmail() async {
     if (email == null ||
         email!.isEmpty ||
@@ -38,46 +112,44 @@ class _SignupPageState extends State<SignupPage> {
       return;
     }
 
-    // check before login type
     try {
-      firebase_auth.UserCredential userCredential =
-          await _auth.signInWithEmailAndPassword(
-        email: email!,
-        password: password!,
-      );
-      firebase_auth.User? user = userCredential.user;
-      if (user != null && user.emailVerified) {
-        CoinsController.initializeUserCoins();
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-              builder: (context) => ProfileScreen(
-                  email: email!,
-                  profileImage:
-                      '')), // Pass the email and a default profile image
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text("Please verify your email before logging in.")));
-      }
-    } catch (e) {}
-
-    // creating new account
-    try {
+      // Create new user
       firebase_auth.UserCredential userCredential =
           await _auth.createUserWithEmailAndPassword(
         email: email!,
         password: password!,
       );
+      
+      // Get the user ID
+      String userId = userCredential.user!.uid;
+      
       // Send confirmation email
       await userCredential.user?.sendEmailVerification();
 
-      // Authenticate with Stream Video
+      // Create initial user document
+      await FirebaseFirestore.instance.collection('users').doc(userId).set({
+        'uid': userId,
+        'email': email,
+        'createdAt': DateTime.now(),
+        'profileImage': '',
+        'name': '',
+        'coins': 0,
+      });
 
-// Authenticate with Stream Video
+      // Authenticate with Stream Video
       await _authenticateWithStream();
 
-      // Navigate to ProfileScreen after signup
+      // Navigate to profile page to complete signup
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ProfileScreen(
+            email: email!,
+            profileImage: '',
+            userId: userId,
+          ),
+        ),
+      );
     } catch (e) {
       print(e);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -103,51 +175,23 @@ class _SignupPageState extends State<SignupPage> {
         email: email!,
         password: password!,
       );
-      CoinsController.initializeUserCoins();
-
+      
+      // Check if email is verified
+      firebase_auth.User? user = userCredential.user;
+      if (user != null && !user.emailVerified) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text("Please verify your email before logging in.")));
+        return;
+      }
+      
+      String userId = user!.uid;
+      
       // Authenticate with Stream Video
-      // await _authenticateWithStream();
-
-      // checkIfDocumentExists(String email) async {
-      //   try {
-      //     // Get reference to the document
-      //     DocumentSnapshot documentSnapshot = await FirebaseFirestore.instance
-      //         .collection('preferences')
-      //         .doc(email)
-      //         .get();
-
-      //     // Return true if the document exists
-      //     return documentSnapshot.exists;
-      //   } catch (e) {
-      //     // Handle any errors
-      //     print('Error checking document: $e');
-      //     return false;
-      //   }
-      // }
-
-      FirebaseFirestore.instance
-          .collection('preferences')
-          .doc(email)
-          .get()
-          .then((DocumentSnapshot documentSnapshot) {
-        if (documentSnapshot.exists) {
-          print('Document exists!');
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(
-                builder: (context) => TabsScreen()), // Pass the email
-          );
-        } else {
-          print('Document does not exist!');
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(
-                builder: (context) => MusictypePage(
-                      email: email!,
-                    )),
-          );
-        }
-      });
+      await _authenticateWithStream();
+      
+      // Navigate based on user completion status
+      await _navigateBasedOnUserStatus(userId, email!);
+      
     } catch (e) {
       print(e);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -159,8 +203,13 @@ class _SignupPageState extends State<SignupPage> {
   Future<void> _signInWithGoogle() async {
     try {
       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
+      if (googleUser == null) {
+        // User canceled the Google Sign In
+        return;
+      }
+      
       final GoogleSignInAuthentication googleAuth =
-          await googleUser!.authentication;
+          await googleUser.authentication;
 
       // Create a new credential
       final credential = firebase_auth.GoogleAuthProvider.credential(
@@ -169,16 +218,42 @@ class _SignupPageState extends State<SignupPage> {
       );
 
       // Sign in with the credential
-      await _auth.signInWithCredential(credential);
+      final userCredential = await _auth.signInWithCredential(credential);
+      final user = userCredential.user;
+      
+      if (user == null) {
+        throw Exception("Failed to sign in with Google");
+      }
+      
+      String userId = user.uid;
+      String userEmail = user.email ?? '';
+      
+      // Check if user exists in Firestore
+      bool isNewUser = false;
+      DocumentSnapshot userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(userId)
+          .get();
+          
+      if (!userDoc.exists) {
+        isNewUser = true;
+        // Create user document with Google profile data
+        await FirebaseFirestore.instance.collection('users').doc(userId).set({
+          'uid': userId,
+          'email': userEmail,
+          'createdAt': DateTime.now(),
+          'profileImage': user.photoURL ?? '',
+          'name': user.displayName ?? '',
+          'coins': 0,
+        });
+      }
 
       // Authenticate with Stream Video
       await _authenticateWithStream();
-
-      // Navigate to Tabs2 after Google login
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => TabsScreen()), // Pass the email
-      );
+      
+      // Navigate based on user completion status
+      await _navigateBasedOnUserStatus(userId, userEmail);
+      
     } catch (e) {
       print(e);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -188,12 +263,13 @@ class _SignupPageState extends State<SignupPage> {
   }
 
   Future<void> _authenticateWithStream() async {
-    final user =
-        firebase_auth.FirebaseAuth.instance.currentUser; // Get the current user
-    String userId = user!.uid; // Use the current user's ID
+    final user = firebase_auth.FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    
+    String userId = user.uid;
     String userName = user.displayName ?? 'Test User';
 
-    // Generate a valid custom JWT using your API secret.
+    // Generate a valid custom JWT using your API secret
     final customToken = StreamTokenService.generateStreamToken(
       userId: userId,
       apiKey: '4qn5ju5appyz',
@@ -201,9 +277,9 @@ class _SignupPageState extends State<SignupPage> {
           'hzr4a6wysytn9aakke6wr2e4vducs8jgxzhgvsgv43dttzc3x8ampydcdxj9ny27',
     );
 
-    // Initialize the Stream Video client using the custom token.
+    // Initialize the Stream Video client using the custom token
     final client = stream_video.StreamVideo(
-      '4qn5ju5appyz', // Your API key.
+      '4qn5ju5appyz',
       user: stream_video.User(
         info: stream_video.UserInfo(
           name: userName,
@@ -374,8 +450,7 @@ class _SignupPageState extends State<SignupPage> {
               TextButton(
                 onPressed: () {
                   setState(() {
-                    isLoginMode =
-                        !isLoginMode; // Toggle between login and signup
+                    isLoginMode = !isLoginMode;
                   });
                 },
                 child: Text(

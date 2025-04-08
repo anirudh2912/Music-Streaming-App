@@ -1,11 +1,45 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/login/signup.dart';
 import 'package:websonix/pages/reward/reward.dart';
 import 'package:websonix/pages/reward/superartist.dart';
 
-class Customdrawer extends StatelessWidget {
+class Customdrawer extends StatefulWidget {
   const Customdrawer({super.key});
+
+  @override
+  State<Customdrawer> createState() => _CustomdrawerState();
+}
+
+class _CustomdrawerState extends State<Customdrawer> {
+  String username = 'Loading...';
+  String profileImage =
+      'https://via.placeholder.com/150'; // fallback in case of no image
+
+  @override
+  void initState() {
+    super.initState();
+    fetchUserData();
+  }
+
+  Future<void> fetchUserData() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
+
+      if (doc.exists) {
+        setState(() {
+          username = doc.data()?['username'] ?? 'User';
+          profileImage = doc.data()?['profileImage'] ??
+              'https://via.placeholder.com/150';
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -22,7 +56,7 @@ class Customdrawer extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          "Harshavardhan",
+                          username,
                           style: TextStyle(
                               fontSize: 20,
                               fontWeight: FontWeight.bold,
@@ -34,20 +68,16 @@ class Customdrawer extends StatelessWidget {
                         ),
                       ],
                     ),
-                    // Pushes the profile image to the right
-                    SizedBox(
-                      width: 10,
-                    ),
+                    SizedBox(width: 10),
                     CircleAvatar(
                       radius: 25,
-                      backgroundImage: AssetImage(
-                          "assets/profile.png"), // Your profile image
+                      backgroundImage: NetworkImage(profileImage),
                     ),
+                    SizedBox(width: 16),
                   ],
                 ),
-                SizedBox(height: 10), // Spacing before divider
-                Divider(color: Colors.grey, thickness: 1), // Horizontal line
-
+                SizedBox(height: 10),
+                Divider(color: Colors.grey, thickness: 1),
                 ListTile(
                   title: Text("User Activity",
                       style: TextStyle(
