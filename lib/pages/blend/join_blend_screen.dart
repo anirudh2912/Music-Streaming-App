@@ -86,7 +86,7 @@ Future<void> fetchSenderEmail() async {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: Colors.black,
         title: Text("Create a Blend"),
         centerTitle: true,
       ),

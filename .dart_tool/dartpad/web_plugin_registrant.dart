@@ -7,6 +7,7 @@
 // ignore_for_file: type=lint
 
 import 'package:app_links_web/app_links_web.dart';
+import 'package:audio_service_web/audio_service_web.dart';
 import 'package:audio_session/audio_session_web.dart';
 import 'package:audioplayers_web/audioplayers_web.dart';
 import 'package:battery_plus/src/battery_plus_web.dart';
@@ -35,6 +36,7 @@ import 'package:flutter_web_plugins/flutter_web_plugins.dart';
 void registerPlugins([final Registrar? pluginRegistrar]) {
   final Registrar registrar = pluginRegistrar ?? webPluginRegistrar;
   AppLinksPluginWeb.registerWith(registrar);
+  AudioServiceWeb.registerWith(registrar);
   AudioSessionWeb.registerWith(registrar);
   AudioplayersPlugin.registerWith(registrar);
   BatteryPlusWebPlugin.registerWith(registrar);

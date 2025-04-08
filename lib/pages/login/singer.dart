@@ -1,12 +1,17 @@
+// singer.dart
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:websonix/pages/tabs2.dart';
 
-
 class SingerPage extends StatefulWidget {
-  final String email; // Pass the email to save preferences
+  final String email;
+  final String userId;
 
-  const SingerPage({super.key, required this.email});
+  const SingerPage({
+    super.key,
+    required this.email,
+    required this.userId,
+  });
 
   @override
   State<SingerPage> createState() => _SingerPageState();
@@ -15,34 +20,21 @@ class SingerPage extends StatefulWidget {
 class _SingerPageState extends State<SingerPage> {
   List<int> selectedArtists = [];
   final List<String> artists = [
-    "Artist 1",
-    "Artist 2",
-    "Artist 3",
-    "Artist 4",
-    "Artist 5",
-    "Artist 6",
-    "Artist 7",
-    "Artist 8",
-    "Artist 9",
-    "Artist 10",
-    "Artist 11",
-    "Artist 12",
-    "Artist 13",
-    "Artist 14",
-    "See More", // 15th option
+    "Artist 1", "Artist 2", "Artist 3", "Artist 4", "Artist 5",
+    "Artist 6", "Artist 7", "Artist 8", "Artist 9", "Artist 10",
+    "Artist 11", "Artist 12", "Artist 13", "Artist 14", "See More",
   ];
 
   Future<void> _saveSelectedArtists() async {
     try {
       await FirebaseFirestore.instance
           .collection('preferences')
-          .doc(widget.email)
+          .doc(widget.userId)
           .update({
         'selectedArtists':
             selectedArtists.map((index) => artists[index]).toList(),
       });
 
-      // Navigate to the homepage after saving preferences
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (context) => const TabsScreen()),
@@ -74,12 +66,11 @@ class _SingerPageState extends State<SingerPage> {
               ),
               SizedBox(height: 20),
               Container(
-                height: MediaQuery.of(context).size.height 
-                    , // Adjust height as needed
+                height: MediaQuery.of(context).size.height,
                 child: GridView.builder(
                   itemCount: artists.length,
                   shrinkWrap: true,
-                  physics: NeverScrollableScrollPhysics(), // Disable scrolling
+                  physics: NeverScrollableScrollPhysics(),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     mainAxisExtent: 130,
                     crossAxisCount: 3,
@@ -92,13 +83,11 @@ class _SingerPageState extends State<SingerPage> {
                     return GestureDetector(
                       onTap: () {
                         setState(() {
-                          if (isSelected) {
-                            selectedArtists.remove(index);
-                          } else {
-                            if (selectedArtists.length < 15) {
-                              selectedArtists.add(index);
-                            }
-                          }
+                          isSelected
+                              ? selectedArtists.remove(index)
+                              : selectedArtists.length < 15
+                                  ? selectedArtists.add(index)
+                                  : null;
                         });
                       },
                       child: Column(
@@ -140,18 +129,12 @@ class _SingerPageState extends State<SingerPage> {
               selectedArtists.length >= 5
                   ? Center(
                       child: ElevatedButton(
-                        onPressed: () {
-                          _saveSelectedArtists();
-                          // Navigate to the next screen or show a success message
-                        },
+                        onPressed: _saveSelectedArtists,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor:
-                              Color(0xFFE817BB), // Set the button color
-                          padding: EdgeInsets.symmetric(
-                              horizontal: 40, vertical: 12), // Adjust padding
+                          backgroundColor: Color(0xFFE817BB),
+                          padding: EdgeInsets.symmetric(horizontal: 40, vertical: 12),
                           shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(30), // Rounded corners
+                            borderRadius: BorderRadius.circular(30),
                           ),
                         ),
                         child: Text(
@@ -164,7 +147,7 @@ class _SingerPageState extends State<SingerPage> {
                         ),
                       ),
                     )
-                  : SizedBox(), // Button only shows if 5 artists are selected
+                  : SizedBox(),
             ],
           ),
         ),

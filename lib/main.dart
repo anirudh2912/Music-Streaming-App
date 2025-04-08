@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
+import 'package:just_audio/just_audio.dart';
 import 'package:websonix/firebase_options.dart';
 import 'package:websonix/pages/login/signup.dart';
 import 'package:websonix/pages/splash_screen/splash_screen_for_signup.dart';
@@ -20,10 +21,9 @@ import 'package:websonix/pages/blend/join_blend_screen.dart';
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 // Custom token service
 Future<void> main() async {
-  
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
-    name:"WebSoniX",
+    name: "WebSoniX",
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
@@ -47,10 +47,11 @@ Future<void> main() async {
     }
   });
 }
+
 class MyApp extends StatelessWidget {
-static FirebaseAnalytics analytics = FirebaseAnalytics.instance;
+  static FirebaseAnalytics analytics = FirebaseAnalytics.instance;
   static FirebaseAnalyticsObserver observer =
-    FirebaseAnalyticsObserver(analytics: analytics);
+      FirebaseAnalyticsObserver(analytics: analytics);
   const MyApp({super.key});
 
   @override

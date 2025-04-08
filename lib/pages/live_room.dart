@@ -22,6 +22,7 @@ class LiveRoomScreen extends StatefulWidget {
 }
 
 class _LiveRoomScreenState extends State<LiveRoomScreen> {
+  
   final TextEditingController _roomController = TextEditingController();
   bool isCreatingRoom = false;
 
@@ -40,17 +41,18 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       if (user == null) throw Exception("User not logged in");
 
       // Create a room document in Firestore.
-      final roomRef =
-          await FirebaseFirestore.instance.collection('live_rooms').add({
-        'name': _roomController.text.trim(),
-        'hostName': user.displayName ?? 'Anonymous',
-        'hostId': user.uid,
-        'isActive': true,
-        'isLive': true,
-        'viewerCount': 0,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
+final roomRef = await FirebaseFirestore.instance.collection('live_rooms').add({
+  'name': _roomController.text.trim(),
+  'hostName': user.displayName ?? 'Anonymous',
+  'hostId': user.uid,
+  'hostEmail': user.email,
+  'isActive': true,
+  'isLive': true,
+  'viewerCount': 0,
+  'createdAt': FieldValue.serverTimestamp(),
+});
 
+    
       // Use the connected Stream Video client.
       final client = stream_video.StreamVideo.instance;
       final call = client.makeCall(
@@ -76,6 +78,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
               livestreamCall: call,
               roomId: roomRef.id,
               isHost: true,
+              hostEmail: user.email,
             ),
           ),
         );
@@ -164,6 +167,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                   roomId: room.id,
                                   isHost: false,
                                   hostId: room['hostId'],
+                                  hostEmail: room['hostEmail'],
                                 ),
                               ),
                             );
@@ -195,15 +199,17 @@ class LiveStreamView extends StatefulWidget {
   final stream_video.Call livestreamCall;
   final String roomId;
   final bool isHost;
-  final String? hostId; // For identifying the host in viewer mode
+  final String? hostId; 
+  final String? hostEmail;
 
-  const LiveStreamView({
-    Key? key,
-    required this.livestreamCall,
-    required this.roomId,
-    required this.isHost,
-    this.hostId, // Optional for host, required for viewers
-  }) : super(key: key);
+const LiveStreamView({
+  Key? key,
+  required this.livestreamCall,
+  required this.roomId,
+  required this.isHost,
+  this.hostId,
+  this.hostEmail,
+}) : super(key: key);
 
   @override
   State<LiveStreamView> createState() => _LiveStreamViewState();
@@ -309,7 +315,10 @@ class _LiveStreamViewState extends State<LiveStreamView> {
                 ),
                 // Chat widget takes up remaining space
                 Expanded(
-                  child: LiveChatFeature(roomId: widget.roomId),
+                  child: LiveChatFeature(
+    roomId: widget.roomId,
+    hostEmail: widget.hostEmail ?? '',
+  ),
                 ),
               ],
             ),
@@ -332,35 +341,74 @@ class _LiveStreamViewState extends State<LiveStreamView> {
 
         if (hostParticipant == null) {
           // Waiting screen if host's video is not yet available
-          return Scaffold(
-            appBar: AppBar(
-              title: const Text("Live Stream (Viewer)"),
-              actions: [
-                IconButton(
-                  icon: const Icon(Icons.exit_to_app),
-                  onPressed: () async {
-                    await widget.livestreamCall.leave();
-                    if (context.mounted) {
-                      Navigator.of(context).pop();
-                    }
-                  },
+return Scaffold(
+  appBar: AppBar(
+    title: const Text("Live Stream (Viewer)"),
+    actions: [
+      IconButton(
+        icon: const Icon(Icons.exit_to_app),
+        onPressed: () async {
+          await widget.livestreamCall.leave();
+          if (context.mounted) {
+            Navigator.of(context).pop();
+          }
+        },
+      ),
+    ],
+  ),
+  body: Column(
+    children: [
+      // Video Feed
+      Container(
+        width: MediaQuery.of(context).size.width,
+        height: MediaQuery.of(context).size.height * 0.5,
+        color: Colors.black,
+        child: hostParticipant != null
+            ? stream_video.StreamVideoRenderer(
+                call: widget.livestreamCall,
+                videoTrackType: stream_video.SfuTrackType.video,
+                participant: hostParticipant,
+              )
+            : const Center(
+                child: Text(
+                  "Waiting for host video...",
+                  style: TextStyle(color: Colors.white),
                 ),
-              ],
-            ),
-            body: const Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  CircularProgressIndicator(),
-                  SizedBox(height: 20),
-                  Text(
-                    "Waiting for host to start streaming...",
-                    style: TextStyle(color: Colors.white, fontSize: 18),
-                  ),
-                ],
               ),
-            ),
-          );
+      ),
+      const SizedBox(height: 10),
+      Text("Room ID: ${widget.roomId}",
+          style: const TextStyle(color: Colors.white70, fontSize: 14)),
+      // Viewer count display
+      StreamBuilder<DocumentSnapshot>(
+        stream: FirebaseFirestore.instance
+            .collection('live_rooms')
+            .doc(widget.roomId)
+            .snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasData) {
+            final data =
+                snapshot.data!.data() as Map<String, dynamic>?;
+            final viewerCount = data?['viewerCount'] ?? 0;
+            return Text(
+              "$viewerCount viewers watching",
+              style:
+                  const TextStyle(color: Colors.white70, fontSize: 14),
+            );
+          }
+          return const SizedBox();
+        },
+      ),
+      // Chat widget
+      Expanded(
+        child: LiveChatFeature(
+    roomId: widget.roomId,
+    hostEmail: widget.hostEmail ?? '', // Use a fallback if null
+  ),
+      ),
+    ],
+  ),
+);
         }
 
         // Viewer view with host's video and chat integration.
@@ -417,7 +465,10 @@ class _LiveStreamViewState extends State<LiveStreamView> {
               ),
               // Chat widget takes up remaining space
               Expanded(
-                child: LiveChatFeature(roomId: widget.roomId),
+                        child: LiveChatFeature(
+    roomId: widget.roomId,
+    hostEmail: widget.hostEmail ?? '', // Use a fallback if null
+  ),
               ),
             ],
           ),

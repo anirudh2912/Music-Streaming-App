@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/login/signup.dart';
+import 'package:permission_handler/permission_handler.dart';
+
 
 class SplashScreenForSignup extends StatefulWidget {
   const SplashScreenForSignup({super.key});
@@ -13,35 +15,59 @@ class _SplashScreenForSignupState extends State<SplashScreenForSignup> with Sing
   late Animation<double> _opacityAnimation;
   late Animation<double> _scaleAnimation;
 
-  @override
-  void initState() {
-    super.initState();
+@override
+void initState() {
+  super.initState();
 
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
+  _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 2),
+  );
+
+  _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+    CurvedAnimation(
+      parent: _controller,
+      curve: Interval(0.0, 0.6, curve: Curves.easeIn),
+    ),
+  );
+
+  _scaleAnimation = Tween<double>(begin: 0.6, end: 1.0).animate(
+    CurvedAnimation(
+      parent: _controller,
+      curve: Interval(0.0, 0.6, curve: Curves.easeOut),
+    ),
+  );
+
+  _controller.forward();
+
+  // Wait until widget is fully built before requesting permission
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    _requestNotificationPermission();
+  });
+
+  Future.delayed(const Duration(seconds: 3), () {
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (context) => SignupPage()),
     );
+  });
+}
 
-    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: Interval(0.0, 0.6, curve: Curves.easeIn),
-      ),
-    );
-
-    _scaleAnimation = Tween<double>(begin: 0.6, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: Interval(0.0, 0.6, curve: Curves.easeOut),
-      ),
-    );
-
-    _controller.forward();
-
-    Future.delayed(const Duration(seconds: 3), () {
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => SignupPage()));
-    });
+void _requestNotificationPermission() async {
+  final status = await Permission.notification.status;
+  if (!status.isGranted) {
+    final result = await Permission.notification.request();
+    if (result.isGranted) {
+      print('✅ Notification permission granted');
+    } else {
+      print('❌ Notification permission denied');
+    }
+  } else {
+    print('✅ Notification permission already granted');
   }
+}
+
+
 
   @override
   void dispose() {

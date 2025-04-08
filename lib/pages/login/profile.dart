@@ -5,9 +5,14 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class ProfileScreen extends StatefulWidget {
   final String email;
   final String profileImage;
+  final String userId; // Add userId parameter
 
-  const ProfileScreen(
-      {super.key, required this.email, required this.profileImage});
+  const ProfileScreen({
+    super.key, 
+    required this.email, 
+    required this.profileImage,
+    required this.userId, // Add userId parameter
+  });
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -19,14 +24,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? selectedGender;
 
   Future<void> _saveProfile() async {
+    if (username == null || username!.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Please enter a username")),
+      );
+      return;
+    }
+
+    if (dob == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Please select your date of birth")),
+      );
+      return;
+    }
+
+    if (selectedGender == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Please select your gender")),
+      );
+      return;
+    }
+
     try {
+      // Save to Firestore using userId instead of email as document ID
       await FirebaseFirestore.instance
           .collection('users')
-          .doc(widget.email)
-          .set({
+          .doc(widget.userId)
+          .update({
         'username': username,
         'dob': dob?.toIso8601String(),
         'gender': selectedGender,
+        // Keep existing data
         'email': widget.email,
         'profileImage': widget.profileImage,
       });
@@ -34,7 +62,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-            builder: (context) => MusictypePage(email: widget.email)),
+          builder: (context) => MusictypePage(
+            email: widget.email,
+            userId: widget.userId,
+          ),
+        ),
       );
     } catch (e) {
       print(e);
@@ -55,6 +87,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
       setState(() {
         dob = picked;
       });
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // Fetch existing profile data if available
+    _fetchProfileData();
+  }
+
+  Future<void> _fetchProfileData() async {
+    try {
+      DocumentSnapshot userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(widget.userId)
+          .get();
+      
+      if (userDoc.exists) {
+        Map<String, dynamic> userData = userDoc.data() as Map<String, dynamic>;
+        
+        setState(() {
+          username = userData['username'] ?? '';
+          
+          if (userData['dob'] != null && userData['dob'].toString().isNotEmpty) {
+            dob = DateTime.parse(userData['dob']);
+          }
+          
+          selectedGender = userData['gender'];
+        });
+      }
+    } catch (e) {
+      print('Error fetching profile data: $e');
     }
   }
 
@@ -96,6 +160,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 height: 12,
               ),
               TextFormField(
+                initialValue: username,
                 style: TextStyle(color: Colors.white),
                 decoration: InputDecoration(
                     focusedBorder: OutlineInputBorder(
@@ -182,7 +247,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Expanded(
                     child: RadioListTile<String>(
                       activeColor: Color(0xFFE817BB),
-                      //  fillColor:  WidgetStatePropertyAll(Colors.white),
                       title: Text(
                         "Female",
                         style: TextStyle(

@@ -150,7 +150,7 @@ void _generateInviteLink(BuildContext context) {
         .then((doc) {
       if (doc.exists) {
         String username = doc['username'];
-  final inviteLink = 'http://www.example.com/joinblend?username=$username';
+  final inviteLink = 'http://www.wbs.com/joinblend?username=$username';
         Clipboard.setData(ClipboardData(text: inviteLink));
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Invite link copied to clipboard!')),

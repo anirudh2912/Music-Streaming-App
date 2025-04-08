@@ -3,9 +3,14 @@ import 'package:websonix/pages/login/singer.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class MusictypePage extends StatefulWidget {
-  final String email; // Pass the email to save preferences
+  final String email;
+  final String userId; // Add userId parameter
 
-  const MusictypePage({super.key, required this.email});
+  const MusictypePage({
+    super.key, 
+    required this.email,
+    required this.userId, // Add userId parameter
+  });
 
   @override
   State<MusictypePage> createState() => _MusictypePageState();
@@ -28,19 +33,64 @@ class _MusictypePageState extends State<MusictypePage> {
     "Afrobeats",
   ];
 
-  Future<void> _savePreferences() async {
+  @override
+  void initState() {
+    super.initState();
+    // Check for existing preferences
+    _loadExistingPreferences();
+  }
+
+  Future<void> _loadExistingPreferences() async {
     try {
+      DocumentSnapshot prefsDoc = await FirebaseFirestore.instance
+          .collection('preferences')
+          .doc(widget.userId)
+          .get();
+      
+      if (prefsDoc.exists) {
+        Map<String, dynamic> data = prefsDoc.data() as Map<String, dynamic>;
+        if (data.containsKey('selectedGenres')) {
+          List<dynamic> savedGenres = data['selectedGenres'];
+          setState(() {
+            selectedGenres = savedGenres
+                .map((genre) => genres.indexOf(genre.toString()))
+                .where((index) => index != -1)
+                .toList();
+          });
+        }
+      }
+    } catch (e) {
+      print('Error loading preferences: $e');
+    }
+  }
+
+  Future<void> _savePreferences() async {
+    if (selectedGenres.length < 5) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Please select at least 5 music types")),
+      );
+      return;
+    }
+    
+    try {
+      // Save preferences using userId instead of email as document ID
       await FirebaseFirestore.instance
           .collection('preferences')
-          .doc(widget.email)
+          .doc(widget.userId)
           .set({
         'selectedGenres': selectedGenres.map((index) => genres[index]).toList(),
+        'userId': widget.userId, // Store userId for reference
+        'email': widget.email, // Store email for backward compatibility
       });
 
       Navigator.push(
         context,
         MaterialPageRoute(
-            builder: (context) => SingerPage(email: widget.email)),
+          builder: (context) => SingerPage(
+            email: widget.email,
+            userId: widget.userId,
+          ),
+        ),
       );
     } catch (e) {
       print(e);
@@ -75,10 +125,9 @@ class _MusictypePageState extends State<MusictypePage> {
                 physics: NeverScrollableScrollPhysics(), // Disable scrolling
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
-                  mainAxisSpacing: 10, // Adjust spacing between boxes
-                  crossAxisSpacing: 10, // Adjust spacing between boxes
-                  childAspectRatio:
-                      2, // Adjust the aspect ratio for width/height
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: 2,
                 ),
                 itemBuilder: (BuildContext context, int index) {
                   final bool isSelected = selectedGenres.contains(index);
@@ -89,20 +138,16 @@ class _MusictypePageState extends State<MusictypePage> {
                         if (isSelected) {
                           selectedGenres.remove(index);
                         } else {
-                          if (selectedGenres.length < 5) {
-                            selectedGenres.add(index);
-                          }
+                          selectedGenres.add(index);
                         }
                       });
                     },
                     child: Container(
-                      padding:
-                          EdgeInsets.all(8), // Adjust padding for smaller boxes
+                      padding: EdgeInsets.all(8),
                       alignment: Alignment.centerLeft,
                       decoration: BoxDecoration(
                         image: DecorationImage(
-                          image: AssetImage(
-                              "lib/assets/hindi music.png"), // Keep the existing image
+                          image: AssetImage("lib/assets/hindi music.png"),
                           fit: BoxFit.cover,
                           colorFilter: isSelected
                               ? ColorFilter.mode(Colors.black.withOpacity(0.5),
@@ -114,7 +159,7 @@ class _MusictypePageState extends State<MusictypePage> {
                       child: Text(
                         genres[index],
                         style: TextStyle(
-                            fontSize: 16, // Adjust font size if needed
+                            fontSize: 16,
                             fontWeight: FontWeight.w600,
                             color: Colors.white),
                       ),
@@ -123,32 +168,28 @@ class _MusictypePageState extends State<MusictypePage> {
                 },
               ),
               SizedBox(height: 20),
-              selectedGenres.length >= 5
-                  ? Center(
-                      // Center the button
-                      child: ElevatedButton(
-                        onPressed: _savePreferences,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor:
-                              Color(0xFFE817BB), // Set the button color
-                          padding: EdgeInsets.symmetric(
-                              horizontal: 40, vertical: 12), // Adjust padding
-                          shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(30), // Rounded corners
-                          ),
-                        ),
-                        child: Text(
-                          "Continue",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    )
-                  : SizedBox(), // Button only shows if 5 genres are selected
+              Center(
+                child: ElevatedButton(
+                  onPressed: selectedGenres.length >= 5 ? _savePreferences : null,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: selectedGenres.length >= 5 
+                        ? Color(0xFFE817BB) 
+                        : Colors.grey,
+                    padding: EdgeInsets.symmetric(horizontal: 40, vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(30),
+                    ),
+                  ),
+                  child: Text(
+                    "Continue",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
