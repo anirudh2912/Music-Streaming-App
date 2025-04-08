@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/login/signup.dart';
+import 'package:websonix/pages/reward/becomesuperfan.dart';
 import 'package:websonix/pages/reward/reward.dart';
 import 'package:websonix/pages/reward/superartist.dart';
 
@@ -90,7 +91,11 @@ class Customdrawer extends StatelessWidget {
                           decorationColor: Colors.white,
                           fontSize: 18,
                           fontWeight: FontWeight.w500)),
-                  onTap: () {},
+                  onTap: () {
+                    Navigator.push(context, MaterialPageRoute(
+                          builder: (context) => BecomesuperfanPage(),
+                        ));
+                  },
                 ),
                 ListTile(
                   title: Text("Your Super Artists",
