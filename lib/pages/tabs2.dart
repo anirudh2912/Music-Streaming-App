@@ -11,6 +11,7 @@ import 'package:websonix/pages/jam/jam_screen.dart';
 import 'package:websonix/pages/jam/jam.dart';
 import 'package:websonix/pages/library/my_library.dart';
 import 'package:websonix/pages/prompttp/prompt_to_playlist.dart';
+import 'package:websonix/pages/tabbed_homepage.dart';
 import '../components/premium_button_appbar.dart';
 import 'superListenerScreen.dart';
 import 'package:websonix/pages/blend/Handbump.dart';
@@ -26,7 +27,7 @@ class _TabsScreenState extends State<TabsScreen> {
   int _selectedIndex = 0;
 
   final List<Widget> Screens = [
-    const Homepage(),
+    const TabbedHomepage(),
     ExplorePage(),
     const MyLibrary(),
     const MyLibrary(),
