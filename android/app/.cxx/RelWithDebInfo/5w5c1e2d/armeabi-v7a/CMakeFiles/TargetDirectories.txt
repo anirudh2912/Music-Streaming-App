@@ -1,0 +1,2 @@
+C:/Users/varun/Downloads/Websonix_flutter/android/app/.cxx/RelWithDebInfo/5w5c1e2d/armeabi-v7a/CMakeFiles/edit_cache.dir
+C:/Users/varun/Downloads/Websonix_flutter/android/app/.cxx/RelWithDebInfo/5w5c1e2d/armeabi-v7a/CMakeFiles/rebuild_cache.dir
