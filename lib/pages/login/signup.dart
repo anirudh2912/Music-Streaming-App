@@ -25,7 +25,8 @@ class _SignupPageState extends State<SignupPage> {
   final firebase_auth.FirebaseAuth _auth = firebase_auth.FirebaseAuth.instance;
   final GoogleSignIn _googleSignIn = GoogleSignIn();
   String? email, password;
-  bool isLoginMode = true; // Toggle between login and signup
+  bool isLoginMode = false; // Start with signup mode
+  bool isVerificationSent = false;
 
   // Check if user profile exists
   Future<bool> _checkProfileExists(String userId) async {
@@ -136,20 +137,23 @@ class _SignupPageState extends State<SignupPage> {
         'coins': 0,
       });
 
-      // Authenticate with Stream Video
-      await _authenticateWithStream();
-
-      // Navigate to profile page to complete signup
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => ProfileScreen(
-            email: email!,
-            profileImage: '',
-            userId: userId,
-          ),
+      // Show verification message
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Please check your email and verify your account before logging in"),
+          duration: Duration(seconds: 5),
         ),
       );
+      
+      // Set verification sent flag
+      setState(() {
+        isVerificationSent = true;
+        isLoginMode = true; // Switch to login mode
+      });
+      
+      // Sign out to force verification
+      await _auth.signOut();
+      
     } catch (e) {
       print(e);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -179,8 +183,13 @@ class _SignupPageState extends State<SignupPage> {
       // Check if email is verified
       firebase_auth.User? user = userCredential.user;
       if (user != null && !user.emailVerified) {
+        // Sign out the user since they shouldn't be logged in yet
+        await _auth.signOut();
+        
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text("Please verify your email before logging in.")));
+          content: Text("Please verify your email before logging in. Check your inbox for a verification link."),
+          duration: Duration(seconds: 5),
+        ));
         return;
       }
       
@@ -196,6 +205,55 @@ class _SignupPageState extends State<SignupPage> {
       print(e);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("Login failed: $e")),
+      );
+    }
+  }
+
+  Future<void> _resendVerificationEmail() async {
+    if (email == null || email!.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Please enter your email address")),
+      );
+      return;
+    }
+    
+    try {
+      // Get users with this email
+      var methods = await _auth.fetchSignInMethodsForEmail(email!);
+      
+      if (methods.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("No account found with this email")),
+        );
+        return;
+      }
+      
+      // Need to sign in first to get user object
+      if (password == null || password!.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Please enter your password to resend verification")),
+        );
+        return;
+      }
+      
+      // Try to sign in first to get user object
+      firebase_auth.UserCredential userCredential = 
+          await _auth.signInWithEmailAndPassword(
+        email: email!,
+        password: password!,
+      );
+      
+      await userCredential.user?.sendEmailVerification();
+      
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Verification email sent to $email")),
+      );
+      
+      // Sign out again since they shouldn't be logged in yet
+      await _auth.signOut();
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Could not send verification email: $e")),
       );
     }
   }
@@ -261,6 +319,48 @@ class _SignupPageState extends State<SignupPage> {
       );
     }
   }
+
+  Widget _buildResendVerificationButton() {
+  return TextButton(
+    onPressed: () async {
+      if (email == null || email!.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Please enter your email address")),
+        );
+        return;
+      }
+      
+      try {
+        // Try to sign in first to get user object
+        firebase_auth.UserCredential userCredential = 
+            await _auth.signInWithEmailAndPassword(
+          email: email!,
+          password: password ?? '', // Password is needed for signing in
+        );
+        
+        await userCredential.user?.sendEmailVerification();
+        
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Verification email sent to $email")),
+        );
+        
+        // Sign out again since they shouldn't be logged in yet
+        await _auth.signOut();
+      } catch (e) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Could not send verification email: $e")),
+        );
+      }
+    },
+    child: Text(
+      "Resend verification email",
+      style: TextStyle(
+        color: Colors.blue,
+        fontSize: MediaQuery.of(context).size.width * 0.035,
+      ),
+    ),
+  );
+}
 
   Future<void> _authenticateWithStream() async {
     final user = firebase_auth.FirebaseAuth.instance.currentUser;
@@ -331,6 +431,23 @@ class _SignupPageState extends State<SignupPage> {
                     fontSize: screenWidth * 0.055),
               ),
               SizedBox(height: screenHeight * 0.045),
+              
+              // Show verification message if just signed up
+              if (isVerificationSent && isLoginMode)
+                Container(
+                  padding: EdgeInsets.all(16),
+                  margin: EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.green.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    "A verification email has been sent. Please check your inbox and verify your email before logging in.",
+                    style: TextStyle(color: Colors.white),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              
               Container(
                 width: screenWidth * 0.9,
                 decoration: BoxDecoration(
@@ -376,6 +493,7 @@ class _SignupPageState extends State<SignupPage> {
                 ),
               ),
               SizedBox(height: screenHeight * 0.03),
+              
 
               // Primary Action Button (Login/Signup)
               GestureDetector(
@@ -405,6 +523,9 @@ class _SignupPageState extends State<SignupPage> {
               ),
 
               SizedBox(height: screenHeight * 0.02),
+              
+              if (isLoginMode) _buildResendVerificationButton(),
+          
 
               // Google Sign-in Button
               GestureDetector(
@@ -451,6 +572,7 @@ class _SignupPageState extends State<SignupPage> {
                 onPressed: () {
                   setState(() {
                     isLoginMode = !isLoginMode;
+                    isVerificationSent = false; // Reset flag when toggling
                   });
                 },
                 child: Text(
