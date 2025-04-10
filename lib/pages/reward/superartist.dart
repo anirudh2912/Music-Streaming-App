@@ -18,26 +18,24 @@ class _SuperartistPageState extends State<SuperartistPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-
-              SizedBox(height: 25,),
-              Text(
-                'My SuperArtists',
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w600),
-              ),
-              SizedBox(
-                height: 25,
-              ),
-              ListView.builder(
-                shrinkWrap: true,
+      body: Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(height: 25,),
+            Text(
+              'My SuperArtists',
+              style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w600),
+            ),
+            SizedBox(
+              height: 25,
+            ),
+            Expanded(
+              child: ListView.builder(
                 itemCount: artists.length,
                 itemBuilder: (context, index) {
                   return Container(
@@ -68,7 +66,9 @@ class _SuperartistPageState extends State<SuperartistPage> {
                                 BorderRadius.circular(10), // Rounded corners
                           ),
                         ),
-                        onPressed: () {},
+                        onPressed: () {
+                          
+                        },
                         child: GradientText(
                             text: 'SuperFan',
                             gradient: const LinearGradient(
@@ -84,8 +84,8 @@ class _SuperartistPageState extends State<SuperartistPage> {
                   );
                 },
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
