@@ -11,75 +11,78 @@ class Common extends StatefulWidget {
 class _CommonState extends State<Common> {
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          "Scratch Coupons & Get a Reward",
-          style: TextStyle(
-              color: Colors.white, fontSize: 21, fontWeight: FontWeight.w700),
-        ),
-        SizedBox(
-          height: 10,
-        ),
-        SizedBox(
-            height: 160,
-            child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                shrinkWrap:
-                    true, // Allows ListView to be constrained inside a Column
-                physics: BouncingScrollPhysics(),
-                itemCount: 8,
-                itemBuilder: (context, index) {
-                  return _scratchCard(context);
-                })),
-        SizedBox(
-          height: 15,
-        ),
-        Text(
-          "Earn a reward today",
-          style: TextStyle(
-              color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700),
-        ),
-        SizedBox(
-          height: 10,
-        ),
-        SizedBox(
-            height: 180,
-            width: 800, // Adjust height as needed
-            child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                shrinkWrap:
-                    true, // Allows ListView to be constrained inside a Column
-                physics: BouncingScrollPhysics(),
-                itemCount: 8,
-                itemBuilder: (context, index) {
-                  return _card();
-                })),
-        SizedBox(
-          height: 15,
-        ),
-        Text(
-          "Claimed Rewards",
-          style: TextStyle(
-              color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700),
-        ),
-        SizedBox(
-          height: 10,
-        ),
-        SizedBox(
-            height: 153,
-            // width: 800, // Adjust height as needed
-            child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                shrinkWrap:
-                    true, // Allows ListView to be constrained inside a Column
-                physics: BouncingScrollPhysics(),
-                itemCount: 8,
-                itemBuilder: (context, index) {
-                  return _scratchCard(context);
-                })),
-      ],
+    return SingleChildScrollView(
+      scrollDirection: Axis.vertical,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            "Scratch Coupons & Get a Reward",
+            style: TextStyle(
+                color: Colors.white, fontSize: 21, fontWeight: FontWeight.w700),
+          ),
+          SizedBox(
+            height: 10,
+          ),
+          SizedBox(
+              height: 160,
+              child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  shrinkWrap:
+                      true, // Allows ListView to be constrained inside a Column
+                  physics: BouncingScrollPhysics(),
+                  itemCount: 8,
+                  itemBuilder: (context, index) {
+                    return _scratchCard(context);
+                  })),
+          SizedBox(
+            height: 15,
+          ),
+          Text(
+            "Earn a reward today",
+            style: TextStyle(
+                color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700),
+          ),
+          SizedBox(
+            height: 10,
+          ),
+          SizedBox(
+              height: 180,
+              width: 800, // Adjust height as needed
+              child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  shrinkWrap:
+                      true, // Allows ListView to be constrained inside a Column
+                  physics: BouncingScrollPhysics(),
+                  itemCount: 8,
+                  itemBuilder: (context, index) {
+                    return _card();
+                  })),
+          SizedBox(
+            height: 15,
+          ),
+          Text(
+            "Claimed Rewards",
+            style: TextStyle(
+                color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700),
+          ),
+          SizedBox(
+            height: 10,
+          ),
+          SizedBox(
+              height: 180,
+              // width: 800, // Adjust height as needed
+              child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  shrinkWrap:
+                      true, // Allows ListView to be constrained inside a Column
+                  physics: BouncingScrollPhysics(),
+                  itemCount: 8,
+                  itemBuilder: (context, index) {
+                    return _scratchCard(context);
+                  })),
+        ],
+      ),
     );
   }
 }
