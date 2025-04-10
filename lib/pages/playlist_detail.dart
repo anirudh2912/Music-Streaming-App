@@ -124,6 +124,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                     onPressed: () {
                       // Save the playlist to the backend
                       savePlaylist();
+
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.pink,
@@ -166,7 +167,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (context) => TabsScreen(), // No initialIndex parameter
+          builder: (context) => TabsScreen(selectedIndex: 3,), // No initialIndex parameter
         ),
       );
     }).catchError((error) {
