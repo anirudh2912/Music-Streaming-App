@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart'; // Import Firebase Auth
 import 'package:websonix/pages/library/my_library.dart'; // Import Library page
-import 'package:websonix/pages/tabs2.dart'; // Corrected import for TabsScreen
+import 'package:websonix/pages/tabs2.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 class PlaylistDetail extends StatefulWidget {
   final String playlistName;
@@ -18,6 +19,9 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
   final Map<String, bool> _selectedItems = {}; // To manage checkbox states
   bool _isContinueVisible =
       false; // To manage the visibility of the continue button
+
+      final ValueNotifier<bool> _isContinueVisibleNotifier = ValueNotifier(false);
+
 
   @override
   Widget build(BuildContext context) {
@@ -71,70 +75,56 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                     final docs = snapshot.data?.docs ?? [];
 
                     return ListView.builder(
-                      itemCount: docs.length,
-                      itemBuilder: (context, index) {
-                        final doc = docs[index];
-                        final data = doc.data() as Map<String, dynamic>;
-                        final metadata =
-                            data['metadata'] as Map<String, dynamic>;
-                        String imageUrl = metadata['image'] ?? '';
+  itemCount: docs.length,
+  itemBuilder: (context, index) {
+    final doc = docs[index];
+    final data = doc.data() as Map<String, dynamic>;
+    final metadata = data['metadata'] as Map<String, dynamic>;
+    String imageUrl = metadata['image'] ?? '';
 
-                        // Convert IPFS URL to HTTP URL
-                        if (imageUrl.startsWith('ipfs://')) {
-                          imageUrl = imageUrl.replaceFirst(
-                              'ipfs://', 'https://ipfs.io/ipfs/');
-                        }
+    // Convert IPFS URL to HTTP
+    if (imageUrl.startsWith('ipfs://')) {
+      imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+    }
 
-                        return ListTile(
-                          leading: Image.network(imageUrl,
-                              width: 50, height: 50, fit: BoxFit.cover),
-                          title: Text(metadata['name'] ?? 'Unknown',
-                              style: TextStyle(color: Colors.white)),
-                          subtitle: Text(data['artist'] ?? 'Unknown Artist',
-                              style: TextStyle(color: Colors.grey)),
-                          trailing: Transform.scale(
-                            scale: 1.5, // Scale the checkbox
-                            child: Checkbox(
-                              shape: RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius.circular(50), // Round shape
-                              ),
-                              value: _selectedItems[doc.id] ?? false,
-                              onChanged: (value) {
-                                setState(() {
-                                  _selectedItems[doc.id] =
-                                      value!; // Update checkbox state
-                                  _isContinueVisible = _selectedItems.values
-                                      .any((selected) =>
-                                          selected); // Show continue button if any song is selected
-                                });
-                              },
-                            ),
-                          ),
-                        );
-                      },
-                    );
+    return SongListItem(
+      key: ValueKey(doc.id),
+      docId: doc.id,
+      imageUrl: imageUrl,
+      songName: metadata['name'] ?? 'Unknown',
+      artist: data['artist'] ?? 'Unknown Artist',
+      isInitiallySelected: _selectedItems[doc.id] ?? false,
+      onChanged: (isChecked) {
+        _selectedItems[doc.id] = isChecked;
+
+        // This `setState` only triggers when button visibility might change
+        final shouldShow = _selectedItems.values.any((v) => v);
+        if (shouldShow != _isContinueVisible) {
+          setState(() {
+            _isContinueVisible = shouldShow;
+          });
+        }
+      },
+    );
+  },
+);
+
                   },
                 ),
               ),
               // Continue Button
-              if (_isContinueVisible) // Show button only if at least one song is selected
-                Center(
-                  child: ElevatedButton(
-                    onPressed: () {
-                      // Save the playlist to the backend
-                      savePlaylist();
-
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.pink,
-                    ),
-                    child: Text(
-                      'Continue',
-                      style: TextStyle(color: Colors.white, fontSize: 18),
-                    ),
-                  ),
-                ),
+              Center(
+  child: ElevatedButton(
+    onPressed: _isContinueVisible ? savePlaylist : null, // disables if false
+    style: ElevatedButton.styleFrom(
+      backgroundColor: _isContinueVisible ? Colors.pink : Colors.grey,
+    ),
+    child: const Text(
+      'Continue',
+      style: TextStyle(color: Colors.white, fontSize: 18),
+    ),
+  ),
+),
             ],
           ),
         ),
@@ -177,4 +167,86 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
       );
     });
   }
+
+
+  
 }
+class SongListItem extends StatefulWidget {
+  final String docId;
+  final String imageUrl;
+  final String songName;
+  final String artist;
+  final bool isInitiallySelected;
+  final ValueChanged<bool> onChanged;
+
+  const SongListItem({
+    Key? key,
+    required this.docId,
+    required this.imageUrl,
+    required this.songName,
+    required this.artist,
+    required this.isInitiallySelected,
+    required this.onChanged,
+  }) : super(key: key);
+
+  @override
+  State<SongListItem> createState() => _SongListItemState();
+}
+
+class _SongListItemState extends State<SongListItem>
+    with AutomaticKeepAliveClientMixin {
+  late bool isSelected;
+
+  @override
+  void initState() {
+    super.initState();
+    isSelected = widget.isInitiallySelected;
+  }
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context); // Required for AutomaticKeepAliveClientMixin
+
+    return ListTile(
+      key: ValueKey(widget.docId),
+      leading: Image.network(
+        widget.imageUrl,
+        width: 50,
+        height: 50,
+        fit: BoxFit.cover,
+        // Prevents reloading when the same image is used
+        cacheWidth: 100,
+        errorBuilder: (context, error, stackTrace) =>
+            const Icon(Icons.error, color: Colors.red),
+      ),
+      title: Text(
+        widget.songName,
+        style: const TextStyle(color: Colors.white),
+      ),
+      subtitle: Text(
+        widget.artist,
+        style: const TextStyle(color: Colors.grey),
+      ),
+      trailing: Transform.scale(
+        scale: 1.5,
+        child: Checkbox(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(50),
+          ),
+          value: isSelected,
+          onChanged: (value) {
+            setState(() {
+              isSelected = value!;
+            });
+            widget.onChanged(value!);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+
