@@ -17,35 +17,39 @@ import 'package:websonix/components/music_player_bar.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_analytics/observer.dart';
 import 'package:websonix/pages/blend/join_blend_screen.dart';
+import 'package:websonix/services/notification_service.dart';
+import 'package:audio_service/audio_service.dart';
+
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 // Custom token service
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
-    name: "WebSoniX",
+    name: "WebSoniX-ji",
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  runApp(
-    ChangeNotifierProvider(
-      create: (_) => MusicPlayerProvider(),
-      child: const MyApp(),
+  final audioHandler = await AudioService.init(
+    builder: () => AudioPlayerHandler(),
+    config: const AudioServiceConfig(
+      androidNotificationChannelId: 'com.yourcompany.websonix.audio',
+      androidNotificationChannelName: 'WebSoniX Music',
+      androidNotificationOngoing: true,
+      androidStopForegroundOnPause: true,
     ),
   );
 
-  // Listen for incoming links (if needed)
-  final appLinks = AppLinks();
-  appLinks.uriLinkStream.listen((Uri? uri) {
-    if (uri != null && uri.pathSegments.contains('joinblend')) {
-      String? username = uri.queryParameters['username'];
-      navigatorKey.currentState?.push(
-        MaterialPageRoute(
-          builder: (context) => JoinBlendScreen(username: username),
-        ),
-      );
-    }
-  });
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => MusicPlayerProvider(audioHandler)),
+      ],
+      child: const MyApp(),
+    ),
+  );
+  
+  // Rest of your code
 }
 
 class MyApp extends StatelessWidget {

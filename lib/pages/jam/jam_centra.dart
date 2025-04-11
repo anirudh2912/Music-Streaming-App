@@ -3,9 +3,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
+import 'package:websonix/services/socket_service.dart';
+import 'roulette_service.dart';
 
 class AudioRoomScreen extends StatefulWidget {
-  const AudioRoomScreen({Key? key}) : super(key: key);
+  const AudioRoomScreen({super.key});
 
   @override
   State<AudioRoomScreen> createState() => _AudioRoomScreenState();
@@ -15,14 +17,10 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
   final TextEditingController _roomController = TextEditingController();
   bool isCreatingRoom = false;
 
-  @override
-  void dispose() {
-    _roomController.dispose();
-    super.dispose();
-  }
 
   // Create a room and start the audio stream as host
   Future<void> _createAudioRoom() async {
+    debugPrint("Inside createAudioRoom function");
     if (_roomController.text.trim().isEmpty) return;
     setState(() => isCreatingRoom = true);
 
@@ -76,7 +74,13 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
 
       final result = await call.getOrCreate();
       if (result.isSuccess) {
+        debugPrint('Created audio room: ${result.toString()} ${roomRef.id}');
         await call.join();
+
+        // After successful call.join() and before navigating:
+        final socketService = SocketService(); // or get your singleton instance
+        socketService.connect();
+        socketService.joinRoom(role: 'host', roomId: roomRef.id);
 
         Navigator.push(
           context,
@@ -147,6 +151,8 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
                       subtitle: Text("Host: ${room['hostName']}"),
                       trailing: ElevatedButton(
                         onPressed: () async {
+                          debugPrint("Inside join room function");
+
                           // Join the audio room
                           final client = stream_video.StreamVideo.instance;
                           final call = client.makeCall(
@@ -175,6 +181,16 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
 
                           final joinResult = await call.join();
                           if (joinResult.isSuccess) {
+                            debugPrint('Joined audio room: ${room.id}');
+
+                            final socketService =
+                                SocketService(); // reuse the singleton
+                            socketService.connect();
+                            socketService.joinRoom(
+                                role: 'listener',
+                                roomId: room.id,
+                                name: "Client");
+
                             // Update listener count
                             await FirebaseFirestore.instance
                                 .collection('audio_rooms')
@@ -223,28 +239,38 @@ class AudioStreamView extends StatefulWidget {
   final bool isHost;
 
   const AudioStreamView({
-    Key? key,
+    super.key,
     required this.audioCall,
     required this.roomId,
     required this.isHost,
-  }) : super(key: key);
+  });
 
   @override
   State<AudioStreamView> createState() => _AudioStreamViewState();
 }
 
 class _AudioStreamViewState extends State<AudioStreamView> {
+  late RouletteService _rouletteService;
+  bool _isRouletteActive = false;
+  String _currentControllerId = '';
+  bool _hasRouletteControl = false;
   final AudioPlayer _audioPlayer = AudioPlayer();
+  Duration _lastSyncTime = Duration.zero;
   bool _isPlaying = false;
   Duration _currentPosition = Duration.zero;
   Duration _totalDuration = Duration.zero;
   String _audioUrl = '';
   late Stream<DocumentSnapshot> _roomStream;
   bool _isMicEnabled = false;
+  late SocketService _socketService;
+  bool _socketInitialized = false;
 
   @override
   void initState() {
     super.initState();
+    _initializeSocketService();
+    _socketService.addRouletteListener(_handleRouletteEvent);
+    // Still keep the room stream for room details (not for audio sync)
     _roomStream = FirebaseFirestore.instance
         .collection('audio_rooms')
         .doc(widget.roomId)
@@ -253,6 +279,12 @@ class _AudioStreamViewState extends State<AudioStreamView> {
     _setupAudioPlayer();
     _initializeAudio();
     _checkMicrophoneStatus();
+    _trackRoomParticipants();
+
+    _rouletteService = RouletteService(
+    roomId: widget.roomId,
+    onControllerChanged: _handleControllerChanged,
+  );
     debugPrint('Available permissions: ${stream_video.CallPermission.values}');
 
     // Set up the permission request handler
@@ -267,22 +299,220 @@ class _AudioStreamViewState extends State<AudioStreamView> {
     };
   }
 
-  void _checkMicrophoneStatus() async {
-    // Check if mic is enabled and update the UI state
-    final localParticipant = widget.audioCall.state.value.localParticipant;
-    setState(() {
-      _isMicEnabled = localParticipant?.audioTrack?.muted == false;
+void _handleControllerChanged(String userId) {
+  final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
+  final wasController = _hasRouletteControl;
+  
+  // Clear previous controller state for all users
+  setState(() {
+    _currentControllerId = userId;
+    _hasRouletteControl = userId == currentUserId;
+  });
+  
+  // Store the controller info in Firestore for persistence
+  FirebaseFirestore.instance
+      .collection('audio_rooms')
+      .doc(widget.roomId)
+      .update({
+    'currentControllerId': userId,
+    'lastControllerChangeTime': FieldValue.serverTimestamp(),
+  }).catchError((error) {
+    debugPrint('Error updating controller info: $error');
+  });
+  
+  // Broadcast controller change to all clients
+  _socketService.sendRouletteEvent({
+    'type': 'controller_changed',
+    'controllerId': userId,
+    'controllerName': _hasRouletteControl ? 
+      (FirebaseAuth.instance.currentUser?.displayName ?? 'Anonymous') : null,
+    'timestamp': DateTime.now().millisecondsSinceEpoch,
+  });
+  
+  // If this user gained control, emit audio state
+  if (_hasRouletteControl && !wasController) {
+    Future.delayed(const Duration(milliseconds: 200), () {
+      _emitAudioState();
     });
+  }
+}
 
-    // Listen for changes in the call state
-    widget.audioCall.state.listen((callState) {
+void _trackRoomParticipants() {
+  // Listen for call state changes
+  widget.audioCall.state.listen((callState) {
+    if (!mounted) return;
+    
+    final batch = FirebaseFirestore.instance.batch();
+    final participantsRef = FirebaseFirestore.instance
+        .collection('audio_rooms')
+        .doc(widget.roomId)
+        .collection('participants');
+    
+    // Add all current participants 
+    for (final participant in callState.callParticipants) {
+      if (participant.userId != null) {
+        final docRef = participantsRef.doc(participant.userId);
+        batch.set(docRef, {
+          'name': participant.name ?? 'Anonymous',
+          'joinedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
+    }
+    
+    // Commit the batched write
+    batch.commit().catchError((error) {
+      debugPrint('Error tracking participants: $error');
+    });
+  });
+}
+
+void _handleRouletteEvent(Map<String, dynamic> eventData) {
+  debugPrint('Received roulette event: ${eventData['type']}');
+  
+  switch (eventData['type']) {
+    case 'start_roulette':
+      setState(() {
+        _isRouletteActive = true;
+        // If host starts roulette, they should lose control initially
+        if (widget.isHost) {
+          _hasRouletteControl = false;
+        }
+      });
+      break;
+    
+    case 'stop_roulette':
+      final hostId = eventData['hostId'];
+      final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
+      
+      setState(() {
+        _isRouletteActive = false;
+        // When stopping, only host regains control
+        _hasRouletteControl = widget.isHost || (hostId == currentUserId);
+      });
+      
+      // Show notification
       if (mounted) {
-        setState(() {
-          _isMicEnabled =
-              callState.localParticipant?.audioTrack?.muted == false;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('DJ Roulette mode stopped')),
+        );
+      }
+      break;
+    
+    case 'controller_changed':
+      final controllerId = eventData['controllerId'];
+      final controllerName = eventData['controllerName'];
+      final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
+      
+      // Always set hasRouletteControl to false first before checking
+      setState(() {
+        _currentControllerId = controllerId;
+        _hasRouletteControl = controllerId == currentUserId;
+      });
+      
+      // Show notification about who has control
+      if (controllerName != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$controllerName now has control of the music')),
+        );
+      }
+      break;
+      
+    case 'controller_sync':
+      // Only process if you're not the controller
+      if (!_hasRouletteControl) {
+        // Apply audio state synchronization
+        final isPlaying = eventData['isPlaying'] ?? false;
+        final currentPosition = eventData['currentPosition'] ?? 0;
+        
+        debugPrint('Roulette sync: position=$currentPosition, playing=$isPlaying');
+        
+        // If position is 0 and was playing before, something might be wrong
+        if (currentPosition == 0 && _isPlaying && _currentPosition.inMilliseconds > 1000) {
+          debugPrint('Warning: Unexpected position reset to 0, ignoring');
+          return;
+        }
+        
+        // If significant position difference, update
+        if ((currentPosition - _currentPosition.inMilliseconds).abs() > 500) {
+          _audioPlayer.seek(Duration(milliseconds: currentPosition));
+        }
+        
+        // Sync play/pause state with a small delay to ensure seek completes
+        Future.delayed(const Duration(milliseconds: 100), () {
+          if (isPlaying && !_isPlaying) {
+            _audioPlayer.resume();
+          } else if (!isPlaying && _isPlaying) {
+            _audioPlayer.pause();
+          }
         });
       }
+      break;
+      
+    case 'select_controller':
+      final controllerId = eventData['controllerId'];
+      if (controllerId != null) {
+        _rouletteService.manuallySelectController(controllerId);
+      }
+      break;
+  }
+}
+
+  void _initializeSocketService() {
+    _socketService = SocketService();
+    _socketService.connect();
+
+    _socketService.socket.on('connect', (_) {
+      debugPrint('Socket connected successfully');
     });
+
+    _socketService.socket.on('disconnect', (_) {
+      debugPrint('Socket disconnected');
+    });
+
+    debugPrint(
+        'Setting up sync listener for ${widget.isHost ? "host" : "listener"}');
+
+    _socketService.joinRoom(
+      role: widget.isHost ? 'host' : 'listener',
+      roomId: widget.roomId,
+      name: FirebaseAuth.instance.currentUser?.displayName ?? 'Anonymous',
+    );
+
+    _socketService.addSyncListener(_handleSyncEvent);
+    setState(() {
+      _socketInitialized = true; // Set flag when initialization is complete
+    });
+  }
+
+  void _handleSyncEvent(Map data) {
+    // Handle audio player sync events from the socket
+    if (data['type'] == 'audio_sync') {
+      if (!widget.isHost) {
+        // Only listeners sync with host
+        final isPlaying = data['isPlaying'] ?? false;
+        final currentPosition = data['currentPosition'] ?? 0;
+
+        debugPrint(
+            'Received sync: position=$currentPosition, playing=$isPlaying');
+
+        // If there's a significant difference in position, update
+        if ((currentPosition - _currentPosition.inMilliseconds).abs() > 500) {
+          debugPrint('Seeking to $currentPosition ms');
+          _audioPlayer.seek(Duration(milliseconds: currentPosition));
+        }
+
+        // Ensure play/pause state is in sync (with slight delay to allow seek to complete)
+        Future.delayed(Duration(milliseconds: 100), () {
+          if (isPlaying && !_isPlaying) {
+            debugPrint('Resuming playback from sync');
+            _audioPlayer.resume();
+          } else if (!isPlaying && _isPlaying) {
+            debugPrint('Pausing playback from sync');
+            _audioPlayer.pause();
+          }
+        });
+      }
+    }
   }
 
   void _setupAudioPlayer() {
@@ -292,6 +522,11 @@ class _AudioStreamViewState extends State<AudioStreamView> {
         setState(() {
           _isPlaying = state == PlayerState.playing;
         });
+
+        // If host, emit play state changes to all listeners
+        if (widget.isHost) {
+          _emitAudioState();
+        }
       }
     });
 
@@ -311,9 +546,15 @@ class _AudioStreamViewState extends State<AudioStreamView> {
           _currentPosition = position;
         });
 
-        // If host, update the position in Firestore periodically (every 5 seconds)
-        if (widget.isHost && position.inSeconds % 5 == 0) {
-          _updatePositionInFirestore(position);
+        // If host, emit position updates more frequently
+        if (widget.isHost) {
+          // Send updates every 2 seconds or on significant changes
+          if (position.inSeconds % 2 == 0 ||
+              (_isPlaying &&
+                  (position.inSeconds - _lastSyncTime.inSeconds).abs() > 3)) {
+            _lastSyncTime = position;
+            _emitAudioState();
+          }
         }
       }
     });
@@ -326,151 +567,138 @@ class _AudioStreamViewState extends State<AudioStreamView> {
           _isPlaying = false;
         });
 
-        // If host, reset the audio or stop it
+        // If host, notify listeners about completion
         if (widget.isHost) {
-          _updateFirestoreOnComplete();
+          _emitAudioState();
         }
       }
     });
   }
 
-  void _updatePositionInFirestore(Duration position) {
-    FirebaseFirestore.instance
-        .collection('audio_rooms')
-        .doc(widget.roomId)
-        .update({
-      'currentPosition': position.inMilliseconds,
-      'lastUpdateTime': DateTime.now().millisecondsSinceEpoch,
-    }).catchError((error) {
-      debugPrint('Error updating position: $error');
-    });
+  
+
+void _emitAudioState() {
+  // Create payload with current audio state
+  final payload = {
+    'type': _isRouletteActive && _hasRouletteControl ? 'controller_sync' : 'audio_sync',
+    'isPlaying': _isPlaying,
+    'currentPosition': _currentPosition.inMilliseconds,
+    'timestamp': DateTime.now().millisecondsSinceEpoch,
+    'audioUrl': _audioUrl,
+    'controllerId': FirebaseAuth.instance.currentUser?.uid,
+  };
+  
+  debugPrint('Emitting state: ${payload['type']}, position=${payload['currentPosition']}, playing=${payload['isPlaying']}');
+  
+  // Send sync event through the appropriate channel
+  if (_isRouletteActive && _hasRouletteControl) {
+    _socketService.sendRouletteEvent(payload);
+  } else if (widget.isHost) {
+    _socketService.sendSyncEvent(payload);
   }
 
-  void _updateFirestoreOnComplete() {
-    FirebaseFirestore.instance
-        .collection('audio_rooms')
-        .doc(widget.roomId)
-        .update({
-      'isPlaying': false,
-      'currentPosition': 0,
-      'lastUpdateTime': DateTime.now().millisecondsSinceEpoch,
-    }).catchError((error) {
-      debugPrint('Error updating position: $error');
-    });
-  }
+  // Update Firestore for persistence
+  FirebaseFirestore.instance
+      .collection('audio_rooms')
+      .doc(widget.roomId)
+      .update({
+    'isPlaying': _isPlaying,
+    'currentPosition': _currentPosition.inMilliseconds,
+    'lastUpdateTime': DateTime.now().millisecondsSinceEpoch,
+  }).catchError((error) {
+    debugPrint('Error updating room info: $error');
+  });
+}
+
+
 
   Future<void> _initializeAudio() async {
-    // Get the initial audio information from Firestore
-    final doc = await FirebaseFirestore.instance
-        .collection('audio_rooms')
-        .doc(widget.roomId)
-        .get();
+    try {
+      // Get the initial audio information from Firestore
+      final doc = await FirebaseFirestore.instance
+          .collection('audio_rooms')
+          .doc(widget.roomId)
+          .get();
 
-    if (!doc.exists) return;
+      if (!doc.exists) return;
 
-    final data = doc.data() as Map<String, dynamic>;
-    _audioUrl = data['audioUrl'] ?? '';
-    final isPlaying = data['isPlaying'] ?? false;
-    final currentPosition = data['currentPosition'] ?? 0;
-    final lastUpdateTime =
-        data['lastUpdateTime'] ?? DateTime.now().millisecondsSinceEpoch;
+      final data = doc.data() as Map<String, dynamic>;
+      _audioUrl = data['audioUrl'] ?? '';
 
-    // Calculate time elapsed since last update
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final elapsedTimeNum = now - lastUpdateTime;
-    final int elapsedTime = elapsedTimeNum.toInt(); // Convert to int
-
-    // Calculate the actual position including elapsed time if playing
-    int actualPosition = currentPosition;
-    if (isPlaying) {
-      actualPosition += elapsedTime;
-    }
-
-    // Set the audio source
-    if (_audioUrl.isNotEmpty) {
-      await _audioPlayer.setSourceUrl(_audioUrl);
-      await _audioPlayer.seek(Duration(milliseconds: actualPosition));
-
-      // Start playing if it should be playing
-      if (isPlaying) {
-        await _audioPlayer.resume();
+      if (_audioUrl.isEmpty) {
+        debugPrint('No audio URL found!');
+        return;
       }
-    }
 
-    // Listen to changes in the room data
-    _listenToRoomChanges();
+      debugPrint('Loading audio from: $_audioUrl');
+
+      // Set the audio source - this should happen for both host and listeners
+      await _audioPlayer.setSourceUrl(_audioUrl);
+
+      // For listeners, we'll rely on socket sync events rather than initial Firestore data
+      // This ensures we're using the latest playback state
+      if (!widget.isHost) {
+        debugPrint('Listener waiting for sync event...');
+        // Request an immediate sync from the server
+        _socketService.sendSyncEvent({
+          'type': 'request_sync',
+          'roomId': widget.roomId,
+        });
+      } else {
+        debugPrint('Host initializing playback state');
+        // For host, use the saved state
+        final isPlaying = data['isPlaying'] ?? false;
+        final currentPosition = data['currentPosition'] ?? 0;
+
+        await _audioPlayer.seek(Duration(milliseconds: currentPosition));
+
+        // Start playing if it should be playing
+        if (isPlaying) {
+          await _audioPlayer.resume();
+        }
+
+        // Send initial sync to all listeners
+        _emitAudioState();
+      }
+    } catch (e) {
+      debugPrint('Error initializing audio: $e');
+    }
   }
 
-  void _listenToRoomChanges() {
-    _roomStream.listen((snapshot) async {
-      if (!snapshot.exists) return;
+  void _checkMicrophoneStatus() async {
+    // Check if mic is enabled and update the UI state
+    final localParticipant = widget.audioCall.state.value.localParticipant;
+    setState(() {
+      _isMicEnabled = localParticipant?.audioTrack?.muted == false;
+    });
 
-      final data = snapshot.data() as Map<String, dynamic>;
-      final isPlaying = data['isPlaying'] ?? false;
-      final currentPosition = data['currentPosition'] ?? 0;
-      final lastUpdateTime =
-          data['lastUpdateTime'] ?? DateTime.now().millisecondsSinceEpoch;
-      final audioUrl = data['audioUrl'] ?? '';
-
-      // If the audio URL changed, update the source
-      if (audioUrl != _audioUrl) {
-        _audioUrl = audioUrl;
-        await _audioPlayer.setSourceUrl(_audioUrl);
-      }
-
-      // Only listeners should synchronize with the host
-      if (!widget.isHost) {
-        // Calculate time elapsed since last update
-        final now = DateTime.now().millisecondsSinceEpoch;
-        final elapsedTimeNum = now - lastUpdateTime;
-        final int elapsedTime = elapsedTimeNum.toInt(); // Convert to int
-
-        // Calculate the actual position including elapsed time if playing
-        int actualPosition = currentPosition;
-        if (isPlaying) {
-          actualPosition += elapsedTime;
-        }
-
-        // If there's a significant difference in position, update
-        if ((actualPosition - _currentPosition.inMilliseconds).abs() > 2000) {
-          await _audioPlayer.seek(Duration(milliseconds: actualPosition));
-        }
-
-        // Ensure play/pause state is in sync
-        if (isPlaying && !_isPlaying) {
-          await _audioPlayer.resume();
-        } else if (!isPlaying && _isPlaying) {
-          await _audioPlayer.pause();
-        }
+    // Listen for changes in the call state
+    widget.audioCall.state.listen((callState) {
+      if (mounted) {
+        setState(() {
+          _isMicEnabled =
+              callState.localParticipant?.audioTrack?.muted == false;
+        });
       }
     });
   }
+  
 
-  Future<void> _togglePlayPause() async {
-    if (widget.isHost) {
-      if (_isPlaying) {
-        await _audioPlayer.pause();
-        await FirebaseFirestore.instance
-            .collection('audio_rooms')
-            .doc(widget.roomId)
-            .update({
-          'isPlaying': false,
-          'currentPosition': _currentPosition.inMilliseconds,
-          'lastUpdateTime': DateTime.now().millisecondsSinceEpoch,
-        });
-      } else {
-        await _audioPlayer.resume();
-        await FirebaseFirestore.instance
-            .collection('audio_rooms')
-            .doc(widget.roomId)
-            .update({
-          'isPlaying': true,
-          'currentPosition': _currentPosition.inMilliseconds,
-          'lastUpdateTime': DateTime.now().millisecondsSinceEpoch,
-        });
-      }
+Future<void> _togglePlayPause() async {
+  // Only let host or current controller control playback
+  if (widget.isHost || _hasRouletteControl) {
+    if (_isPlaying) {
+      await _audioPlayer.pause();
+    } else {
+      await _audioPlayer.resume();
     }
+    
+    // Emit control event to sync with others
+    _emitAudioState();
   }
+}
+
+
 
   Future<void> _toggleMicrophone() async {
     try {
@@ -478,9 +706,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
         // Request only valid permissions
         final capabilities = [
           stream_video.CallPermission.sendAudio,
-          // Remove the receiveAudio constant since it doesn't exist
         ];
-
 
         // Try to request permissions first
         try {
@@ -503,8 +729,6 @@ class _AudioStreamViewState extends State<AudioStreamView> {
       setState(() {
         _isMicEnabled = !_isMicEnabled;
       });
-
-      // Rest of your code for tracking active speakers
     } catch (e) {
       debugPrint('Error toggling microphone: $e');
       ScaffoldMessenger.of(context).showSnackBar(
@@ -512,22 +736,21 @@ class _AudioStreamViewState extends State<AudioStreamView> {
     }
   }
 
-  Future<void> _seekTo(Duration position) async {
-    if (widget.isHost) {
-      await _audioPlayer.seek(position);
-      await FirebaseFirestore.instance
-          .collection('audio_rooms')
-          .doc(widget.roomId)
-          .update({
-        'currentPosition': position.inMilliseconds,
-        'lastUpdateTime': DateTime.now().millisecondsSinceEpoch,
-      });
-    }
+Future<void> _seekTo(Duration position) async {
+  if (widget.isHost || _hasRouletteControl) {
+    await _audioPlayer.seek(position);
+    // Always emit position update immediately
+    _emitAudioState();
   }
+}
 
   @override
   void dispose() {
+  _socketService.removeRouletteListener(_handleRouletteEvent);
+     _rouletteService.dispose();
+     _socketService.socket.off('rouletteEvent');
     _audioPlayer.dispose();
+    _socketService.removeSyncListener(_handleSyncEvent);
 
     // For listeners, decrement viewer count when leaving
     if (!widget.isHost) {
@@ -584,8 +807,201 @@ class _AudioStreamViewState extends State<AudioStreamView> {
     return "$minutes:$seconds";
   }
 
+Widget _buildRouletteControls() {
+  if (!widget.isHost) {
+    // For non-hosts, just show current status
+    if (_isRouletteActive) {
+      return Container(
+        padding: const EdgeInsets.all(8.0),
+        margin: const EdgeInsets.symmetric(vertical: 8.0),
+        decoration: BoxDecoration(
+          color: _hasRouletteControl ? Colors.amber.withOpacity(0.2) : Colors.grey.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: _hasRouletteControl ? Colors.amber : Colors.grey.withOpacity(0.3),
+          ),
+        ),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.casino, 
+                  color: _hasRouletteControl ? Colors.amber : Colors.grey
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _hasRouletteControl ? 
+                      "You are the DJ now!" : 
+                      "DJ Roulette Mode Active",
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: _hasRouletteControl ? Colors.amber[800] : null,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _hasRouletteControl ? 
+                "You can control the music for everyone" : 
+                "DJ control rotates randomly every 20 seconds",
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.grey[700],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return const SizedBox.shrink();
+  }
+  
+  // Host controls
+  return Container(
+    padding: const EdgeInsets.all(12.0),
+    margin: const EdgeInsets.symmetric(vertical: 8.0),
+    decoration: BoxDecoration(
+      color: Colors.blue.withOpacity(0.1),
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(color: Colors.blue.withOpacity(0.3)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.casino, color: _isRouletteActive ? Colors.amber : Colors.grey),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                "DJ Roulette Mode",
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            Switch(
+              value: _isRouletteActive,
+              activeColor: Colors.amber,
+              onChanged: (value) {
+                if (value) {
+                  _startRoulette();
+                } else {
+                  _stopRoulette();
+                }
+              },
+            ),
+          ],
+        ),
+        Text(
+          _isRouletteActive 
+            ? "Control rotates randomly every 20 seconds" 
+            : "You have full control of the music",
+          style: TextStyle(fontSize: 12),
+        ),
+        
+        if (_isRouletteActive) ...[
+          const SizedBox(height: 12),
+          const Text(
+            "Manual Control Override:",
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+          ),
+          const SizedBox(height: 8),
+          StreamBuilder<stream_video.CallState>(
+            stream: widget.audioCall.state.asStream(),
+            builder: (context, snapshot) {
+              final callState = snapshot.data ?? widget.audioCall.state.value;
+              final participants = callState.callParticipants
+                  .where((p) => p.sessionId != callState.localParticipant?.sessionId)
+                  .toList();
+                  
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: participants.map((participant) {
+                    final isController = _currentControllerId == participant.userId;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8.0),
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: isController ? Colors.amber : null,
+                          foregroundColor: isController ? Colors.black : null,
+                        ),
+                        onPressed: () {
+                          _manuallySelectController(participant.userId);
+                        },
+                        child: Text(participant.name ?? "User"),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              );
+            },
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+void _startRoulette() {
+  setState(() {
+    _isRouletteActive = true;
+  });
+  
+  _rouletteService.startRoulette();
+  
+  _socketService.sendRouletteEvent({
+    'type': 'start_roulette',
+    'roomId': widget.roomId,
+  });
+}
+
+
+
+void _stopRoulette() {
+  final hostId = widget.isHost ? FirebaseAuth.instance.currentUser?.uid : null;
+  
+  setState(() {
+    _isRouletteActive = false;
+    _hasRouletteControl = widget.isHost;
+  });
+  
+  _rouletteService.stopRoulette();
+  
+  _socketService.sendRouletteEvent({
+    'type': 'stop_roulette',
+    'roomId': widget.roomId,
+    'hostId': hostId,  // Include host ID to return control
+  });
+  
+  // If this is the host, ensure audio state is synced
+  if (widget.isHost) {
+    Future.delayed(const Duration(milliseconds: 100), () {
+      _emitAudioState();
+    });
+  }
+}
+
+void _manuallySelectController(String userId) {
+  _rouletteService.manuallySelectController(userId);
+  
+  _socketService.sendRouletteEvent({
+    'type': 'select_controller',
+    'roomId': widget.roomId,
+    'controllerId': userId,
+  });
+}
+
+
   @override
   Widget build(BuildContext context) {
+    if (!_socketInitialized) {
+      return const Center(
+          child: CircularProgressIndicator()); // Show loading indicator
+    }
     return Scaffold(
       appBar: AppBar(
         title:
@@ -701,37 +1117,34 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                     ),
                     Expanded(
                       child: SliderTheme(
-                        data: SliderTheme.of(context).copyWith(
-                          activeTrackColor: Colors.blue,
-                          inactiveTrackColor: Colors.grey[800],
-                          thumbColor: Colors.blue,
-                          thumbShape:
-                              RoundSliderThumbShape(enabledThumbRadius: 8.0),
-                          overlayShape:
-                              RoundSliderOverlayShape(overlayRadius: 16.0),
-                        ),
-                        child: Slider(
-                          value: _currentPosition.inSeconds.toDouble(),
-                          min: 0.0,
-                          max: _totalDuration.inSeconds.toDouble() > 0
-                              ? _totalDuration.inSeconds.toDouble()
-                              : 1.0,
-                          onChanged: widget.isHost
-                              ? (value) {
-                                  // Allow host to seek
-                                  setState(() {
-                                    _currentPosition =
-                                        Duration(seconds: value.toInt());
-                                  });
-                                }
-                              : null,
-                          onChangeEnd: widget.isHost
-                              ? (value) {
-                                  _seekTo(Duration(seconds: value.toInt()));
-                                }
-                              : null,
-                        ),
-                      ),
+  data: SliderTheme.of(context).copyWith(
+    activeTrackColor: Colors.blue,
+    inactiveTrackColor: Colors.grey[800],
+    thumbColor: Colors.blue,
+    thumbShape: RoundSliderThumbShape(enabledThumbRadius: 8.0),
+    overlayShape: RoundSliderOverlayShape(overlayRadius: 16.0),
+  ),
+  child: Slider(
+  value: _currentPosition.inSeconds.toDouble(),
+  min: 0.0,
+  max: _totalDuration.inSeconds.toDouble() > 0
+      ? _totalDuration.inSeconds.toDouble()
+      : 1.0,
+  // Enable slider only if user has control
+  onChanged: (widget.isHost && !_isRouletteActive) || _hasRouletteControl
+      ? (value) {
+          setState(() {
+            _currentPosition = Duration(seconds: value.toInt());
+          });
+        }
+      : null,
+  onChangeEnd: (widget.isHost && !_isRouletteActive) || _hasRouletteControl
+      ? (value) {
+          _seekTo(Duration(seconds: value.toInt()));
+        }
+      : null,
+),
+),
                     ),
                     Text(
                       _formatTime(_totalDuration),
@@ -741,32 +1154,18 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                 ),
                 const SizedBox(height: 10),
 
+                _buildRouletteControls(),
+
                 // Controls
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (widget.isHost) ...[
-                      // Only host can control playback
-                      IconButton(
-                        icon: Icon(
-                          _isPlaying
-                              ? Icons.pause_circle_filled
-                              : Icons.play_circle_filled,
-                          size: 50,
-                          color: Colors.blue,
-                        ),
-                        onPressed: _togglePlayPause,
-                      ),
-                    ] else ...[
-                      // Listener sees playback status
-                      Icon(
-                        _isPlaying
-                            ? Icons.pause_circle_filled
-                            : Icons.play_circle_filled,
-                        size: 50,
-                        color: Colors.grey,
-                      ),
-                    ],
+Row(
+  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+  children: [
+    IconButton(
+      icon: Icon(_isPlaying
+          ? Icons.pause_circle_outline
+          : Icons.play_circle_outline),
+      onPressed: (widget.isHost || _hasRouletteControl) ? _togglePlayPause : null, // Add a null check
+    ),
                   ],
                 ),
               ],

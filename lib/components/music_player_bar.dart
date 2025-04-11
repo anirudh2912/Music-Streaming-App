@@ -325,11 +325,13 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
                       ),
                       child: IconButton(
                         icon: Icon(
+
                           isPlaying ? Icons.pause : Icons.play_arrow,
                           color: const Color(0xFF5E35B1),
                           size: 20,
                         ),
                         onPressed: () async {
+                          
                           // Enhanced play/pause handling
                           if (isPlaying) {
                             print('Attempting to pause');

@@ -4,12 +4,24 @@ import 'package:just_audio/just_audio.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:math';
 import '../notification_service.dart';
+import 'package:websonix/services/notification_service.dart';
 
 class MusicPlayerProvider extends ChangeNotifier {
+    final AudioPlayerHandler _audioHandler;
+  
+  // Constructor that takes the AudioHandler
+
+  MusicPlayerProvider(this._audioHandler) {
+    _setupAudioPlayerListeners();
+    _initializeNotifications();
+    _loadAvailableSongs();
+  }
+  
+  
+  // Access the actual player if needed
+  AudioPlayer get audioPlayer => _audioHandler.player;
   final AudioPlayer _audioPlayer = AudioPlayer();
   late final MusicNotificationService _notificationService;
-
-  AudioPlayer get audioPlayer => _audioPlayer;
 
   String? currentSongName;
   String? currentArtistName;
@@ -35,12 +47,7 @@ class MusicPlayerProvider extends ChangeNotifier {
     notifyListeners();
   }
   
-  MusicPlayerProvider() {
-    _notificationService = MusicNotificationService(_audioPlayer);
-    _initializeNotifications();
-    _setupAudioPlayerListeners();
-    _loadAvailableSongs();
-  }
+
 
   Future<void> _initializeNotifications() async {
     await _notificationService.initializeService();
@@ -116,10 +123,10 @@ class MusicPlayerProvider extends ChangeNotifier {
 
 void _setupAudioPlayerListeners() {
   // Position updates
-  _audioPlayer.positionStream.listen((position) {
+ _audioHandler.player.positionStream.listen((position) {
     _position = position;
     // Only notify listeners once every 1000ms for position changes
-    if (DateTime.now().difference(_lastUiUpdate).inMilliseconds > 1000) {
+if (DateTime.now().difference(_lastUiUpdate).inMilliseconds > 1000) {
       _lastUiUpdate = DateTime.now();
       notifyListeners();
     }
@@ -162,65 +169,42 @@ void _setupAudioPlayerListeners() {
   Duration get position => _position;
   Duration get duration => _duration;
 
-  Future<void> playSong(
-    String songName,
-    String artistName,
-    String imageUrl,
-    String musicFileUrl, {
-    bool autoPlay = true, // Add parameter to control auto-play
-  }) async {
-    try {
-      // Store current position if it's the same song
-      Duration? lastPosition;
-      bool isSameSong = currentMusicFileUrl == musicFileUrl;
-      
-      // If we're already playing this song, just return
-      if (isSameSong && isPlaying) {
-        return;
-      }
-      
-      // If same song but paused, just resume
-      if (isSameSong && !isPlaying && autoPlay) {
-        await resumeSong();
-        return;
-      }
-      
-      // Save position if it's the same song being restarted
-      if (isSameSong) {
-        lastPosition = _position;
-      }
-      
-      // Update song info
-      currentSongName = songName;
-      currentArtistName = artistName;
-      currentImageUrl = imageUrl;
-      currentMusicFileUrl = musicFileUrl;
-
-      // Load the song
-      await _audioPlayer.setUrl(musicFileUrl);
-      
-      // If we have a previous position for this song, seek to it
-      if (lastPosition != null && lastPosition > Duration.zero) {
-        await _audioPlayer.seek(lastPosition);
-      }
-      
-      // Start playing if autoPlay is true
-      if (autoPlay) {
-        await _audioPlayer.play();
-      }
-      
-      // Show notification
-      await _notificationService.showNotification(
-        songName: songName,
-        artistName: artistName,
-        imageUrl: imageUrl,
-      );
-      
-      notifyListeners();
-    } catch (e) {
-      debugPrint("Error playing song: $e");
-    }
+Future<void> playSong(
+  String songName,
+  String artistName,
+  String imageUrl,
+  String musicFileUrl, {
+  bool autoPlay = true, 
+}) async {
+  try {
+    // Update state in provider
+    currentSongName = songName;
+    currentArtistName = artistName;
+    currentImageUrl = imageUrl;
+    currentMusicFileUrl = musicFileUrl;
+    
+    // Use the handler to play the song
+    await _audioHandler.playSong(
+      songName: songName,
+      artistName: artistName,
+      imageUrl: imageUrl,
+      musicFileUrl: musicFileUrl,
+      songId: '${artistName}_${songName}'.replaceAll(' ', '_'),
+      autoPlay: autoPlay,
+    );
+    
+    // Show notification
+    await _notificationService.showNotification(
+      songName: songName,
+      artistName: artistName,
+      imageUrl: imageUrl,
+    );
+    
+    notifyListeners();
+  } catch (e) {
+    debugPrint("Error playing song: $e");
   }
+}
 
   Future<void> pauseSong() async {
     try {

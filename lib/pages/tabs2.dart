@@ -7,7 +7,6 @@ import 'package:websonix/pages/blend/blend_screen.dart';
 import 'package:websonix/pages/explorePage.dart';
 import 'package:websonix/pages/homepage.dart';
 import 'package:websonix/pages/create_playlist.dart';
-import 'package:websonix/pages/jam/jam_screen.dart';
 import 'package:websonix/pages/jam/jam_centra.dart';
 import 'package:websonix/pages/library/my_library.dart';
 import 'package:websonix/pages/prompttp/prompt_to_playlist.dart';

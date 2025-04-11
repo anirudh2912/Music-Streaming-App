@@ -34,6 +34,7 @@ dependencies:
   flutter_local_notifications: ^19.0.0
   audioplayers: ^6.4.0
   audio_service: ^0.18.9
+  socket_io_client: ^3.1.1
   flutter_file_dialog: ^3.0.0
   just_audio: ^0.9.36
   flutter_tts: ^4.2.2
