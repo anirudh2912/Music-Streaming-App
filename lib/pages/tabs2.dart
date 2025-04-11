@@ -16,14 +16,23 @@ import 'superListenerScreen.dart';
 import 'package:websonix/pages/blend/Handbump.dart';
 
 class TabsScreen extends StatefulWidget {
-  const TabsScreen({super.key});
+  final int selectedIndex;
+
+  const TabsScreen({super.key, this.selectedIndex = 0}); // default is 0
 
   @override
   State<TabsScreen> createState() => _TabsScreenState();
 }
 
+
 class _TabsScreenState extends State<TabsScreen> {
-  int _selectedIndex = 0;
+  late int _selectedIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedIndex = widget.selectedIndex;
+  }
 
   final List<Widget> Screens = [
     const TabbedHomepage(),

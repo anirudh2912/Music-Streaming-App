@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/reward/reward.common.dart';
 import 'package:websonix/pages/reward/reward.superfan.dart';
+import 'package:websonix/pages/reward/shops_screen.dart'; 
 
 class RewardPage extends StatefulWidget {
   const RewardPage({super.key});
@@ -13,10 +14,14 @@ class RewardPage extends StatefulWidget {
 
 class _RewardPageState extends State<RewardPage> {
   final user = FirebaseAuth.instance.currentUser;
-  bool isSuperFan = false;
+  String selectedSection = "Common"; // Default section
 
   @override
   Widget build(BuildContext context) {
+    // MediaQuery for responsive layout
+    final screenSize = MediaQuery.of(context).size;
+    final double buttonWidth = (screenSize.width - 50) / 3; // Adjusted for 3 buttons
+
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -35,93 +40,118 @@ class _RewardPageState extends State<RewardPage> {
           icon: Icon(Icons.arrow_back, color: Colors.white),
         ),
         actions: [
-          Container(
-            width: 78,
-            height: 40,
-            margin: EdgeInsets.only(right: 10),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Center(
-              child: StreamBuilder<DocumentSnapshot>(
-                stream: FirebaseFirestore.instance
-                    .collection('coins')
-                    .doc(user!.email)
-                    .snapshots(),
-                builder: (context, snapshot) {
-                  if (!snapshot.hasData || !snapshot.data!.exists) {
-                    return Text("0",
-                        style: TextStyle(
-                            fontWeight: FontWeight.w600, fontSize: 15));
-                  }
+  Container(
+    width: 78,
+    height: 40,
+    margin: EdgeInsets.only(right: 10),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Center(
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Image.asset(
+            'lib/assets/coin_logo.png', 
+            width: 20,
+            height: 20,
+          ),
+          SizedBox(width: 4), 
+          StreamBuilder<DocumentSnapshot>(
+            stream: FirebaseFirestore.instance
+                .collection('coins')
+                .doc(user!.email)
+                .snapshots(),
+            builder: (context, snapshot) {
+              if (!snapshot.hasData || !snapshot.data!.exists) {
+                return Text("0",
+                    style: TextStyle(
+                        fontWeight: FontWeight.w600, fontSize: 15));
+              }
 
-                  int coins = snapshot.data!.get('coins') ?? 0;
+              int coins = snapshot.data!.get('coins') ?? 0;
 
-                  return Text(
-                    "$coins",
-                    style:
-                        TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-                  );
-                },
-              ),
-            ),
+              return Text(
+                "$coins",
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+              );
+            },
           ),
         ],
       ),
-      body: Padding(
-        padding: EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SearchBar(
-              hintText: "Search here",
-              leading: Icon(Icons.search),
-              backgroundColor: WidgetStatePropertyAll(
-                Color.fromRGBO(255, 255, 255, 0.5),
+    ),
+  ),
+],
+      ),
+      body: SingleChildScrollView( // Making the screen scrollable
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SearchBar(
+                hintText: "Search here",
+                leading: Icon(Icons.search),
+                backgroundColor: WidgetStatePropertyAll(
+                  Color.fromRGBO(255, 255, 255, 0.5),
+                ),
               ),
-            ),
-            SizedBox(height: 20),
-            Row(
-              children: [
-                _buildToggleButton("Common", !isSuperFan),
-                _buildToggleButton("SuperFan", isSuperFan),
-              ],
-            ),
-            SizedBox(height: 15),
-            Expanded(
-              child: isSuperFan ? Superfan() : Common(),
-            ),
-          ],
+              SizedBox(height: 20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _buildToggleButton("Common", selectedSection == "Common", buttonWidth),
+                  _buildToggleButton("SuperFan", selectedSection == "SuperFan", buttonWidth),
+                  _buildToggleButton("Shop", selectedSection == "Shop", buttonWidth),
+                ],
+              ),
+              SizedBox(height: 15),
+              Container(
+                height: screenSize.height - 200, // Adjust height as needed
+                child: _getSelectedSection(),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildToggleButton(String title, bool isActive) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 5.0),
-      child: SizedBox(
-        width: 140,
-        height: 36,
-        child: ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            padding: EdgeInsets.all(0),
-            backgroundColor: isActive ? Colors.white : Colors.transparent,
-            foregroundColor: isActive ? Colors.black : Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-            side: BorderSide(color: Colors.white),
+  Widget _buildToggleButton(String title, bool isActive, double width) {
+    return SizedBox(
+      width: width,
+      height: 36,
+      child: ElevatedButton(
+        style: ElevatedButton.styleFrom(
+          padding: EdgeInsets.all(0),
+          backgroundColor: isActive ? Colors.white : Colors.transparent,
+          foregroundColor: isActive ? Colors.black : Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
           ),
-          onPressed: () {
-            setState(() {
-              isSuperFan = (title == "SuperFan");
-            });
-          },
-          child: Text(title),
+          side: BorderSide(color: Colors.white),
         ),
+        onPressed: () {
+          setState(() {
+            selectedSection = title;
+          });
+        },
+        child: Text(title),
       ),
     );
+  }
+
+  Widget _getSelectedSection() {
+    switch (selectedSection) {
+      case "Common":
+        return Common();
+      case "SuperFan":
+        return Superfan();
+      case "Shop":
+        return ShopsScreen(); // Navigate to the Shop screen
+      default:
+        return Common();
+    }
   }
 }

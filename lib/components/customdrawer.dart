@@ -2,9 +2,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/login/signup.dart';
-import 'package:websonix/pages/reward/becomesuperfan.dart';
+import 'package:websonix/pages/my_profile/my_profile.dart';
 import 'package:websonix/pages/reward/reward.dart';
 import 'package:websonix/pages/reward/superartist.dart';
+import 'package:websonix/pages/reward/superfan.dart';
+import 'package:websonix/pages/setttings/settings_page.dart';
 
 class Customdrawer extends StatefulWidget {
   const Customdrawer({super.key});
@@ -14,7 +16,7 @@ class Customdrawer extends StatefulWidget {
 }
 
 class _CustomdrawerState extends State<Customdrawer> {
-  String username = 'Loading...';
+  var username = 'Loading...';
   String profileImage =
       'https://via.placeholder.com/150'; // fallback in case of no image
 
@@ -63,9 +65,18 @@ class _CustomdrawerState extends State<Customdrawer> {
                               fontWeight: FontWeight.bold,
                               color: Colors.white),
                         ),
-                        Text(
-                          "View Profile",
-                          style: TextStyle(fontSize: 16, color: Colors.white70),
+                        GestureDetector(
+                          onTap: () {
+                            Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => MyProfile(),
+                                ));
+                          },
+                          child: Text(
+                            "View Profile",
+                            style: TextStyle(fontSize: 16, color: Colors.white70),
+                          ),
                         ),
                       ],
                     ),
@@ -112,6 +123,7 @@ class _CustomdrawerState extends State<Customdrawer> {
                           color: Colors.white,
                           fontSize: 25,
                           fontWeight: FontWeight.w700)),
+                          
                 ),
                 ListTile(
                   title: Text("Become a Super Fan",
@@ -122,9 +134,7 @@ class _CustomdrawerState extends State<Customdrawer> {
                           fontSize: 18,
                           fontWeight: FontWeight.w500)),
                   onTap: () {
-                    Navigator.push(context, MaterialPageRoute(
-                          builder: (context) => BecomesuperfanPage(),
-                        ));
+                    Navigator.push(context,MaterialPageRoute(builder: (context) =>  SuperfanPage(),));
                   },
                 ),
                 ListTile(
@@ -171,7 +181,11 @@ class _CustomdrawerState extends State<Customdrawer> {
                           color: Colors.white,
                           fontSize: 25,
                           fontWeight: FontWeight.w700)),
-                  onTap: () {},
+                  onTap: () {
+                    Navigator.push(context, MaterialPageRoute(builder: (context) {
+                      return const SettingsPage();
+                    }));
+                  },
                 ),
                 ListTile(
                   title: Text("Logout",

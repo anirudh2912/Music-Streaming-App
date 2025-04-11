@@ -1,4 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:websonix/components/premium_button_appbar.dart';
+import 'package:websonix/pages/Settings/about.dart';
+import 'package:websonix/pages/Settings/account.dart';
+import 'package:websonix/pages/Settings/contentdispaly.dart';
+import 'package:websonix/pages/Settings/datasaving.dart';
+import 'package:websonix/pages/Settings/mediaquality.dart';
+import 'package:websonix/pages/Settings/playback.dart';
+import 'package:websonix/pages/Settings/privacyandsocial.dart';
+import 'package:websonix/pages/superListenerScreen.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -40,7 +49,14 @@ class SettingsPage extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
                 child: OutlinedButton(
-                  onPressed: () {},
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const SuperlistenerScreen(),
+                      ),
+                    );
+                  },
                   style: OutlinedButton.styleFrom(
                     side: const BorderSide(color: Colors.white),
                     shape: RoundedRectangleBorder(
@@ -57,41 +73,64 @@ class SettingsPage extends StatelessWidget {
 
               // Menu Items
               _buildSettingsItem(
+                onTap: () {
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => AccountScreen(),));
+                },
                 icon: Icons.person_outline,
                 title: 'Account',
                 subtitle: 'Username',
               ),
               _buildSettingsItem(
+                onTap: () {
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => ContentDisplayScreen(),));
+                },
                 icon: Icons.play_arrow,
                 title: 'Content and Display',
                 subtitle: 'Username',
               ),
               _buildSettingsItem(
+                onTap: () {
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => PlaybackSettingsScreen(),));
+                },
                 icon: Icons.play_circle_outline,
                 title: 'Playback',
                 subtitle: 'Autoplay',
               ),
               _buildSettingsItem(
+                onTap: () {
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => PrivacyAndSocialPage(),));
+                },
                 icon: Icons.lock_outline,
                 title: 'Privacy and Social',
                 subtitle: 'Recently played artist',
               ),
               _buildSettingsItem(
+                onTap: () {
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => DataSavingOfflineScreen(),));
+                },
                 icon: Icons.notifications_none,
-                title: 'Notification',
-                subtitle: 'Push+Email',
+                title: 'Data Saving',
+                subtitle: 'Make songs available offline',
               ),
               _buildSettingsItem(
+                onTap: () {
+                },
                 icon: Icons.devices,
                 title: 'Apps and Devices',
                 subtitle: 'Spotify connect control',
               ),
               _buildSettingsItem(
+                onTap: () {
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => MediaQualityScreen(),));
+                },
                 icon: Icons.equalizer,
                 title: 'Media Quality',
                 subtitle: 'Wifi streaming quality',
               ),
               _buildSettingsItem(
+                onTap: () {
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => AboutScreen(),));
+                },
                 icon: Icons.info_outline,
                 title: 'About',
                 subtitle: 'Privacy Policy',
@@ -104,12 +143,13 @@ class SettingsPage extends StatelessWidget {
   }
 
   Widget _buildSettingsItem({
+    VoidCallback ? onTap,
     required IconData icon,
     required String title,
     required String subtitle,
   }) {
     return InkWell(
-      onTap: () {},
+      onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
         child: Row(
