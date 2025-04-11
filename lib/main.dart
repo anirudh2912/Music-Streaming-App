@@ -10,6 +10,7 @@ import 'package:websonix/pages/splash_screen/splash_screen_for_user.dart';
 import 'package:websonix/pages/tabs2.dart';
 import 'package:websonix/providers/music_player_provider.dart';
 import 'package:provider/provider.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:app_links/app_links.dart';
 import 'package:websonix/services/stream_token_service.dart';
@@ -19,9 +20,12 @@ import 'package:firebase_analytics/observer.dart';
 import 'package:websonix/pages/blend/join_blend_screen.dart';
 import 'package:websonix/services/notification_service.dart';
 import 'package:audio_service/audio_service.dart';
-
+import 'package:websonix/pages/jam/jam_centra.dart'; 
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
+
+
 // Custom token service
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,6 +44,9 @@ Future<void> main() async {
     ),
   );
 
+  // Initialize deep link handling early
+  setupDeepLinkHandling();
+
   runApp(
     MultiProvider(
       providers: [
@@ -48,9 +55,108 @@ Future<void> main() async {
       child: const MyApp(),
     ),
   );
-  
-  // Rest of your code
 }
+
+// Global AppLinks instance for deep link handling
+final AppLinks appLinks = AppLinks();
+bool _isHandlingDeepLink = false;
+
+
+
+// Setup deep link handling
+void setupDeepLinkHandling() {
+  // Listen for links while app is already running
+  appLinks.uriLinkStream.listen((Uri? uri) {
+    if (uri != null) {
+      handleDeepLink(uri);
+    }
+  });
+  
+  // Handle initial link (app opened from link)
+  appLinks.getInitialLink().then((Uri? initialLink) {
+    if (initialLink != null) {
+      handleDeepLink(initialLink);
+    }
+  });
+}
+
+// Handle deep links
+void handleDeepLink(Uri uri) {
+  // Prevent multiple simultaneous handling of the same link
+  if (_isHandlingDeepLink) return;
+  _isHandlingDeepLink = true;
+  
+  try {
+    // Handle 'websonix://joinaudio' scheme
+    if (uri.scheme == 'websonix' && uri.host == 'joinaudio') {
+      final roomId = uri.queryParameters['roomId'];
+      if (roomId != null) {
+        navigateToAudioRoom(roomId);
+      }
+    }
+    // Handle http/https links
+    else if ((uri.scheme == 'http' || uri.scheme == 'https') && 
+            uri.host == 'www.wbs.com' && 
+            uri.path.startsWith('/joinaudio')) {
+      final roomId = uri.queryParameters['roomId'];
+      if (roomId != null) {
+        navigateToAudioRoom(roomId);
+      }
+    }
+  } finally {
+    // Reset flag after a delay to prevent issues with rapid clicks
+    Future.delayed(Duration(milliseconds: 500), () {
+      _isHandlingDeepLink = false;
+    });
+  }
+}
+
+// Navigate to audio room
+void navigateToAudioRoom(String roomId) {
+  // Check if user is logged in
+  final user = firebase_auth.FirebaseAuth.instance.currentUser;
+  if (user != null) {
+    // User is logged in, navigate to audio room
+    navigatorKey.currentState?.push(
+      MaterialPageRoute(
+        builder: (context) => AudioRoomScreen(initialRoomId: roomId),
+      ),
+    );
+  } else {
+    // User needs to log in first - will handle the deep link after login
+    // Store the roomId for later use
+    prefs.setString('pendingAudioRoomId', roomId);
+    // Navigate to login (handled in _getInitialScreen)
+  }
+}
+
+// Simplified preferences for storing pending deep link
+class SimplePreferences {
+  static String? _pendingAudioRoomId;
+  
+  String? get pendingAudioRoomId => _pendingAudioRoomId;
+  
+  void setString(String key, String value) {
+    if (key == 'pendingAudioRoomId') {
+      _pendingAudioRoomId = value;
+    }
+  }
+  
+  String? getString(String key) {
+    if (key == 'pendingAudioRoomId') {
+      return _pendingAudioRoomId;
+    }
+    return null;
+  }
+  
+  void remove(String key) {
+    if (key == 'pendingAudioRoomId') {
+      _pendingAudioRoomId = null;
+    }
+  }
+}
+
+final SimplePreferences prefs = SimplePreferences();
 
 class MyApp extends StatelessWidget {
   static FirebaseAnalytics analytics = FirebaseAnalytics.instance;
@@ -132,8 +238,19 @@ class MyApp extends StatelessWidget {
       return SplashScreenForSignup();
     } else {
       await _authenticateWithStream(user);
-      // Navigate to Tabs2 after login
-      return SplashScreenForUser(); // Pass the user's email to Tabs2
+      
+      // Check if we have a pending audio room deep link
+      final pendingRoomId = prefs.getString('pendingAudioRoomId');
+      if (pendingRoomId != null) {
+        // Clear the pending roomId
+        prefs.remove('pendingAudioRoomId');
+        
+        // Return the AudioRoomScreen with the pending roomId
+        return AudioRoomScreen(initialRoomId: pendingRoomId);
+      }
+      
+      // No pending deep link, navigate to normal screen
+      return SplashScreenForUser();
     }
   }
 

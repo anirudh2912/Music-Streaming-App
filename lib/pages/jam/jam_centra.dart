@@ -5,9 +5,14 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import 'package:websonix/services/socket_service.dart';
 import 'roulette_service.dart';
+import 'package:flutter/services.dart';
+import 'package:app_links/app_links.dart';
+import 'package:flutter/services.dart';
 
 class AudioRoomScreen extends StatefulWidget {
-  const AudioRoomScreen({super.key});
+  final String? initialRoomId;
+  
+  const AudioRoomScreen({super.key, this.initialRoomId});
 
   @override
   State<AudioRoomScreen> createState() => _AudioRoomScreenState();
@@ -16,10 +21,102 @@ class AudioRoomScreen extends StatefulWidget {
 class _AudioRoomScreenState extends State<AudioRoomScreen> {
   final TextEditingController _roomController = TextEditingController();
   bool isCreatingRoom = false;
+  String? joinRoomId; 
+  bool _isJoiningRoom = false;
+  bool _isJoiningAudioRoom = false;
+
+@override
+void initState() {
+  super.initState();
+  
+  // Only set up deep link handling if not already launched from a deep link
+  if (widget.initialRoomId == null) {
+    _handleIncomingLinks();
+  }
+  
+  // Check if we have an initialRoomId from constructor
+  if (widget.initialRoomId != null) {
+    setState(() {
+      joinRoomId = widget.initialRoomId;
+    });
+    // Auto-join the room if user is logged in
+    // Add a slight delay to avoid multiple join attempts
+    Future.delayed(Duration(milliseconds: 300), () {
+      _checkAndJoinRoom(widget.initialRoomId!);
+    });
+  }
+}
 
 
-  // Create a room and start the audio stream as host
-  Future<void> _createAudioRoom() async {
+void _handleIncomingLinks() {
+  // For links that open the app
+  final appLinks = AppLinks();
+  
+  // Handle app start from link
+  appLinks.getInitialLink().then((Uri? initialLink) {
+    if (initialLink != null) {
+      _handleAppLink(initialLink);
+    }
+  });
+  
+  // Handle links while app is running
+  appLinks.uriLinkStream.listen((Uri? uri) {
+    if (uri != null) {
+      _handleAppLink(uri);
+    }
+  });
+}
+  // Process the incoming link
+  void _handleAppLink(Uri uri) {
+    // Handle 'websonix://joinaudio' scheme
+    if (uri.scheme == 'websonix' && uri.host == 'joinaudio') {
+      // Extract room ID from the path or query parameters
+      final roomId = uri.queryParameters['roomId'];
+      if (roomId != null) {
+        setState(() {
+          joinRoomId = roomId;
+        });
+        // Auto-join if user is already logged in
+        _checkAndJoinRoom(roomId);
+      }
+    }
+    // Handle http/https links
+    else if ((uri.scheme == 'http' || uri.scheme == 'https') && 
+             uri.host == 'www.wbs.com' && 
+             uri.path.startsWith('/joinaudio')) {
+      final roomId = uri.queryParameters['roomId'];
+      if (roomId != null) {
+        setState(() {
+          joinRoomId = roomId;
+        });
+        _checkAndJoinRoom(roomId);
+      }
+    }
+  }
+
+  // Check if user is logged in and join room if so
+Future<void> _checkAndJoinRoom(String roomId) async {
+  if (_isJoiningRoom) return;
+  _isJoiningRoom = true;
+  
+  try {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      // User is logged in, join the room
+      await _joinAudioRoom(roomId);
+    } else {
+      // User needs to log in first
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please log in to join the audio room')),
+      );
+      // Optionally redirect to login page
+    }
+  } finally {
+    _isJoiningRoom = false;
+  }
+}
+
+Future<void> _createAudioRoom() async {
     debugPrint("Inside createAudioRoom function");
     if (_roomController.text.trim().isEmpty) return;
     setState(() => isCreatingRoom = true);
@@ -108,126 +205,152 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
       if (mounted) setState(() => isCreatingRoom = false);
     }
   }
+  
+  // Join a room via its ID (used for deep linking)
+Future<void> _joinAudioRoom(String roomId) async {
+  if (_isJoiningAudioRoom) return;
+  _isJoiningAudioRoom = true;
+    
+    try {
+      // Check if room exists and is active
+      final roomDoc = await FirebaseFirestore.instance
+          .collection('audio_rooms')
+          .doc(roomId)
+          .get();
+          
+      if (!roomDoc.exists || !(roomDoc.data()?['isActive'] ?? false)) {
+        throw Exception("Room does not exist or is not active");
+      }
+      
+      // Join the audio room
+      final client = stream_video.StreamVideo.instance;
+      final call = client.makeCall(
+        callType: stream_video.StreamCallType.audioRoom(),
+        id: roomId,
+      );
 
-  @override
+      // Enable microphone for participants but initially set to disabled
+      call.connectOptions = stream_video.CallConnectOptions(
+        camera: stream_video.TrackOption.disabled(),
+        microphone: stream_video.TrackOption
+            .disabled(), // Initially disabled for participants
+      );
+
+      // Set up permission request handler for participants as well
+      call.onPermissionRequest = (permissionRequest) {
+        debugPrint(
+            'Permission requested: ${permissionRequest.permissions}');
+        // Auto-grant permissions when requested
+        call.grantPermissions(
+          userId: permissionRequest.user.id,
+          permissions:
+              permissionRequest.permissions.toList(),
+        );
+      };
+
+      final joinResult = await call.join();
+      if (joinResult.isSuccess) {
+        debugPrint('Joined audio room: $roomId');
+
+        final socketService = SocketService(); // reuse the singleton
+        socketService.connect();
+        socketService.joinRoom(
+            role: 'listener',
+            roomId: roomId,
+            name: FirebaseAuth.instance.currentUser?.displayName ?? "Anonymous");
+
+        // Update listener count
+        await FirebaseFirestore.instance
+            .collection('audio_rooms')
+            .doc(roomId)
+            .update({
+          'viewerCount': FieldValue.increment(1),
+        });
+
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => AudioStreamView(
+              audioCall: call,
+              roomId: roomId,
+              isHost: false,
+            ),
+          ),
+        );
+      } else {
+        debugPrint('Failed to join audio room: ${joinResult.toString()}');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to join audio room: ${joinResult.toString()}')),
+        );
+      }
+    } catch (e) {
+      debugPrint('Error joining audio room: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error joining audio room: $e')),
+      );
+    }
+    finally {
+    _isJoiningAudioRoom = false;
+  }
+  }
+
+@override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text("Audio Rooms")),
-      body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('audio_rooms')
-            .where('isActive', isEqualTo: true)
-            .snapshots(),
-        builder: (context, snapshot) {
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final rooms = snapshot.data!.docs;
-          return Column(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: TextField(
-                  controller: _roomController,
-                  decoration: const InputDecoration(
-                    hintText: "Enter Music Room Name",
-                    border: OutlineInputBorder(),
+              // Display message if coming from a deep link
+              if (joinRoomId != null)
+                Card(
+                  color: Colors.amber.shade100,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
+                      children: [
+                        Text("Joining Audio Room: $joinRoomId"),
+                        const SizedBox(height: 8),
+                        ElevatedButton(
+                          onPressed: () => _joinAudioRoom(joinRoomId!),
+                          child: const Text("Join Now"),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
+                
+              const SizedBox(height: 20),
+              
+              // Room creation UI
+              const Text(
+                "Create a new audio room",
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _roomController,
+                decoration: const InputDecoration(
+                  hintText: "Enter Music Room Name",
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: isCreatingRoom ? null : _createAudioRoom,
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+                ),
                 child: isCreatingRoom
                     ? const CircularProgressIndicator()
                     : const Text("Create Music Room"),
               ),
-              Expanded(
-                child: ListView.builder(
-                  itemCount: rooms.length,
-                  itemBuilder: (context, index) {
-                    final room = rooms[index];
-                    return ListTile(
-                      title: Text(room['name']),
-                      subtitle: Text("Host: ${room['hostName']}"),
-                      trailing: ElevatedButton(
-                        onPressed: () async {
-                          debugPrint("Inside join room function");
-
-                          // Join the audio room
-                          final client = stream_video.StreamVideo.instance;
-                          final call = client.makeCall(
-                            callType: stream_video.StreamCallType.audioRoom(),
-                            id: room.id,
-                          );
-
-                          // Enable microphone for participants but initially set to disabled
-                          call.connectOptions = stream_video.CallConnectOptions(
-                            camera: stream_video.TrackOption.disabled(),
-                            microphone: stream_video.TrackOption
-                                .disabled(), // Initially disabled for participants
-                          );
-
-                          // Set up permission request handler for participants as well
-                          call.onPermissionRequest = (permissionRequest) {
-                            debugPrint(
-                                'Permission requested: ${permissionRequest.permissions}');
-                            // Auto-grant permissions when requested
-                            call.grantPermissions(
-                              userId: permissionRequest.user.id,
-                              permissions:
-                                  permissionRequest.permissions.toList(),
-                            );
-                          };
-
-                          final joinResult = await call.join();
-                          if (joinResult.isSuccess) {
-                            debugPrint('Joined audio room: ${room.id}');
-
-                            final socketService =
-                                SocketService(); // reuse the singleton
-                            socketService.connect();
-                            socketService.joinRoom(
-                                role: 'listener',
-                                roomId: room.id,
-                                name: "Client");
-
-                            // Update listener count
-                            await FirebaseFirestore.instance
-                                .collection('audio_rooms')
-                                .doc(room.id)
-                                .update({
-                              'viewerCount': FieldValue.increment(1),
-                            });
-
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => AudioStreamView(
-                                  audioCall: call,
-                                  roomId: room.id,
-                                  isHost: false,
-                                ),
-                              ),
-                            );
-                          } else {
-                            debugPrint(
-                                'Failed to join audio room: ${joinResult.toString()}');
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                  content: Text(
-                                      'Failed to join audio room: ${joinResult.toString()}')),
-                            );
-                          }
-                        },
-                        child: const Text("Join"),
-                      ),
-                    );
-                  },
-                ),
-              ),
             ],
-          );
-        },
+          ),
+        ),
       ),
     );
   }
@@ -265,39 +388,118 @@ class _AudioStreamViewState extends State<AudioStreamView> {
   late SocketService _socketService;
   bool _socketInitialized = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _initializeSocketService();
-    _socketService.addRouletteListener(_handleRouletteEvent);
-    // Still keep the room stream for room details (not for audio sync)
-    _roomStream = FirebaseFirestore.instance
-        .collection('audio_rooms')
-        .doc(widget.roomId)
-        .snapshots();
+  // Add this method to the _AudioStreamViewState class
+void _shareRoomLink() {
+  final roomLink = 'websonix://joinaudio?roomId=${widget.roomId}';
+  final webLink = 'https://www.wbs.com/joinaudio?roomId=${widget.roomId}';
+  
+  showDialog(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Share Room'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Share this link with friends to join your audio room:'),
+          const SizedBox(height: 10),
+          InkWell(
+            onTap: () {
+              // Copy to clipboard
+              Clipboard.setData(ClipboardData(text: webLink));
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Link copied to clipboard')),
+              );
+              Navigator.pop(context);
+            },
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.grey[200],
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: Row(
+                children: [
+                  Expanded(child: Text(webLink, style: const TextStyle(fontWeight: FontWeight.bold))),
+                  const Icon(Icons.content_copy),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
+}
 
-    _setupAudioPlayer();
-    _initializeAudio();
-    _checkMicrophoneStatus();
-    _trackRoomParticipants();
+@override
+void initState() {
+  super.initState();
+  _initializeSocketService();
+  _socketService.addRouletteListener(_handleRouletteEvent);
+  // Add a proper definition of _handleIncomingLinks for this class
+  _handleIncomingLinks();
+  // Rest of your existing code...
+  _roomStream = FirebaseFirestore.instance
+      .collection('audio_rooms')
+      .doc(widget.roomId)
+      .snapshots();
 
-    _rouletteService = RouletteService(
+  _setupAudioPlayer();
+  _initializeAudio();
+  _checkMicrophoneStatus();
+  _trackRoomParticipants();
+
+  _rouletteService = RouletteService(
     roomId: widget.roomId,
     onControllerChanged: _handleControllerChanged,
   );
-    debugPrint('Available permissions: ${stream_video.CallPermission.values}');
+  debugPrint('Available permissions: ${stream_video.CallPermission.values}');
 
-    // Set up the permission request handler
-    widget.audioCall.onPermissionRequest = (permissionRequest) {
-      debugPrint(
-          'Permission requested in AudioStreamView: ${permissionRequest.permissions}');
-      // Auto-grant permissions when requested
-      widget.audioCall.grantPermissions(
-        userId: permissionRequest.user.id,
-        permissions: permissionRequest.permissions.toList(),
-      );
-    };
-  }
+  // Set up the permission request handler
+  widget.audioCall.onPermissionRequest = (permissionRequest) {
+    debugPrint(
+        'Permission requested in AudioStreamView: ${permissionRequest.permissions}');
+    // Auto-grant permissions when requested
+    widget.audioCall.grantPermissions(
+      userId: permissionRequest.user.id,
+      permissions: permissionRequest.permissions.toList(),
+    );
+  };
+}
+
+// Add this method to _AudioStreamViewState
+void _handleIncomingLinks() {
+  // For links that open the app
+  final appLinks = AppLinks();
+  
+  // Handle links while app is running - for audio room specifically
+  appLinks.uriLinkStream.listen((Uri? uri) {
+    if (uri != null) {
+      // Check if this is a share link for the current room
+      if ((uri.scheme == 'websonix' && uri.host == 'joinaudio') ||
+          ((uri.scheme == 'http' || uri.scheme == 'https') && 
+           uri.host == 'www.wbs.com' && 
+           uri.path.startsWith('/joinaudio'))) {
+        
+        final roomId = uri.queryParameters['roomId'];
+        if (roomId != null && roomId == widget.roomId) {
+          // Handle share events for the current room
+          _shareRoomLink();
+        }
+      }
+    }
+  });
+}
+
+
+  
 
 void _handleControllerChanged(String userId) {
   final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
@@ -1007,16 +1209,21 @@ void _manuallySelectController(String userId) {
         title:
             Text(widget.isHost ? "Music Room (Host)" : "Music Room (Listener)"),
         actions: [
+              if (widget.isHost)
+      IconButton(
+        icon: const Icon(Icons.share),
+        onPressed: _shareRoomLink,
+      ),
           // Add microphone toggle button in AppBar
-          IconButton(
-            icon: Icon(_isMicEnabled ? Icons.mic : Icons.mic_off),
-            color: _isMicEnabled ? Colors.green : Colors.red,
-            onPressed: _toggleMicrophone,
-          ),
-          IconButton(
-            icon: Icon(widget.isHost ? Icons.call_end : Icons.exit_to_app),
-            color: widget.isHost ? Colors.red : null,
-            onPressed: () async {
+    IconButton(
+      icon: Icon(_isMicEnabled ? Icons.mic : Icons.mic_off),
+      color: _isMicEnabled ? Colors.green : Colors.red,
+      onPressed: _toggleMicrophone,
+    ),
+    IconButton(
+      icon: Icon(widget.isHost ? Icons.call_end : Icons.exit_to_app),
+      color: widget.isHost ? Colors.red : null,
+      onPressed: () async {
               // Stop the audio player
               await _audioPlayer.stop();
               // Leave the call
