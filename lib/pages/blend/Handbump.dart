@@ -8,6 +8,7 @@ import 'package:permission_handler/permission_handler.dart' as perm;
 import 'package:websonix/components/nearby_Search.dart';
 import 'package:websonix/pages/blend/join_blend_screen.dart';
 import 'package:websonix/pages/blend/magnifying_screen.dart';
+import 'package:websonix/pages/blend/blend_screen.dart';
 
 class LocationUpdatePage extends StatefulWidget {
   const LocationUpdatePage({Key? key}) : super(key: key);
@@ -564,7 +565,14 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
               ),
               padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 10),
             ),
-            onPressed: () {},
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const BlendScreen(),
+                ),
+              );
+            },
             child: const Text(
               "Share Link",
               style: TextStyle(color: Colors.purple, fontSize: 16),

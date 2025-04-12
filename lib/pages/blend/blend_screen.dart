@@ -5,8 +5,111 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart';
 
-class BlendScreen extends StatelessWidget {
+class BlendScreen extends StatefulWidget {
   const BlendScreen({super.key});
+
+  @override
+  State<BlendScreen> createState() => _BlendScreenState();
+}
+
+class _BlendScreenState extends State<BlendScreen> {
+  String? _inviteLink;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepareInviteLink();
+    // Automatically generate and copy the invite link when screen loads
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _generateInviteLink(context);
+    });
+  }
+
+    void _prepareInviteLink() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.email)
+          .get()
+          .then((doc) {
+        if (doc.exists) {
+          String username = doc['username'];
+          _inviteLink = 'http://www.wbs.com/joinblend?username=$username';
+          setState(() {}); // Store the link for later use
+        }
+      });
+    }
+  }
+
+   void _showInviteDialog(BuildContext context) {
+    // If link isn't ready yet, prepare it
+    if (_inviteLink == null) {
+      _prepareInviteLink();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Preparing invite link...')),
+      );
+      return;
+    }
+
+     
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          title: Text('Your Invite Link'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Share this link to invite friends to your blend:'),
+              SizedBox(height: 16),
+              Container(
+                padding: EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.grey[200],
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _inviteLink!,
+                        style: TextStyle(fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.copy, color: Colors.pink[300]),
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: _inviteLink!));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Link copied to clipboard!')),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              child: Text('Close'),
+              onPressed: () {
+                Navigator.of(context).pop();
+              },
+            ),
+            TextButton(
+              child: Text('Share'),
+              onPressed: () {
+                // You could add share functionality here
+                Navigator.of(context).pop();
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -116,7 +219,7 @@ class BlendScreen extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               GestureDetector(
-                onTap: () => _generateInviteLink(context),
+                onTap: () => _showInviteDialog(context),
                 child: Container(
                   padding: EdgeInsets.symmetric(horizontal: 30, vertical: 10),
                   decoration: BoxDecoration(
@@ -145,19 +248,72 @@ void _generateInviteLink(BuildContext context) {
   if (user != null) {
     FirebaseFirestore.instance
         .collection('users')
-        .doc(user.email) // Assuming the document ID is the email
+        .doc(user.email)
         .get()
         .then((doc) {
       if (doc.exists) {
         String username = doc['username'];
-  final inviteLink = 'http://www.wbs.com/joinblend?username=$username';
-        Clipboard.setData(ClipboardData(text: inviteLink));
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Invite link copied to clipboard!')),
+        final inviteLink = 'http://www.wbs.com/joinblend?username=$username';
+        
+        // Show dialog instead of directly copying to clipboard
+        showDialog(
+          context: context,
+          builder: (BuildContext context) {
+            return AlertDialog(
+              title: Text('Your Invite Link'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Share this link to invite friends to your blend:'),
+                  SizedBox(height: 16),
+                  Container(
+                    padding: EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.grey[200],
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            inviteLink,
+                            style: TextStyle(fontWeight: FontWeight.w500),
+                          ),
+                        ),
+                        IconButton(
+                          icon: Icon(Icons.copy, color: Colors.pink[300]),
+                          onPressed: () {
+                            Clipboard.setData(ClipboardData(text: inviteLink));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Link copied to clipboard!')),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  child: Text('Close'),
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                  },
+                ),
+                TextButton(
+                  child: Text('Share'),
+                  onPressed: () {
+                    // You could add share functionality here using a package like share_plus
+                    Navigator.of(context).pop();
+                  },
+                ),
+              ],
+            );
+          },
         );
       }
     });
   }
 }
 }
-

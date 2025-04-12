@@ -14,6 +14,7 @@ import 'package:websonix/pages/tabbed_homepage.dart';
 import '../components/premium_button_appbar.dart';
 import 'superListenerScreen.dart';
 import 'package:websonix/pages/blend/Handbump.dart';
+import 'package:websonix/pages/blend/blend_intro_screen.dart';
 
 class TabsScreen extends StatefulWidget {
   final int selectedIndex;
@@ -23,7 +24,6 @@ class TabsScreen extends StatefulWidget {
   @override
   State<TabsScreen> createState() => _TabsScreenState();
 }
-
 
 class _TabsScreenState extends State<TabsScreen> {
   late int _selectedIndex;
@@ -93,7 +93,7 @@ class _TabsScreenState extends State<TabsScreen> {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (context) => const LocationUpdatePage(),
+                          builder: (context) => const BlendIntroScreen(),
                         ),
                       );
                     },
@@ -174,21 +174,19 @@ class _TabsScreenState extends State<TabsScreen> {
             PremiumButton(),
             Padding(
               padding: const EdgeInsets.all(8.0),
-              child: Builder(
-                builder: (context) {
-                  return IconButton(
-                    onPressed: (){
-                      Scaffold.of(context).openEndDrawer(); 
-                      print("prs");
-                    },
-                    icon: Icon(
-                      Icons.person,
-                      color: Colors.white,
-                      size: 32,
-                    ),
-                  );
-                }
-              ),
+              child: Builder(builder: (context) {
+                return IconButton(
+                  onPressed: () {
+                    Scaffold.of(context).openEndDrawer();
+                    print("prs");
+                  },
+                  icon: Icon(
+                    Icons.person,
+                    color: Colors.white,
+                    size: 32,
+                  ),
+                );
+              }),
             ),
           ],
         ),
