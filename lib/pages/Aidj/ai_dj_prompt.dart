@@ -3,10 +3,20 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
+import 'package:just_audio/just_audio.dart';
 import '../../providers/music_player_provider.dart';
 import './song_announcer.dart';
 
 class AIDJScreen extends StatefulWidget {
+  final String initialMood;
+  final String sleepTime;
+
+  const AIDJScreen({
+    Key? key,
+    required this.initialMood,
+    required this.sleepTime,
+  }) : super(key: key);
+
   @override
   _AIDJScreenState createState() => _AIDJScreenState();
 }
@@ -34,132 +44,174 @@ class _AIDJScreenState extends State<AIDJScreen> {
         _resizeToAvoidBottomInset = _focusNode.hasFocus;
       });
     });
+
+    // Add an initial welcome message
     _addMessage(
         "Hi there! I'm your AI DJ. Tell me your mood or which song you'd like to hear today!",
         false);
+
+    // Automatically send the mood to the AI
+    String moodPrompt = "I'm feeling ${widget.initialMood.toLowerCase()}";
+    _addMessage(moodPrompt, true);
+    _sendToAI(moodPrompt);
+
+    // Configure the sleep timer
+    _configureSleepTimer(widget.sleepTime);
   }
 
-Future<void> _playSongFromFirebase(String songName) async {
-  // If already playing or announcing, prevent multiple clicks
-  if (_isPlayingOrAnnouncing) return;
-  
-  try {
-    // Set the flag to prevent multiple clicks
-    setState(() {
-      _isPlayingOrAnnouncing = true;
-    });
-    
-    // Clean up the song name first
-    songName = songName.replaceAll('"', '').replaceAll('"', '').trim();
-    songName = songName.replaceAll(RegExp(r'[,.!?]$'), '').trim();
-    
-    // Map partial names to full names if needed
-    Map<String, String> songNameMap = {
-      'Karma': 'Karma Police',
-      'Video': 'Video Killed the Radio Star',
-      'Kabhi': 'Kabhi Kabhi Aditi',
-      'Bling': 'Bling Bang Bang Born',
-      // Add other mappings as needed
-    };
-    
-    // Check if we need to expand a partial song name
-    songNameMap.forEach((partial, full) {
-      if (songName == partial || songName.startsWith('$partial ')) {
-        songName = full;
+  void _configureSleepTimer(String sleepTime) {
+    // Get the music player provider
+    final musicPlayerProvider =
+        Provider.of<MusicPlayerProvider>(context, listen: false);
+
+    if (sleepTime == 'End of Track') {
+      // Setup listener for current track completion
+      musicPlayerProvider.audioPlayer.playerStateStream.listen((state) {
+        if (state.processingState == ProcessingState.completed) {
+          musicPlayerProvider.stopSong();
+        }
+      });
+      return;
+    } else if (sleepTime == 'Turn off timer') {
+      // Do nothing, no timer
+      return;
+    }
+
+    // Extract minutes from the sleep time string
+    int minutes = int.parse(sleepTime.split(' ')[0]);
+
+    // Set a timer to pause playback after the specified duration
+    Future.delayed(Duration(minutes: minutes), () {
+      if (mounted) {
+        musicPlayerProvider.stopSong();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Sleep timer ended. Playback paused.")),
+        );
       }
     });
-    
-    print('Searching for song with name: $songName');
-    
-    // Show loading indicator
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text("Finding and preparing: $songName")),
-    );
-    
-    // Do the Firestore query early to have data ready
-    final QuerySnapshot songQuery = await FirebaseFirestore.instance
-        .collection('nfts')
-        .where('metadata.name', isEqualTo: songName)
-        .limit(1)
-        .get();
-        
-    DocumentSnapshot? songDocument;
-    String correctSongName = songName;
-    
-    if (songQuery.docs.isNotEmpty) {
-      songDocument = songQuery.docs.first;
-    } else {
-      // Try fuzzy search if exact match not found
-      final QuerySnapshot fuzzyQuery = await FirebaseFirestore.instance
+  }
+
+  Future<void> _playSongFromFirebase(String songName) async {
+    // If already playing or announcing, prevent multiple clicks
+    if (_isPlayingOrAnnouncing) return;
+
+    try {
+      // Set the flag to prevent multiple clicks
+      setState(() {
+        _isPlayingOrAnnouncing = true;
+      });
+
+      // Clean up the song name first
+      songName = songName.replaceAll('"', '').replaceAll('"', '').trim();
+      songName = songName.replaceAll(RegExp(r'[,.!?]$'), '').trim();
+
+      // Map partial names to full names if needed
+      Map<String, String> songNameMap = {
+        'Karma': 'Karma Police',
+        'Video': 'Video Killed the Radio Star',
+        'Kabhi': 'Kabhi Kabhi Aditi',
+        'Bling': 'Bling Bang Bang Born',
+        // Add other mappings as needed
+      };
+
+      // Check if we need to expand a partial song name
+      songNameMap.forEach((partial, full) {
+        if (songName == partial || songName.startsWith('$partial ')) {
+          songName = full;
+        }
+      });
+
+      print('Searching for song with name: $songName');
+
+      // Show loading indicator
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Finding and preparing: $songName")),
+      );
+
+      // Do the Firestore query early to have data ready
+      final QuerySnapshot songQuery = await FirebaseFirestore.instance
           .collection('nfts')
+          .where('metadata.name', isEqualTo: songName)
+          .limit(1)
           .get();
-      
-      // Manual filtering to find closest match
-      for (var doc in fuzzyQuery.docs) {
-        final data = doc.data() as Map<String, dynamic>;
-        final metadata = data['metadata'] as Map<String, dynamic>;
-        String docName = metadata['name'] ?? '';
-        
-        if (docName.toLowerCase().contains(songName.toLowerCase()) ||
-            songName.toLowerCase().contains(docName.toLowerCase())) {
-          songDocument = doc;
-          correctSongName = metadata['name'] ?? songName;
-          break;
+
+      DocumentSnapshot? songDocument;
+      String correctSongName = songName;
+
+      if (songQuery.docs.isNotEmpty) {
+        songDocument = songQuery.docs.first;
+      } else {
+        // Try fuzzy search if exact match not found
+        final QuerySnapshot fuzzyQuery =
+            await FirebaseFirestore.instance.collection('nfts').get();
+
+        // Manual filtering to find closest match
+        for (var doc in fuzzyQuery.docs) {
+          final data = doc.data() as Map<String, dynamic>;
+          final metadata = data['metadata'] as Map<String, dynamic>;
+          String docName = metadata['name'] ?? '';
+
+          if (docName.toLowerCase().contains(songName.toLowerCase()) ||
+              songName.toLowerCase().contains(docName.toLowerCase())) {
+            songDocument = doc;
+            correctSongName = metadata['name'] ?? songName;
+            break;
+          }
         }
       }
-    }
-    
-    if (songDocument == null) {
+
+      if (songDocument == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Song '$songName' not found in database")),
+        );
+        setState(() {
+          _isPlayingOrAnnouncing = false;
+        });
+        return;
+      }
+
+      // First announce the song with TTS and wait for it to complete
+      bool announcementComplete =
+          await _songAnnouncer.announceSong(context, correctSongName);
+
+      // Only play the song AFTER the announcement is complete
+      if (announcementComplete) {
+        final data = songDocument.data() as Map<String, dynamic>;
+        final metadata = data['metadata'] as Map<String, dynamic>;
+
+        String imageUrl = metadata['image'] ?? '';
+        String musicFileUrl = data['musicFileUrl'] ?? '';
+        String artistName = data['artist'] ?? 'WebSoniX';
+
+        // Convert IPFS URL if needed
+        if (imageUrl.startsWith('ipfs://')) {
+          imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+        }
+
+        // Update the MusicPlayerProvider to play the song
+        Provider.of<MusicPlayerProvider>(context, listen: false).playSong(
+          correctSongName,
+          artistName,
+          imageUrl,
+          musicFileUrl,
+        );
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Now playing: $correctSongName")),
+        );
+      }
+    } catch (e) {
+      print('Error playing song: $e');
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Song '$songName' not found in database")),
+        SnackBar(content: Text("Error playing song: $e")),
       );
+    } finally {
+      // Reset the flag when done, regardless of success or failure
       setState(() {
         _isPlayingOrAnnouncing = false;
       });
-      return;
     }
-    
-    // First announce the song with TTS and wait for it to complete
-    bool announcementComplete = await _songAnnouncer.announceSong(context, correctSongName);
-    
-    // Only play the song AFTER the announcement is complete
-    if (announcementComplete) {
-      final data = songDocument.data() as Map<String, dynamic>;
-      final metadata = data['metadata'] as Map<String, dynamic>;
-      
-      String imageUrl = metadata['image'] ?? '';
-      String musicFileUrl = data['musicFileUrl'] ?? '';
-      String artistName = data['artist'] ?? 'WebSoniX';
-      
-      // Convert IPFS URL if needed
-      if (imageUrl.startsWith('ipfs://')) {
-        imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
-      }
-      
-      // Update the MusicPlayerProvider to play the song
-      Provider.of<MusicPlayerProvider>(context, listen: false).playSong(
-        correctSongName,
-        artistName,
-        imageUrl,
-        musicFileUrl,
-      );
-      
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Now playing: $correctSongName")),
-      );
-    }
-  } catch (e) {
-    print('Error playing song: $e');
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text("Error playing song: $e")),
-    );
-  } finally {
-    // Reset the flag when done, regardless of success or failure
-    setState(() {
-      _isPlayingOrAnnouncing = false;
-    });
   }
-}
 
   // Add a new message to the chat
   void _addMessage(String text, bool isUser,

@@ -2,7 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/playlist_detail.dart';
-import 'PlaylistDetailsPage.dart';
 
 class MyLibrary extends StatefulWidget {
   const MyLibrary({super.key});
@@ -347,7 +346,7 @@ Widget _buildMyCollection(BuildContext context) {
             Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (_) => PlaylistDetailsPage(playlist: playlist),
+                builder: (_) => PlaylistDetail(playlist: playlist),
               ),
             );
           },

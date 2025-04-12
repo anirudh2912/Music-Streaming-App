@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:websonix/pages/my_profile/edit_profile_page.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:websonix/pages/library/PlaylistDetailsPage.dart';
+import 'package:websonix/pages/playlist_detail.dart';
 
 class MyProfile extends StatefulWidget {
   const MyProfile({super.key});
@@ -579,7 +579,7 @@ Container(
                                       Navigator.push(
                                         context,
                                         MaterialPageRoute(
-                                          builder: (_) => PlaylistDetailsPage(playlist: playlist),
+                                          builder: (_) => PlaylistDetail(playlist: playlist),
                                         ),
                                       );
                                     },

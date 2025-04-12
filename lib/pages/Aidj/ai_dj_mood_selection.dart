@@ -1,7 +1,7 @@
-
 import 'package:flutter/material.dart';
 import 'package:websonix/components/mood_selection.dart';
 import 'package:websonix/pages/Aidj/ai_dj_prompt.dart';
+import 'package:websonix/components/mood_selection.dart';
 
 class MoodDJScreen extends StatefulWidget {
   @override
@@ -18,6 +18,18 @@ class _MoodDJScreenState extends State<MoodDJScreen> {
   ];
 
   String? selectedMood;
+  String? selectedSleepTime; // Add this variable
+
+  final List<String> sleepTimeOptions = [
+    '5 minutes',
+    '10 minutes',
+    '15 minutes',
+    '30 minutes',
+    '45 minutes',
+    '60 minutes',
+    'End of Track',
+    'Turn off timer'
+  ];
 
   final List<Map<String, String>> songs = List.generate(
     5,
@@ -37,92 +49,135 @@ class _MoodDJScreenState extends State<MoodDJScreen> {
         ),
         elevation: 0,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Row(
-            //   mainAxisAlignment: MainAxisAlignment.spaceAround,
-            //   children: moods.map((mood) {
-            //     return GestureDetector(
-            //       onTap: () {
-            //         setState(() {
-            //           selectedMood = mood['emoji'];
-            //         });
-            //       },
-            //       child: Container(
-            //         decoration: BoxDecoration(
-            //           color: selectedMood == mood['emoji'] ? Colors.pink[200] : Colors.transparent,
-            //           borderRadius: BorderRadius.circular(10),
-            //         ),
-            //         padding: EdgeInsets.all(8),
-            //         child: Text(
-            //           mood['emoji']!,
-            //           style: TextStyle(fontSize: 30),
-            //         ),
-            //       ),
-            //     );
-            //   }).toList(),
-            // ),
-
-            MoodSelector(),
-            SizedBox(height: 20),
-            
-            Center(
-              child: ElevatedButton(
-                onPressed: () {
-                  Navigator.push(context,
-                    MaterialPageRoute(builder: (context) => AIDJScreen()));
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.pinkAccent,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(30),
-                  ),
-                  padding: EdgeInsets.symmetric(horizontal: 40, vertical: 12),
-                ),
-                child: Text(
-                  'Create DJ',
-                  style: TextStyle(fontSize: 18, color: Colors.white),
-                ),
+      body: Container(
+        decoration: BoxDecoration(
+          gradient:
+              LinearGradient(colors: [Color(0xff36215A), Color(0xff7447C0)]),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                "Select you mood",
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold),
               ),
-            ),
+              SizedBox(height: 16),
 
-            SizedBox(height: 20),
-                        Text(
-              "Sad DJ",
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            SizedBox(height: 10),
-            Expanded(
-              child: ListView.builder(
-                itemCount: songs.length,
-                itemBuilder: (context, index) {
-                  return ListTile(
-                    leading: Container(
-                      width: 50,
-                      height: 50,
-                      decoration: BoxDecoration(
+              // Mood selection
+              MoodSelector(
+                onMoodSelected: (mood) {
+                  setState(() {
+                    selectedMood = mood;
+                  });
+                },
+              ),
+
+              SizedBox(height: 32),
+
+              // Sleep timer section
+              Row(
+                children: [
+                  Icon(Icons.access_time_rounded, color: Colors.pinkAccent),
+                  SizedBox(width: 8),
+                  Text(
+                    "Select your sleep time",
+                    style: TextStyle(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(8),
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+
+              SizedBox(height: 16),
+
+              // Sleep time selection
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "Sleep time",
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 16,
                       ),
                     ),
-                    title: Text(
-                      songs[index]['title']!,
-                      style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-                    ),
-                    subtitle: Text(songs[index]['artist']!,style: TextStyle(color: Colors.grey[400]),),
-                    trailing: Icon(Icons.play_arrow, color: Colors.blue, size: 30),
-                  );
-                },
+                    SizedBox(height: 8),
+                    ...sleepTimeOptions
+                        .map((time) => GestureDetector(
+                              onTap: () {
+                                setState(() {
+                                  selectedSleepTime = time;
+                                });
+                              },
+                              child: Container(
+                                width: double.infinity,
+                                padding: EdgeInsets.symmetric(vertical: 12),
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    bottom: BorderSide(
+                                        color: Colors.white24, width: 0.5),
+                                  ),
+                                ),
+                                child: Text(
+                                  time,
+                                  style: TextStyle(
+                                    color: selectedSleepTime == time
+                                        ? Colors.pinkAccent
+                                        : Colors.white,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                              ),
+                            ))
+                        .toList(),
+                  ],
+                ),
               ),
-            ),
-          ],
+
+              Spacer(),
+
+              // Create DJ button
+              Center(
+                child: ElevatedButton(
+                  onPressed: selectedMood != null && selectedSleepTime != null
+                      ? () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => AIDJScreen(
+                                initialMood: selectedMood!,
+                                sleepTime: selectedSleepTime!,
+                              ),
+                            ),
+                          );
+                        }
+                      : null,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.pinkAccent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(30),
+                    ),
+                    padding: EdgeInsets.symmetric(horizontal: 60, vertical: 12),
+                    minimumSize: Size(double.infinity, 50),
+                  ),
+                  child: Text(
+                    'Create DJ',
+                    style: TextStyle(fontSize: 18, color: Colors.white),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
-
-
