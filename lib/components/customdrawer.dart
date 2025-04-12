@@ -7,6 +7,8 @@ import 'package:websonix/pages/reward/reward.dart';
 import 'package:websonix/pages/reward/superartist.dart';
 import 'package:websonix/pages/reward/superfan.dart';
 import 'package:websonix/pages/setttings/settings_page.dart';
+import 'package:websonix/pages/Recent.dart';
+import 'package:websonix/pages/reward/becomesuperfan.dart';
 
 class Customdrawer extends StatefulWidget {
   const Customdrawer({super.key});
@@ -115,7 +117,7 @@ class _CustomdrawerState extends State<Customdrawer> {
                           decorationColor: Colors.white,
                           fontSize: 18,
                           fontWeight: FontWeight.w500)),
-                  onTap: () {},
+                  onTap: () {Navigator.push(context,MaterialPageRoute(builder: (context) => RecentHistoryPage(),));},
                 ),
                 ListTile(
                   title: Text("Super Fan",
@@ -134,7 +136,7 @@ class _CustomdrawerState extends State<Customdrawer> {
                           fontSize: 18,
                           fontWeight: FontWeight.w500)),
                   onTap: () {
-                    Navigator.push(context,MaterialPageRoute(builder: (context) =>  SuperfanPage(),));
+                    Navigator.push(context,MaterialPageRoute(builder: (context) =>  BecomesuperfanPage(),));
                   },
                 ),
                 ListTile(
@@ -149,7 +151,7 @@ class _CustomdrawerState extends State<Customdrawer> {
                     Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (context) => SuperartistPage(),
+                          builder: (context) => Yourartist(),
                         ));
                   },
                 ),

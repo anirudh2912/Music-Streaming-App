@@ -140,14 +140,6 @@ class BecomesuperfanPage extends StatelessWidget {
                                 ),
                               );
                             })),
-                            SizedBox(height:15 ,),
-                    Text(
-                      "Your Favorite Artist",
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 20),
-                    ),
                     GridView.builder(
                       physics: NeverScrollableScrollPhysics(),
                       itemCount: 8,

@@ -1,91 +1,173 @@
 import 'package:flutter/material.dart';
-import 'package:gradient_txt/gradient_text.dart';
+import 'package:websonix/components/customdrawer.dart';
 
-class SuperartistPage extends StatefulWidget {
-  const SuperartistPage({super.key});
-
-  @override
-  State<SuperartistPage> createState() => _SuperartistPageState();
-}
-
-class _SuperartistPageState extends State<SuperartistPage> {
-  final List<Map<String, String>> artists = [
-    {'name': 'Travis Scott', 'fans': '5.2M'},
-    {'name': 'One Direction', 'fans': '8M'},
-    {'name': 'A R Rahman', 'fans': '6M'},
-    {'name': 'Arijit Singh', 'fans': '3.5M'},
-  ];
+class Yourartist extends StatelessWidget {
+  Yourartist({super.key});
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(height: 25,),
-            Text(
-              'My SuperArtists',
-              style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w600),
+      key: _scaffoldKey,
+      endDrawer: Customdrawer(),
+      appBar: AppBar(
+        leadingWidth: 150,
+        toolbarHeight: 70,
+        backgroundColor: Color(0xFF140A20),
+        leading: Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 8, left: 8),
+          child: Row(
+            children: [
+              Image.asset(
+                'lib/assets/logo.png',
+                fit: BoxFit.fitHeight, // Replace with your actual logo path
+                // height: 30,
+              ),
+              Image.asset(
+                'lib/assets/websonix.png',
+                fit: BoxFit.contain, // Replace with your actual logo path
+                height: 14,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          Text(
+            'Premium',
+            style: TextStyle(color: Colors.white),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(8.0),
+            child: IconButton(
+              icon: Icon(Icons.person, color: Colors.white),
+              onPressed: () {
+                _scaffoldKey.currentState?.openEndDrawer();
+                print("prssed");
+              },
             ),
-            SizedBox(
-              height: 25,
-            ),
-            Expanded(
-              child: ListView.builder(
-                itemCount: artists.length,
-                itemBuilder: (context, index) {
-                  return Container(
-                    margin: EdgeInsets.only(bottom: 17),
-                    decoration: BoxDecoration(
-                        border: Border(
-                            bottom: BorderSide(
-                                color: Color.fromRGBO(255, 255, 255, 0.25))),
-                        borderRadius: BorderRadius.circular(15),
-                        gradient: LinearGradient(colors: [
-                          Color.fromRGBO(54, 33, 90, 1),
-                          Color.fromRGBO(116, 71, 192, 1)
-                        ])),
-                    child: ListTile(
-                      contentPadding: EdgeInsets.all(15),
-                      title: Text(
-                        '${artists[index]['name']} - ${artists[index]['fans']} fans',
-                        style: TextStyle(
-                            fontSize: 22,
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700),
-                      ),
-                      trailing: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Color.fromRGBO(253, 182, 60, 1),
-                          shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(10), // Rounded corners
-                          ),
-                        ),
-                        onPressed: () {
-                          
-                        },
-                        child: GradientText(
-                            text: 'SuperFan',
-                            gradient: const LinearGradient(
-                              colors: [
-                                Color(0xFFD71944),
-                                Color(0xFF5326C1),
-                              ],
-                            ),
-                            style: TextStyle(
-                                fontSize: 15, fontWeight: FontWeight.w600)),
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        child: Padding(
+          padding: EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text.rich(
+                TextSpan(
+                  text: 'Your ',
+                  style: TextStyle(
+                      fontSize: 25,
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600),
+                  children: <TextSpan>[
+                    TextSpan(
+                      text: 'SuperArtist',
+                      style: TextStyle(
+                        fontSize: 25,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.yellow,
                       ),
                     ),
-                  );
-                },
+                  ],
+                ),
               ),
-            ),
-          ],
+              SizedBox(height: 10),
+              SizedBox(height: 20),
+              Text(
+                'Access your perks',
+                style: TextStyle(
+                    fontSize: 25,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white),
+              ),
+              SizedBox(height: 10,),
+              Padding(
+                padding: EdgeInsets.all(8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "Your Favorite Artist",
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 20),
+                    ),
+                    SizedBox(
+                        height: 140,
+                        width: 500, // Adjust height as needed
+                        child: ListView.builder(
+                            scrollDirection: Axis.horizontal,
+                            shrinkWrap:
+                                true, // Allows ListView to be constrained inside a Column
+                            physics: BouncingScrollPhysics(),
+                            itemCount: 8,
+                            itemBuilder: (context, index) {
+                              return Container(
+                                margin: EdgeInsets.only(right: 20),
+                                child: Column(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 50,
+                                      backgroundImage:
+                                          AssetImage('lib/assets/singer.jpeg'),
+                                    ),
+                                    SizedBox(height: 5),
+                                    Text(
+                                      'Salena',
+                                      style: TextStyle(
+                                          color: Colors.white, fontSize: 12),
+                                    ),
+                                    Text(
+                                      'Artist',
+                                      style: TextStyle(
+                                          color: Colors.grey, fontSize: 10),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            })),
+                    GridView.builder(
+                      physics: NeverScrollableScrollPhysics(),
+                      itemCount: 8,
+                      shrinkWrap: true,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          mainAxisExtent: 140,
+                          mainAxisSpacing: 5,
+                          crossAxisSpacing: 5,
+                          crossAxisCount: 3),
+                      itemBuilder: (BuildContext context, int index) {
+                        return Container(
+                          // margin: EdgeInsets.only(right: 20),
+                          child: Column(
+                            children: [
+                              CircleAvatar(
+                                radius: 50,
+                                backgroundImage:
+                                    AssetImage('lib/assets/singer.jpeg'),
+                              ),
+                              SizedBox(height: 5),
+                              Text(
+                                'Salena',
+                                style: TextStyle(
+                                    color: Colors.white, fontSize: 12),
+                              ),
+                              Text(
+                                'Artist',
+                                style:
+                                    TextStyle(color: Colors.grey, fontSize: 10),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              )
+            ],
+          ),
         ),
       ),
     );
