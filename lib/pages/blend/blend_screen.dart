@@ -4,6 +4,7 @@ import 'package:websonix/pages/blend/join_blend_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 class BlendScreen extends StatefulWidget {
   const BlendScreen({super.key});
@@ -19,40 +20,78 @@ class _BlendScreenState extends State<BlendScreen> {
   void initState() {
     super.initState();
     _prepareInviteLink();
-    // Automatically generate and copy the invite link when screen loads
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _generateInviteLink(context);
-    });
+    // Removing the automatic dialog on screen load
+    // This was causing a second dialog to appear and was confusing
+    // WidgetsBinding.instance.addPostFrameCallback((_) {
+    //   _generateInviteLink(context);
+    // });
   }
 
-    void _prepareInviteLink() {
+  void _prepareInviteLink() {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
       FirebaseFirestore.instance
           .collection('users')
-          .doc(user.email)
+          .doc(user.uid)
           .get()
           .then((doc) {
-        if (doc.exists) {
+        if (doc.exists && doc.data()!.containsKey('username')) {
           String username = doc['username'];
           _inviteLink = 'http://www.wbs.com/joinblend?username=$username';
           setState(() {}); // Store the link for later use
+        } else {
+          print("User document doesn't exist or doesn't have username field");
         }
+      }).catchError((error) {
+        print("Error fetching user data: $error");
       });
     }
   }
 
-   void _showInviteDialog(BuildContext context) {
-    // If link isn't ready yet, prepare it
+  void _showInviteDialog(BuildContext context) {
+    // If link isn't ready yet, prepare it and show dialog when ready
     if (_inviteLink == null) {
-      _prepareInviteLink();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Preparing invite link...')),
-      );
-      return;
-    }
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        // Show loading indicator
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Preparing invite link...')),
+        );
 
-     
+        // Get username and show dialog when ready
+        FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .get()
+            .then((doc) {
+          if (doc.exists && doc.data()!.containsKey('username')) {
+            String username = doc['username'];
+            setState(() {
+              _inviteLink = 'http://www.wbs.com/joinblend?username=$username';
+            });
+            // Now show the dialog with the link
+            _displayInviteLinkDialog(context);
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Could not find your username.')),
+            );
+          }
+        }).catchError((error) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Error: Could not prepare invite link.')),
+          );
+          print("Error: $error");
+        });
+        return;
+      }
+    } else {
+      // Link is already prepared, show dialog directly
+      _displayInviteLinkDialog(context);
+    }
+  }
+
+  // New helper method to actually display the dialog
+  void _displayInviteLinkDialog(BuildContext context) {
     showDialog(
       context: context,
       builder: (BuildContext context) {
@@ -98,11 +137,19 @@ class _BlendScreenState extends State<BlendScreen> {
                 Navigator.of(context).pop();
               },
             ),
-            TextButton(
-              child: Text('Share'),
+            ElevatedButton.icon(
+              icon: Icon(Icons.share, size: 18),
+              label: Text('Share'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.pink[300],
+                foregroundColor: Colors.white,
+              ),
               onPressed: () {
-                // You could add share functionality here
+                // Close the dialog first
                 Navigator.of(context).pop();
+
+                // Then directly share the link without navigating to preview
+                _shareInviteLink();
               },
             ),
           ],
@@ -111,6 +158,23 @@ class _BlendScreenState extends State<BlendScreen> {
     );
   }
 
+  // Add this new method to directly share the link
+  void _shareInviteLink() {
+    if (_inviteLink != null) {
+      // Create a meaningful share message
+      final String shareMessage = 'Join my Blend on Websonix! ' +
+          'We can discover music together based on our music taste. ' +
+          'Click here to join: $_inviteLink';
+
+      // Launch the share dialog without showing a preview first
+      Share.share(
+        shareMessage,
+        subject: 'Join my Websonix Blend!',
+      );
+    }
+  }
+
+  // Skip the dialog completely and just share directly when Invite is tapped
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -219,7 +283,7 @@ class _BlendScreenState extends State<BlendScreen> {
               ),
               const SizedBox(height: 20),
               GestureDetector(
-                onTap: () => _showInviteDialog(context),
+                onTap: () => _shareInviteDirectly(context),
                 child: Container(
                   padding: EdgeInsets.symmetric(horizontal: 30, vertical: 10),
                   decoration: BoxDecoration(
@@ -243,77 +307,137 @@ class _BlendScreenState extends State<BlendScreen> {
     );
   }
 
-void _generateInviteLink(BuildContext context) {
-  final user = FirebaseAuth.instance.currentUser;
-  if (user != null) {
-    FirebaseFirestore.instance
-        .collection('users')
-        .doc(user.email)
-        .get()
-        .then((doc) {
-      if (doc.exists) {
-        String username = doc['username'];
-        final inviteLink = 'http://www.wbs.com/joinblend?username=$username';
-        
-        // Show dialog instead of directly copying to clipboard
-        showDialog(
-          context: context,
-          builder: (BuildContext context) {
-            return AlertDialog(
-              title: Text('Your Invite Link'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('Share this link to invite friends to your blend:'),
-                  SizedBox(height: 16),
-                  Container(
-                    padding: EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.grey[200],
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            inviteLink,
-                            style: TextStyle(fontWeight: FontWeight.w500),
+  // New method to directly share without showing a dialog first
+  void _shareInviteDirectly(BuildContext context) {
+    if (_inviteLink == null) {
+      // Show loading indicator
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Preparing invite link...')),
+      );
+
+      // Prepare link and share when ready
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .get()
+            .then((doc) {
+          if (doc.exists && doc.data()!.containsKey('username')) {
+            String username = doc['username'];
+            setState(() {
+              _inviteLink = 'http://www.wbs.com/joinblend?username=$username';
+            });
+            // Now share the prepared link
+            _shareInviteLink();
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Could not find your username.')),
+            );
+          }
+        }).catchError((error) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Error: Could not prepare invite link.')),
+          );
+          print("Error: $error");
+        });
+      }
+    } else {
+      // Link is already prepared, share directly
+      _shareInviteLink();
+    }
+  }
+
+  void _generateInviteLink(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get()
+          .then((doc) {
+        if (doc.exists) {
+          String username = doc['username'];
+          final inviteLink = 'http://www.wbs.com/joinblend?username=$username';
+
+          // Show dialog instead of directly copying to clipboard
+          showDialog(
+            context: context,
+            builder: (BuildContext context) {
+              return AlertDialog(
+                title: Text('Your Invite Link'),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('Share this link to invite friends to your blend:'),
+                    SizedBox(height: 16),
+                    Container(
+                      padding: EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.grey[200],
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              inviteLink,
+                              style: TextStyle(fontWeight: FontWeight.w500),
+                            ),
                           ),
-                        ),
-                        IconButton(
-                          icon: Icon(Icons.copy, color: Colors.pink[300]),
-                          onPressed: () {
-                            Clipboard.setData(ClipboardData(text: inviteLink));
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Link copied to clipboard!')),
-                            );
-                          },
-                        ),
-                      ],
+                          IconButton(
+                            icon: Icon(Icons.copy, color: Colors.pink[300]),
+                            onPressed: () {
+                              Clipboard.setData(
+                                  ClipboardData(text: inviteLink));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                    content: Text('Link copied to clipboard!')),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
                     ),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    child: Text('Close'),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                    },
+                  ),
+                  ElevatedButton.icon(
+                    icon: Icon(Icons.share, size: 18),
+                    label: Text('Share'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.pink[300],
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: () {
+                      // Close the dialog first
+                      Navigator.of(context).pop();
+
+                      // Then share the link using share_plus
+                      final String shareMessage = 'Join my Blend on Websonix! ' +
+                          'We can discover music together based on our music taste. ' +
+                          'Click here to join: $inviteLink';
+
+                      Share.share(
+                        shareMessage,
+                        subject: 'Join my Websonix Blend!',
+                      );
+                    },
                   ),
                 ],
-              ),
-              actions: [
-                TextButton(
-                  child: Text('Close'),
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                  },
-                ),
-                TextButton(
-                  child: Text('Share'),
-                  onPressed: () {
-                    // You could add share functionality here using a package like share_plus
-                    Navigator.of(context).pop();
-                  },
-                ),
-              ],
-            );
-          },
-        );
-      }
-    });
+              );
+            },
+          );
+        }
+      }).catchError((error) {
+        print("Error generating invite link: $error");
+      });
+    }
   }
-}
 }

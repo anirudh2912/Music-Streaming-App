@@ -21,6 +21,8 @@ import 'package:websonix/pages/blend/join_blend_screen.dart';
 import 'package:websonix/services/notification_service.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:websonix/pages/jam/jam_centra.dart';
+import 'package:websonix/pages/shared_profile_view.dart';
+import 'package:websonix/providers/playlist_manager.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
@@ -42,6 +44,8 @@ Future<void> main() async {
     ),
   );
 
+  final playlistManager = PlaylistManager();
+
   // Initialize deep link handling early
   setupDeepLinkHandling();
 
@@ -50,6 +54,7 @@ Future<void> main() async {
       providers: [
         ChangeNotifierProvider(
             create: (_) => MusicPlayerProvider(audioHandler)),
+        Provider.value(value: playlistManager),
       ],
       child: const MyApp(),
     ),
@@ -91,13 +96,38 @@ void handleDeepLink(Uri uri) {
         navigateToAudioRoom(roomId);
       }
     }
+    // Handle 'websonix://joinblend' scheme
+    else if (uri.scheme == 'websonix' && uri.host == 'joinblend') {
+      final username = uri.queryParameters['username'];
+      if (username != null) {
+        navigateToBlendProfile(username);
+      }
+    }
+    // Handle 'websonix://profile' scheme
+    else if (uri.scheme == 'websonix' && uri.host == 'profile') {
+      final username = uri.queryParameters['username'];
+      if (username != null) {
+        navigateToUserProfile(username);
+      }
+    }
     // Handle http/https links
     else if ((uri.scheme == 'http' || uri.scheme == 'https') &&
-        uri.host == 'www.wbs.com' &&
-        uri.path.startsWith('/joinaudio')) {
-      final roomId = uri.queryParameters['roomId'];
-      if (roomId != null) {
-        navigateToAudioRoom(roomId);
+        uri.host == 'www.wbs.com') {
+      if (uri.path.startsWith('/joinaudio')) {
+        final roomId = uri.queryParameters['roomId'];
+        if (roomId != null) {
+          navigateToAudioRoom(roomId);
+        }
+      } else if (uri.path.startsWith('/joinblend')) {
+        final username = uri.queryParameters['username'];
+        if (username != null) {
+          navigateToBlendProfile(username);
+        }
+      } else if (uri.path.startsWith('/profile')) {
+        final username = uri.queryParameters['username'];
+        if (username != null) {
+          navigateToUserProfile(username);
+        }
       }
     }
   } finally {
@@ -124,6 +154,42 @@ void navigateToAudioRoom(String roomId) {
     // Store the roomId for later use
     prefs.setString('pendingAudioRoomId', roomId);
     // Navigate to login (handled in _getInitialScreen)
+  }
+}
+
+// Add this new function to navigate to blend profile
+void navigateToBlendProfile(String username) {
+  // Check if user is logged in
+  final user = firebase_auth.FirebaseAuth.instance.currentUser;
+  if (user != null) {
+    // User is logged in, navigate to shared profile
+    navigatorKey.currentState?.push(
+      MaterialPageRoute(
+        builder: (context) => SharedProfileView(username: username),
+      ),
+    );
+  } else {
+    // User needs to log in first
+    prefs.setString('pendingBlendUsername', username);
+    // Will navigate after login
+  }
+}
+
+// Add a new function to navigate to user profile
+void navigateToUserProfile(String username) {
+  // Check if user is logged in
+  final user = firebase_auth.FirebaseAuth.instance.currentUser;
+  if (user != null) {
+    // User is logged in, navigate to shared profile
+    navigatorKey.currentState?.push(
+      MaterialPageRoute(
+        builder: (context) => SharedProfileView(username: username),
+      ),
+    );
+  } else {
+    // User needs to log in first
+    prefs.setString('pendingProfileUsername', username);
+    // Will navigate after login
   }
 }
 
@@ -246,6 +312,26 @@ class MyApp extends StatelessWidget {
 
         // Return the AudioRoomScreen with the pending roomId
         return AudioRoomScreen(initialRoomId: pendingRoomId);
+      }
+
+      // Check if we have a pending blend username
+      final pendingBlendUsername = prefs.getString('pendingBlendUsername');
+      if (pendingBlendUsername != null) {
+        // Clear the pending username
+        prefs.remove('pendingBlendUsername');
+
+        // Return the JoinBlendScreen with the pending username
+        return JoinBlendScreen(username: pendingBlendUsername);
+      }
+
+      // Check if we have a pending profile username
+      final pendingProfileUsername = prefs.getString('pendingProfileUsername');
+      if (pendingProfileUsername != null) {
+        // Clear the pending username
+        prefs.remove('pendingProfileUsername');
+
+        // Return the SharedProfileView with the pending username
+        return SharedProfileView(username: pendingProfileUsername);
       }
 
       // No pending deep link, navigate to normal screen

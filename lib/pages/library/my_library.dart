@@ -107,7 +107,6 @@ class _MyLibraryState extends State<MyLibrary> {
         return PlaylistView(playlists: playlists);
     }
   }
-
 }
 
 class SongsView extends StatelessWidget {
@@ -209,23 +208,22 @@ class PlaylistView extends StatelessWidget {
 
   const PlaylistView({super.key, required this.playlists});
 
-@override
-Widget build(BuildContext context) {
-  return SingleChildScrollView(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildSectionHeader('Recently Played'),
-        _buildPlaylistGrid(2),
-        _buildSectionHeader('My Collection'),
-        _buildMyCollection(context), // Pass context here
-        _buildLikedSongsSection(),
-        SizedBox(height: 16),
-      ],
-    ),
-  );
-}
-
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildSectionHeader('Recently Played'),
+          _buildPlaylistGrid(2),
+          _buildSectionHeader('My Collection'),
+          _buildMyCollection(context), // Pass context here
+          _buildLikedSongsSection(),
+          SizedBox(height: 16),
+        ],
+      ),
+    );
+  }
 
   Widget _buildSectionHeader(String title) {
     return Padding(
@@ -266,96 +264,100 @@ Widget build(BuildContext context) {
   }
 
   Future<String> fetchFirstSongImage(List<dynamic> songIds) async {
-  if (songIds.isEmpty) return 'lib/assets/default.jpg'; // Fallback image
-  final String firstSongId = songIds.first.toString();
-  final DocumentSnapshot songDoc = await FirebaseFirestore.instance
-      .collection('nfts')
-      .doc(firstSongId)
-      .get();
+    if (songIds.isEmpty)
+      return 'lib/assets/chaleya.png'; // Changed to match MyProfile default
 
-  if (songDoc.exists) {
-    final data = songDoc.data() as Map<String, dynamic>;
-    final Map<String, dynamic>? metadata = data['metadata'] as Map<String, dynamic>?;
-    String imageUrl = metadata?['image'] ?? 'lib/assets/default.jpg';
-    if (imageUrl.startsWith('ipfs://')) {
-      imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+    try {
+      final String firstSongId = songIds.first.toString();
+      final DocumentSnapshot songDoc = await FirebaseFirestore.instance
+          .collection('nfts')
+          .doc(firstSongId)
+          .get();
+
+      if (songDoc.exists) {
+        final data = songDoc.data() as Map<String, dynamic>;
+        final Map<String, dynamic>? metadata =
+            data['metadata'] as Map<String, dynamic>?;
+        String imageUrl = metadata?['image'] ?? 'lib/assets/chaleya.png';
+        if (imageUrl.startsWith('ipfs://')) {
+          imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+        }
+        return imageUrl;
+      }
+    } catch (e) {
+      print("Error fetching song image: $e");
     }
-    return imageUrl;
-  } else {
-    return 'lib/assets/default.jpg';
+
+    return 'lib/assets/chaleya.png'; // Return the default image if anything fails
   }
-}
 
+  Widget _buildMyCollection(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var playlist in playlists)
+          ListTile(
+            leading: FutureBuilder<String>(
+              future: fetchFirstSongImage(playlist['songs']),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return Container(
+                    width: 50,
+                    height: 50,
+                    color: Colors.grey.shade300,
+                    child: const Center(
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  );
+                }
 
-Widget _buildMyCollection(BuildContext context) {
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      for (var playlist in playlists)
-        ListTile(
-          leading: FutureBuilder<String>(
-            future: fetchFirstSongImage(playlist['songs']),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return Container(
-                  width: 50,
-                  height: 50,
-                  color: Colors.grey.shade300,
-                  child: const Center(
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
+                // Use Image.asset as fallback for any error or null data
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: snapshot.hasData && snapshot.data != null
+                      ? Image.network(
+                          snapshot.data!,
+                          width: 50,
+                          height: 50,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) {
+                            return Image.asset(
+                              'lib/assets/chaleya.png',
+                              width: 50,
+                              height: 50,
+                              fit: BoxFit.cover,
+                            );
+                          },
+                        )
+                      : Image.asset(
+                          'lib/assets/chaleya.png',
+                          width: 50,
+                          height: 50,
+                          fit: BoxFit.cover,
+                        ),
                 );
-              }
-              if (snapshot.hasError || snapshot.data == null) {
-                return Container(
-                  width: 50,
-                  height: 50,
-                  color: Colors.grey,
-                  child: const Icon(Icons.error),
-                );
-              }
-              // Use Image.network since the URL may be remote (e.g., from IPFS)
-              return ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.network(
-                  snapshot.data!,
-                  width: 50,
-                  height: 50,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) {
-                    return Container(
-                      width: 50,
-                      height: 50,
-                      color: Colors.grey,
-                      child: const Icon(Icons.error),
-                    );
-                  },
+              },
+            ),
+            title: Text(
+              playlist['name'],
+              style: const TextStyle(color: Colors.white),
+            ),
+            subtitle: Text(
+              'Playlist | ${playlist['songs'].length} songs',
+              style: const TextStyle(color: Colors.grey),
+            ),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => PlaylistDetail(playlist: playlist),
                 ),
               );
             },
           ),
-          title: Text(
-            playlist['name'], // Display the playlist name
-            style: const TextStyle(color: Colors.white),
-          ),
-          subtitle: Text(
-            'Playlist | ${playlist['songs'].length} songs', // Example subtitle
-            style: const TextStyle(color: Colors.grey),
-          ),
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => PlaylistDetail(playlist: playlist),
-              ),
-            );
-          },
-        ),
-    ],
-  );
-}
-
-
+      ],
+    );
+  }
 
   Widget _buildLikedSongsSection() {
     return Column(

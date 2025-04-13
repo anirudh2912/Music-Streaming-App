@@ -3,6 +3,8 @@ import 'package:websonix/pages/my_profile/edit_profile_page.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:websonix/pages/playlist_detail.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:websonix/pages/shared_profile_view.dart';
 
 class MyProfile extends StatefulWidget {
   const MyProfile({super.key});
@@ -17,14 +19,14 @@ class _MyProfileState extends State<MyProfile> {
   List<Map<String, dynamic>> playlists = [];
   bool isLoading = true;
   String profileImageUrl = "";
-  
+
   @override
   void initState() {
     super.initState();
     fetchUserData();
     fetchUserPlaylists();
   }
-  
+
   Future<void> fetchUserData() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
@@ -59,7 +61,7 @@ class _MyProfileState extends State<MyProfile> {
       }
     }
   }
-  
+
   Future<void> fetchUserPlaylists() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
@@ -84,11 +86,11 @@ class _MyProfileState extends State<MyProfile> {
       }
     }
   }
-  
+
   // Helper function to fetch song image for a playlist
   Future<String> fetchFirstSongImage(List<dynamic> songIds) async {
     if (songIds.isEmpty) return 'lib/assets/chaleya.png'; // Fallback image
-    
+
     try {
       final String firstSongId = songIds.first.toString();
       final DocumentSnapshot songDoc = await FirebaseFirestore.instance
@@ -98,7 +100,8 @@ class _MyProfileState extends State<MyProfile> {
 
       if (songDoc.exists) {
         final data = songDoc.data() as Map<String, dynamic>;
-        final Map<String, dynamic>? metadata = data['metadata'] as Map<String, dynamic>?;
+        final Map<String, dynamic>? metadata =
+            data['metadata'] as Map<String, dynamic>?;
         String imageUrl = metadata?['image'] ?? 'lib/assets/chaleya.png';
         if (imageUrl.startsWith('ipfs://')) {
           imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
@@ -108,10 +111,10 @@ class _MyProfileState extends State<MyProfile> {
     } catch (e) {
       print("Error fetching song image: $e");
     }
-    
+
     return 'lib/assets/chaleya.png';
   }
-  
+
   @override
   Widget build(BuildContext context) {
     void showOptionsBottomSheet() {
@@ -133,45 +136,49 @@ class _MyProfileState extends State<MyProfile> {
                   child: Row(
                     children: [
                       // Avatar circle with first letter of name
-Container(
-  width: 40,
-  height: 40,
-  decoration: BoxDecoration(
-    color: profileImageUrl.isEmpty ? Color(0xFFFF8A80) : null,
-    shape: BoxShape.circle,
-  ),
-  child: profileImageUrl.isNotEmpty 
-      ? ClipOval(
-          child: Image.network(
-            profileImageUrl,
-            width: 40,
-            height: 40,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              return Center(
-                child: Text(
-                  name.isNotEmpty ? name[0].toUpperCase() : "A",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              );
-            },
-          ),
-        )
-      : Center(
-          child: Text(
-            name.isNotEmpty ? name[0].toUpperCase() : "A",
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-),
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: profileImageUrl.isEmpty
+                              ? Color(0xFFFF8A80)
+                              : null,
+                          shape: BoxShape.circle,
+                        ),
+                        child: profileImageUrl.isNotEmpty
+                            ? ClipOval(
+                                child: Image.network(
+                                  profileImageUrl,
+                                  width: 40,
+                                  height: 40,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (context, error, stackTrace) {
+                                    return Center(
+                                      child: Text(
+                                        name.isNotEmpty
+                                            ? name[0].toUpperCase()
+                                            : "A",
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              )
+                            : Center(
+                                child: Text(
+                                  name.isNotEmpty ? name[0].toUpperCase() : "A",
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                      ),
                       SizedBox(width: 12),
                       Text(
                         name,
@@ -203,7 +210,7 @@ Container(
                   ),
                   onTap: () {
                     Navigator.pop(context);
-                    // Implement share functionality
+                    _shareProfileLink();
                   },
                 ),
                 // Show Spotify Code option
@@ -229,7 +236,7 @@ Container(
         },
       );
     }
-    
+
     void showColorPickerBottomSheet() {
       final List<Color> colorOptions = [
         Color(0xFFE57373), // Default red
@@ -241,7 +248,7 @@ Container(
         Color(0xFFFF8A65), // Deep Orange
         Color(0xFF9575CD), // Deep Purple
       ];
-      
+
       showModalBottomSheet(
         context: context,
         backgroundColor: Colors.grey[900],
@@ -285,7 +292,8 @@ Container(
                           shape: BoxShape.circle,
                           border: Border.all(
                             color: Colors.white,
-                            width: colorOptions[index] == topGradientColor ? 2 : 0,
+                            width:
+                                colorOptions[index] == topGradientColor ? 2 : 0,
                           ),
                         ),
                       ),
@@ -338,54 +346,61 @@ Container(
                         ],
                       ),
                     ),
-                    
+
                     // Profile section
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 24.0),
                       child: Row(
                         children: [
                           // Avatar circle with first letter of name
-Container( 
-  width: 80,
-  height: 80,
-  decoration: BoxDecoration(
-    color: profileImageUrl.isEmpty ? topGradientColor : null,
-    shape: BoxShape.circle,
-  ),
-  child: profileImageUrl.isNotEmpty 
-      ? ClipOval(
-          child: Image.network(
-            profileImageUrl,
-            width: 80,
-            height: 80,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              return Center(
-                child: Text(
-                  name.isNotEmpty ? name[0].toUpperCase() : "A",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 36,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              );
-            },
-          ),
-        )
-      : Center(
-          child: Text(
-            name.isNotEmpty ? name[0].toUpperCase() : "A",
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 36,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-),
+                          Container(
+                            width: 80,
+                            height: 80,
+                            decoration: BoxDecoration(
+                              color: profileImageUrl.isEmpty
+                                  ? topGradientColor
+                                  : null,
+                              shape: BoxShape.circle,
+                            ),
+                            child: profileImageUrl.isNotEmpty
+                                ? ClipOval(
+                                    child: Image.network(
+                                      profileImageUrl,
+                                      width: 80,
+                                      height: 80,
+                                      fit: BoxFit.cover,
+                                      errorBuilder:
+                                          (context, error, stackTrace) {
+                                        return Center(
+                                          child: Text(
+                                            name.isNotEmpty
+                                                ? name[0].toUpperCase()
+                                                : "A",
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 36,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  )
+                                : Center(
+                                    child: Text(
+                                      name.isNotEmpty
+                                          ? name[0].toUpperCase()
+                                          : "A",
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 36,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                          ),
                           SizedBox(width: 20),
-                          
+
                           // Username and stats
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -445,40 +460,43 @@ Container(
                         ],
                       ),
                     ),
-                    
+
                     // Edit and options buttons
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16.0, horizontal: 24.0),
+                      padding: const EdgeInsets.symmetric(
+                          vertical: 16.0, horizontal: 24.0),
                       child: Row(
                         children: [
                           GestureDetector(
                             onTap: () {
                               Navigator.push(
-                                context, 
+                                context,
                                 MaterialPageRoute(
                                   builder: (context) => EditProfilePage(
                                     color: topGradientColor,
                                     initialName: name,
                                     onNameChanged: (newName) async {
-                                      final user = FirebaseAuth.instance.currentUser;
+                                      final user =
+                                          FirebaseAuth.instance.currentUser;
                                       if (user != null) {
-                                           await FirebaseFirestore.instance
-                                              .collection('users')
-                                              .doc(user.uid)
-                                              .set({'username': newName}, SetOptions(merge: true));
+                                        await FirebaseFirestore.instance
+                                            .collection('users')
+                                            .doc(user.uid)
+                                            .set({'username': newName},
+                                                SetOptions(merge: true));
                                       }
                                       setState(() {
                                         name = newName;
                                       });
                                       // Update the name in Firestore here
-
                                     },
                                   ),
                                 ),
                               );
                             },
                             child: Container(
-                              padding: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                              padding: EdgeInsets.symmetric(
+                                  horizontal: 20, vertical: 8),
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(20),
                                 border: Border.all(color: Colors.white70),
@@ -500,7 +518,7 @@ Container(
                         ],
                       ),
                     ),
-                    
+
                     // Playlist label
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 24.0),
@@ -516,10 +534,13 @@ Container(
                         ),
                       ),
                     ),
-                    
+
                     // Add song button
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 16,),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 8.0,
+                        horizontal: 16,
+                      ),
                       child: GestureDetector(
                         onTap: () {
                           // Add a new playlist
@@ -534,7 +555,8 @@ Container(
                                 width: 56,
                                 height: 56,
                                 color: Colors.grey[800],
-                                child: Icon(Icons.add, color: Colors.white70, size: 32),  
+                                child: Icon(Icons.add,
+                                    color: Colors.white70, size: 32),
                               ),
                             ),
                             SizedBox(width: 12),
@@ -557,7 +579,7 @@ Container(
                         ),
                       ),
                     ),
-                    
+
                     // Playlist list
                     Expanded(
                       child: playlists.isEmpty
@@ -573,13 +595,16 @@ Container(
                               itemBuilder: (context, index) {
                                 final playlist = playlists[index];
                                 return Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 8.0),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 8.0),
                                   child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
                                     onTap: () {
                                       Navigator.push(
                                         context,
                                         MaterialPageRoute(
-                                          builder: (_) => PlaylistDetail(playlist: playlist),
+                                          builder: (_) => PlaylistDetail(
+                                              playlist: playlist),
                                         ),
                                       );
                                     },
@@ -587,24 +612,35 @@ Container(
                                       children: [
                                         // Playlist image
                                         FutureBuilder<String>(
-                                          future: fetchFirstSongImage(playlist['songs']),
+                                          future: fetchFirstSongImage(
+                                              playlist['songs']),
                                           builder: (context, snapshot) {
                                             return ClipRRect(
-                                              borderRadius: BorderRadius.circular(4),
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
                                               child: Container(
                                                 width: 56,
                                                 height: 56,
                                                 color: Colors.grey[800],
-                                                child: snapshot.connectionState == ConnectionState.waiting
-                                                    ? Center(child: CircularProgressIndicator(strokeWidth: 2))
+                                                child: snapshot
+                                                            .connectionState ==
+                                                        ConnectionState.waiting
+                                                    ? Center(
+                                                        child:
+                                                            CircularProgressIndicator(
+                                                                strokeWidth: 2))
                                                     : snapshot.hasData
                                                         ? Image.network(
                                                             snapshot.data!,
                                                             fit: BoxFit.cover,
-                                                            errorBuilder: (context, error, stackTrace) {
-                                                              return Image.asset(
+                                                            errorBuilder:
+                                                                (context, error,
+                                                                    stackTrace) {
+                                                              return Image
+                                                                  .asset(
                                                                 'lib/assets/chaleya.png',
-                                                                fit: BoxFit.cover,
+                                                                fit: BoxFit
+                                                                    .cover,
                                                               );
                                                             },
                                                           )
@@ -620,7 +656,8 @@ Container(
                                         // Playlist info
                                         Expanded(
                                           child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
                                             children: [
                                               Text(
                                                 playlist['name'],
@@ -654,5 +691,31 @@ Container(
         ),
       ),
     );
+  }
+
+  void _shareProfileLink() {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(
+                  'Error: You need to be logged in to share your profile')),
+        );
+        return;
+      }
+
+      // Create deep link URL with the username
+      final deepLink = 'websonix://profile?username=$name';
+      final webLink = 'http://www.wbs.com/profile?username=$name';
+
+      // Share the link
+      final String message = 'Check out my WebSoniX profile! $webLink';
+      Share.share(message, subject: 'WebSoniX Profile');
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error sharing profile: $e')),
+      );
+    }
   }
 }
