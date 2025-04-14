@@ -1,9 +1,44 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/components/customdrawer.dart';
+import 'package:websonix/pages/buy_superfan/superfandescription.dart';
 
-class BecomesuperfanPage extends StatelessWidget {
-  BecomesuperfanPage({super.key});
+class BecomesuperfanPage extends StatefulWidget {
+  const BecomesuperfanPage({super.key});
+
+  @override
+  State<BecomesuperfanPage> createState() => _BecomesuperfanPageState();
+}
+
+class _BecomesuperfanPageState extends State<BecomesuperfanPage> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  int? selectedArtistIndex;
+
+  void selectArtist(int index) {
+    setState(() {
+      selectedArtistIndex = index;
+    });
+  }
+
+  void navigateToArtistDetails() {
+    if (selectedArtistIndex != null) {
+      // Navigate to artist details page
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => SuperfandescriptionPage(image: '')
+        ),
+      );
+    } else {
+      // Show message to select an artist first
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Please select an artist first'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -41,7 +76,7 @@ class BecomesuperfanPage extends StatelessWidget {
               icon: Icon(Icons.person, color: Colors.white),
               onPressed: () {
                 _scaffoldKey.currentState?.openEndDrawer();
-                print("prssed");
+                print("pressed");
               },
             ),
           ),
@@ -111,32 +146,49 @@ class BecomesuperfanPage extends StatelessWidget {
                         width: 500, // Adjust height as needed
                         child: ListView.builder(
                             scrollDirection: Axis.horizontal,
-                            shrinkWrap:
-                                true, // Allows ListView to be constrained inside a Column
+                            shrinkWrap: true,
                             physics: BouncingScrollPhysics(),
                             itemCount: 8,
                             itemBuilder: (context, index) {
-                              return Container(
-                                margin: EdgeInsets.only(right: 20),
-                                child: Column(
-                                  children: [
-                                    CircleAvatar(
-                                      radius: 50,
-                                      backgroundImage:
-                                          AssetImage('lib/assets/singer.jpeg'),
-                                    ),
-                                    SizedBox(height: 5),
-                                    Text(
-                                      'Salena',
-                                      style: TextStyle(
-                                          color: Colors.white, fontSize: 12),
-                                    ),
-                                    Text(
-                                      'Artist',
-                                      style: TextStyle(
-                                          color: Colors.grey, fontSize: 10),
-                                    ),
-                                  ],
+                              bool isSelected = selectedArtistIndex == index;
+                              return GestureDetector(
+                                onTap: () => selectArtist(index),
+                                child: Container(
+                                  margin: EdgeInsets.only(right: 20),
+                                  child: Column(
+                                    children: [
+                                      Container(
+                                        decoration: isSelected
+                                            ? BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                border: Border.all(
+                                                  color: Colors.yellow,
+                                                  width: 3,
+                                                ),
+                                              )
+                                            : null,
+                                        child: CircleAvatar(
+                                          radius: isSelected ? 47 : 50,
+                                          backgroundImage:
+                                              AssetImage('lib/assets/singer.jpeg'),
+                                        ),
+                                      ),
+                                      SizedBox(height: 5),
+                                      Text(
+                                        'Salena',
+                                        style: TextStyle(
+                                            color: isSelected
+                                                ? Colors.yellow
+                                                : Colors.white,
+                                            fontSize: 12),
+                                      ),
+                                      Text(
+                                        'Artist',
+                                        style: TextStyle(
+                                            color: Colors.grey, fontSize: 10),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               );
                             })),
@@ -150,27 +202,46 @@ class BecomesuperfanPage extends StatelessWidget {
                           crossAxisSpacing: 5,
                           crossAxisCount: 3),
                       itemBuilder: (BuildContext context, int index) {
-                        return Container(
-                          // margin: EdgeInsets.only(right: 20),
-                          child: Column(
-                            children: [
-                              CircleAvatar(
-                                radius: 50,
-                                backgroundImage:
-                                    AssetImage('lib/assets/singer.jpeg'),
-                              ),
-                              SizedBox(height: 5),
-                              Text(
-                                'Salena',
-                                style: TextStyle(
-                                    color: Colors.white, fontSize: 12),
-                              ),
-                              Text(
-                                'Artist',
-                                style:
-                                    TextStyle(color: Colors.grey, fontSize: 10),
-                              ),
-                            ],
+                        // Offset the index by 8 to create a different set of indices
+                        int actualIndex = index + 8;
+                        bool isSelected = selectedArtistIndex == actualIndex;
+                        return GestureDetector(
+                          onTap: () => selectArtist(actualIndex),
+                          child: Container(
+                            child: Column(
+                              children: [
+                                Container(
+                                  decoration: isSelected
+                                      ? BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: Colors.yellow,
+                                            width: 3,
+                                          ),
+                                        )
+                                      : null,
+                                  child: CircleAvatar(
+                                    radius: isSelected ? 47 : 50,
+                                    backgroundImage:
+                                        AssetImage('lib/assets/singer.jpeg'),
+                                  ),
+                                ),
+                                SizedBox(height: 5),
+                                Text(
+                                  'Salena',
+                                  style: TextStyle(
+                                      color: isSelected
+                                          ? Colors.yellow
+                                          : Colors.white,
+                                      fontSize: 12),
+                                ),
+                                Text(
+                                  'Artist',
+                                  style:
+                                      TextStyle(color: Colors.grey, fontSize: 10),
+                                ),
+                              ],
+                            ),
                           ),
                         );
                       },
@@ -190,7 +261,7 @@ class BecomesuperfanPage extends StatelessWidget {
                           child: ElevatedButton(
                               style: ElevatedButton.styleFrom(
                                   backgroundColor: Colors.transparent),
-                              onPressed: () {},
+                              onPressed: navigateToArtistDetails,
                               child: Center(
                                 child: Text(
                                   "Continue",

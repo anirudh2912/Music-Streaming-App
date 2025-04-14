@@ -107,10 +107,7 @@ class _RewardPageState extends State<RewardPage> {
                 ],
               ),
               SizedBox(height: 15),
-              Container(
-                height: screenSize.height - 200, // Adjust height as needed
-                child: _getSelectedSection(),
-              ),
+              _getSelectedSection(),
             ],
           ),
         ),

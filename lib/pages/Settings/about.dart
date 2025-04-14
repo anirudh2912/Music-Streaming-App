@@ -21,7 +21,7 @@ class AboutScreen extends StatelessWidget {
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
           onPressed: () {
-            // Handle back navigation
+            Navigator.pop(context);
           },
         ),
       ),

@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/login/signup.dart';
 import 'package:websonix/pages/my_profile/my_profile.dart';
+import 'package:websonix/pages/new_releases.dart';
 import 'package:websonix/pages/reward/reward.dart';
 import 'package:websonix/pages/reward/superartist.dart';
 import 'package:websonix/pages/reward/superfan.dart';
@@ -175,7 +176,11 @@ class _CustomdrawerState extends State<Customdrawer> {
                           color: Colors.white,
                           fontSize: 25,
                           fontWeight: FontWeight.w700)),
-                  onTap: () {},
+                  onTap: () {
+                    Navigator.push(context, MaterialPageRoute(builder: (context) {
+                      return const NewReleasesScreen();
+                    }));
+                  },
                 ),
                 ListTile(
                   title: Text("Settings",

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:websonix/pages/reward/order_confirmation_screen.dart';
+import 'package:websonix/pages/buy_superfan/superfan_order_confirmation_screen.dart';
+import 'package:websonix/pages/live_events/order_confirmation_screen.dart';
+import 'package:websonix/pages/reward/nft_order_confirmation_screen.dart';
 
-class NFTPaymentScreen extends StatefulWidget {
+class NftPaymentScreen extends StatefulWidget {
   final String image;
   final String nftName;
   final String collectionName;
@@ -9,7 +11,7 @@ class NFTPaymentScreen extends StatefulWidget {
   final String deliveryTime;
   final double price;
 
-  const NFTPaymentScreen({
+  const NftPaymentScreen({
     super.key,
     this.image = 'assets/nft_yin_yang.png',
     this.nftName = 'NFT Collection',
@@ -20,10 +22,10 @@ class NFTPaymentScreen extends StatefulWidget {
   });
 
   @override
-  _NFTPaymentScreenState createState() => _NFTPaymentScreenState();
+  _NftPaymentScreenState createState() => _NftPaymentScreenState();
 }
 
-class _NFTPaymentScreenState extends State<NFTPaymentScreen> {
+class _NftPaymentScreenState extends State<NftPaymentScreen> {
   String? selectedPaymentMethod;
   String? selectedCardType;
 
@@ -207,7 +209,7 @@ class _NFTPaymentScreenState extends State<NFTPaymentScreen> {
               child: ElevatedButton(
                 onPressed: () {
                   // Handle payment submission
-                  Navigator.push(context, MaterialPageRoute(builder: (context) =>  OrderConfirmationScreen() ,));
+                  Navigator.push(context, MaterialPageRoute(builder: (context) =>  NFTOrderConfirmationScreen() ,));
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.black,

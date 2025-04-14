@@ -40,7 +40,7 @@ class _DataSavingOfflineScreenState extends State<DataSavingOfflineScreen> {
         ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () {
+          onPressed: () {Navigator.pop(context);
             // Handle back navigation
           },
         ),

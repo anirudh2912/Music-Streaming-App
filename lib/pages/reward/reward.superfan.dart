@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:websonix/pages/reward/nftdescription.dart';
+import 'package:websonix/pages/reward/nft_description_page.dart';
 
 class Superfan extends StatefulWidget {
   const Superfan({super.key});
@@ -126,7 +126,7 @@ class _SuperfanState extends State<Superfan> {
                                     Navigator.push(
                                       context,
                                       MaterialPageRoute(
-                                        builder: (context) => const NftdescriptionPage(),
+                                        builder: (context) => const NftDescriptionPage(),
                                       ),
                                     );
                                   },

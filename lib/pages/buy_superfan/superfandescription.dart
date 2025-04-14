@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:readmore/readmore.dart';
-import 'package:websonix/pages/reward/nft_payment_screen.dart';
+import 'package:websonix/pages/buy_superfan/superfan_payment_screen.dart';
 
-class NftdescriptionPage extends StatefulWidget {
-  const NftdescriptionPage({super.key});
+class SuperfandescriptionPage extends StatefulWidget {
+  final String image;
+  const SuperfandescriptionPage({super.key, required this.image});
 
   @override
-  State<NftdescriptionPage> createState() => _NftdescriptionPageState();
+  State<SuperfandescriptionPage> createState() => _SuperfandescriptionPageState();
 }
 
-class _NftdescriptionPageState extends State<NftdescriptionPage> {
+class _SuperfandescriptionPageState extends State<SuperfandescriptionPage> {
   List<String> text = [
     "Exclusive Content",
     "Live in Concert",
@@ -33,7 +34,7 @@ class _NftdescriptionPageState extends State<NftdescriptionPage> {
         backgroundColor: Colors.transparent,
         centerTitle: true,
         title: Text(
-          "NFT Collection",
+          "Super Fan",
           style: TextStyle(fontSize: 30, fontWeight: FontWeight.w600),
         ),
         leading: IconButton(
@@ -66,7 +67,7 @@ class _NftdescriptionPageState extends State<NftdescriptionPage> {
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(10),
                               image: DecorationImage(
-                                image: AssetImage("lib/assets/nft/dazed.png"),
+                                image: NetworkImage(widget.image),
                                 fit: BoxFit.cover,
                               ),
                             ),
@@ -75,14 +76,7 @@ class _NftdescriptionPageState extends State<NftdescriptionPage> {
                         SizedBox(
                           height: 10,
                         ),
-                        Text(
-                          "Crookie Pass",
-                          style: TextStyle(
-                            fontSize: screenSize.width < 400 ? 18 : 22,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
+                        
                       ],
                     ),
                   ),
@@ -117,7 +111,7 @@ class _NftdescriptionPageState extends State<NftdescriptionPage> {
                 ),
               ),
               ReadMoreText(
-                'The user interface of the app is quite interactive. I was able to navigate and make purchases seamlessly.Great job!',
+                "As a Super Fan, you’ll get exclusive access to behind-the-scenes content, early access to new releases, special live sessions, and personalized shoutouts from your favorite artist. Show your unwavering support, connect with other fans, and be part of an inner circle that celebrates the artist’s journey every step of the way!",
                 trimLines: 2,
                 trimMode: TrimMode.Line,
                 trimExpandedText: ' Less',
@@ -134,7 +128,7 @@ class _NftdescriptionPageState extends State<NftdescriptionPage> {
               ),
               SizedBox(height: 10),
               Text(
-                "Perks of holding this Collection",
+                "Perks of becoming a Superfan",
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
@@ -167,13 +161,10 @@ class _NftdescriptionPageState extends State<NftdescriptionPage> {
                     Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (context) => NFTPaymentScreen(
-                            nftName: "Crookie Pass",
-                            collectionName: "Dazed",
-                            deliveryDate: "24th October 2025",
-                            deliveryTime: "12:00 PM",
+                          builder: (context) => SuperfanPaymentScreen(
+                            
                             price: 34,
-                            image: "lib/assets/nft/dazed.png",
+                            image: widget.image,
                           ),
                         ));
                   },

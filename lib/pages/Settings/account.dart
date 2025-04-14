@@ -61,7 +61,7 @@ class AccountScreen extends StatelessWidget {
               ],
             ),
             onTap: () {
-              // Navigate to account details screen
+              Navigator.pop(context);
             },
           ),
           Divider(color: Color.fromRGBO(73, 73, 73, 1), thickness: 1),
