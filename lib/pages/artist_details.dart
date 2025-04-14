@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:websonix/components/artist_bio.dart';
 import 'package:websonix/components/artist_crowdfunding.dart';
 import 'package:provider/provider.dart';
+import 'package:websonix/pages/buy_superfan/superfandescription.dart';
 import 'package:websonix/providers/music_player_provider.dart';
 
 class ArtistDetails extends StatefulWidget {
@@ -100,7 +101,15 @@ class _ArtistDetailsState extends State<ArtistDetails> {
                             children: [
                               _buildButton("Tip Now", Icons.attach_money),
                               SizedBox(width: 8),
-                              _buildButton("SuperFan", null),
+                              GestureDetector(
+                                onTap :() {
+                                 Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => SuperfandescriptionPage(image: widget.artistImage,),
+                                  ), );
+                                },
+                                child: _buildButton("SuperFan", null)),
                             ],
                           ),
                         ],
