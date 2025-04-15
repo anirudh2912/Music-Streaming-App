@@ -8,10 +8,11 @@ import 'roulette_service.dart';
 import 'package:flutter/services.dart';
 import 'package:app_links/app_links.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 class AudioRoomScreen extends StatefulWidget {
   final String? initialRoomId;
-  
+
   const AudioRoomScreen({super.key, this.initialRoomId});
 
   @override
@@ -21,51 +22,51 @@ class AudioRoomScreen extends StatefulWidget {
 class _AudioRoomScreenState extends State<AudioRoomScreen> {
   final TextEditingController _roomController = TextEditingController();
   bool isCreatingRoom = false;
-  String? joinRoomId; 
+  String? joinRoomId;
   bool _isJoiningRoom = false;
   bool _isJoiningAudioRoom = false;
 
-@override
-void initState() {
-  super.initState();
-  
-  // Only set up deep link handling if not already launched from a deep link
-  if (widget.initialRoomId == null) {
-    _handleIncomingLinks();
-  }
-  
-  // Check if we have an initialRoomId from constructor
-  if (widget.initialRoomId != null) {
-    setState(() {
-      joinRoomId = widget.initialRoomId;
-    });
-    // Auto-join the room if user is logged in
-    // Add a slight delay to avoid multiple join attempts
-    Future.delayed(Duration(milliseconds: 300), () {
-      _checkAndJoinRoom(widget.initialRoomId!);
-    });
-  }
-}
+  @override
+  void initState() {
+    super.initState();
 
+    // Only set up deep link handling if not already launched from a deep link
+    if (widget.initialRoomId == null) {
+      _handleIncomingLinks();
+    }
 
-void _handleIncomingLinks() {
-  // For links that open the app
-  final appLinks = AppLinks();
-  
-  // Handle app start from link
-  appLinks.getInitialLink().then((Uri? initialLink) {
-    if (initialLink != null) {
-      _handleAppLink(initialLink);
+    // Check if we have an initialRoomId from constructor
+    if (widget.initialRoomId != null) {
+      setState(() {
+        joinRoomId = widget.initialRoomId;
+      });
+      // Auto-join the room if user is logged in
+      // Add a slight delay to avoid multiple join attempts
+      Future.delayed(Duration(milliseconds: 300), () {
+        _checkAndJoinRoom(widget.initialRoomId!);
+      });
     }
-  });
-  
-  // Handle links while app is running
-  appLinks.uriLinkStream.listen((Uri? uri) {
-    if (uri != null) {
-      _handleAppLink(uri);
-    }
-  });
-}
+  }
+
+  void _handleIncomingLinks() {
+    // For links that open the app
+    final appLinks = AppLinks();
+
+    // Handle app start from link
+    appLinks.getInitialLink().then((Uri? initialLink) {
+      if (initialLink != null) {
+        _handleAppLink(initialLink);
+      }
+    });
+
+    // Handle links while app is running
+    appLinks.uriLinkStream.listen((Uri? uri) {
+      if (uri != null) {
+        _handleAppLink(uri);
+      }
+    });
+  }
+
   // Process the incoming link
   void _handleAppLink(Uri uri) {
     // Handle 'websonix://joinaudio' scheme
@@ -81,9 +82,9 @@ void _handleIncomingLinks() {
       }
     }
     // Handle http/https links
-    else if ((uri.scheme == 'http' || uri.scheme == 'https') && 
-             uri.host == 'www.wbs.com' && 
-             uri.path.startsWith('/joinaudio')) {
+    else if ((uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host == 'www.wbs.com' &&
+        uri.path.startsWith('/joinaudio')) {
       final roomId = uri.queryParameters['roomId'];
       if (roomId != null) {
         setState(() {
@@ -95,28 +96,28 @@ void _handleIncomingLinks() {
   }
 
   // Check if user is logged in and join room if so
-Future<void> _checkAndJoinRoom(String roomId) async {
-  if (_isJoiningRoom) return;
-  _isJoiningRoom = true;
-  
-  try {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      // User is logged in, join the room
-      await _joinAudioRoom(roomId);
-    } else {
-      // User needs to log in first
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please log in to join the audio room')),
-      );
-      // Optionally redirect to login page
-    }
-  } finally {
-    _isJoiningRoom = false;
-  }
-}
+  Future<void> _checkAndJoinRoom(String roomId) async {
+    if (_isJoiningRoom) return;
+    _isJoiningRoom = true;
 
-Future<void> _createAudioRoom() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        // User is logged in, join the room
+        await _joinAudioRoom(roomId);
+      } else {
+        // User needs to log in first
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please log in to join the audio room')),
+        );
+        // Optionally redirect to login page
+      }
+    } finally {
+      _isJoiningRoom = false;
+    }
+  }
+
+  Future<void> _createAudioRoom() async {
     debugPrint("Inside createAudioRoom function");
     if (_roomController.text.trim().isEmpty) return;
     setState(() => isCreatingRoom = true);
@@ -186,6 +187,7 @@ Future<void> _createAudioRoom() async {
               audioCall: call,
               roomId: roomRef.id,
               isHost: true,
+              roomName: _roomController.text.trim(),
             ),
           ),
         );
@@ -205,23 +207,23 @@ Future<void> _createAudioRoom() async {
       if (mounted) setState(() => isCreatingRoom = false);
     }
   }
-  
+
   // Join a room via its ID (used for deep linking)
-Future<void> _joinAudioRoom(String roomId) async {
-  if (_isJoiningAudioRoom) return;
-  _isJoiningAudioRoom = true;
-    
+  Future<void> _joinAudioRoom(String roomId) async {
+    if (_isJoiningAudioRoom) return;
+    _isJoiningAudioRoom = true;
+
     try {
       // Check if room exists and is active
       final roomDoc = await FirebaseFirestore.instance
           .collection('audio_rooms')
           .doc(roomId)
           .get();
-          
+
       if (!roomDoc.exists || !(roomDoc.data()?['isActive'] ?? false)) {
         throw Exception("Room does not exist or is not active");
       }
-      
+
       // Join the audio room
       final client = stream_video.StreamVideo.instance;
       final call = client.makeCall(
@@ -238,13 +240,11 @@ Future<void> _joinAudioRoom(String roomId) async {
 
       // Set up permission request handler for participants as well
       call.onPermissionRequest = (permissionRequest) {
-        debugPrint(
-            'Permission requested: ${permissionRequest.permissions}');
+        debugPrint('Permission requested: ${permissionRequest.permissions}');
         // Auto-grant permissions when requested
         call.grantPermissions(
           userId: permissionRequest.user.id,
-          permissions:
-              permissionRequest.permissions.toList(),
+          permissions: permissionRequest.permissions.toList(),
         );
       };
 
@@ -254,10 +254,12 @@ Future<void> _joinAudioRoom(String roomId) async {
 
         final socketService = SocketService(); // reuse the singleton
         socketService.connect();
+        final roomName = roomDoc.data()?['name'] ?? 'Music Room';
         socketService.joinRoom(
             role: 'listener',
             roomId: roomId,
-            name: FirebaseAuth.instance.currentUser?.displayName ?? "Anonymous");
+            name:
+                FirebaseAuth.instance.currentUser?.displayName ?? "Anonymous");
 
         // Update listener count
         await FirebaseFirestore.instance
@@ -274,13 +276,16 @@ Future<void> _joinAudioRoom(String roomId) async {
               audioCall: call,
               roomId: roomId,
               isHost: false,
+              roomName: roomName,
             ),
           ),
         );
       } else {
         debugPrint('Failed to join audio room: ${joinResult.toString()}');
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to join audio room: ${joinResult.toString()}')),
+          SnackBar(
+              content:
+                  Text('Failed to join audio room: ${joinResult.toString()}')),
         );
       }
     } catch (e) {
@@ -288,13 +293,12 @@ Future<void> _joinAudioRoom(String roomId) async {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Error joining audio room: $e')),
       );
+    } finally {
+      _isJoiningAudioRoom = false;
     }
-    finally {
-    _isJoiningAudioRoom = false;
-  }
   }
 
-@override
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text("Audio Rooms")),
@@ -322,9 +326,9 @@ Future<void> _joinAudioRoom(String roomId) async {
                     ),
                   ),
                 ),
-                
+
               const SizedBox(height: 20),
-              
+
               // Room creation UI
               const Text(
                 "Create a new audio room",
@@ -342,7 +346,8 @@ Future<void> _joinAudioRoom(String roomId) async {
               ElevatedButton(
                 onPressed: isCreatingRoom ? null : _createAudioRoom,
                 style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
                 ),
                 child: isCreatingRoom
                     ? const CircularProgressIndicator()
@@ -360,12 +365,14 @@ class AudioStreamView extends StatefulWidget {
   final stream_video.Call audioCall;
   final String roomId;
   final bool isHost;
+  final String roomName;
 
   const AudioStreamView({
     super.key,
     required this.audioCall,
     required this.roomId,
     required this.isHost,
+    required this.roomName,
   });
 
   @override
@@ -375,8 +382,9 @@ class AudioStreamView extends StatefulWidget {
 class _AudioStreamViewState extends State<AudioStreamView> {
   late RouletteService _rouletteService;
   bool _isRouletteActive = false;
-  String _currentControllerId = '';
+  String? _currentControllerId;
   bool _hasRouletteControl = false;
+  String _currentControllerName = "Host";
   final AudioPlayer _audioPlayer = AudioPlayer();
   Duration _lastSyncTime = Duration.zero;
   bool _isPlaying = false;
@@ -387,277 +395,270 @@ class _AudioStreamViewState extends State<AudioStreamView> {
   bool _isMicEnabled = false;
   late SocketService _socketService;
   bool _socketInitialized = false;
+  String? _currentDJName;
+  void Function(Map<String, dynamic>)? _rouletteListener;
 
-  // Add this method to the _AudioStreamViewState class
-void _shareRoomLink() {
-  final roomLink = 'websonix://joinaudio?roomId=${widget.roomId}';
-  final webLink = 'https://www.wbs.com/joinaudio?roomId=${widget.roomId}';
-  
-  showDialog(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Share Room'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Share this link with friends to join your audio room:'),
-          const SizedBox(height: 10),
-          InkWell(
-            onTap: () {
-              // Copy to clipboard
-              Clipboard.setData(ClipboardData(text: webLink));
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Link copied to clipboard')),
-              );
-              Navigator.pop(context);
-            },
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.grey[200],
-                borderRadius: BorderRadius.circular(5),
-              ),
-              child: Row(
-                children: [
-                  Expanded(child: Text(webLink, style: const TextStyle(fontWeight: FontWeight.bold))),
-                  const Icon(Icons.content_copy),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-      ],
-    ),
-  );
-}
+  @override
+  void initState() {
+    super.initState();
+    _initializeSocketService();
+    _initializeSocketListeners();
+    _socketService.addRouletteListener(_handleRouletteEvent);
+    // Add a proper definition of _handleIncomingLinks for this class
+    _handleIncomingLinks();
+    // Rest of your existing code...
+    _roomStream = FirebaseFirestore.instance
+        .collection('audio_rooms')
+        .doc(widget.roomId)
+        .snapshots();
 
-@override
-void initState() {
-  super.initState();
-  _initializeSocketService();
-  _socketService.addRouletteListener(_handleRouletteEvent);
-  // Add a proper definition of _handleIncomingLinks for this class
-  _handleIncomingLinks();
-  // Rest of your existing code...
-  _roomStream = FirebaseFirestore.instance
-      .collection('audio_rooms')
-      .doc(widget.roomId)
-      .snapshots();
+    _setupAudioPlayer();
+    _initializeAudio();
+    _checkMicrophoneStatus();
+    _trackRoomParticipants();
 
-  _setupAudioPlayer();
-  _initializeAudio();
-  _checkMicrophoneStatus();
-  _trackRoomParticipants();
-
-  _rouletteService = RouletteService(
-    roomId: widget.roomId,
-    onControllerChanged: _handleControllerChanged,
-  );
-  debugPrint('Available permissions: ${stream_video.CallPermission.values}');
-
-  // Set up the permission request handler
-  widget.audioCall.onPermissionRequest = (permissionRequest) {
-    debugPrint(
-        'Permission requested in AudioStreamView: ${permissionRequest.permissions}');
-    // Auto-grant permissions when requested
-    widget.audioCall.grantPermissions(
-      userId: permissionRequest.user.id,
-      permissions: permissionRequest.permissions.toList(),
+    _rouletteService = RouletteService(
+      roomId: widget.roomId,
+      onControllerChanged: _handleControllerChanged,
     );
-  };
-}
 
-// Add this method to _AudioStreamViewState
-void _handleIncomingLinks() {
-  // For links that open the app
-  final appLinks = AppLinks();
-  
-  // Handle links while app is running - for audio room specifically
-  appLinks.uriLinkStream.listen((Uri? uri) {
-    if (uri != null) {
-      // Check if this is a share link for the current room
-      if ((uri.scheme == 'websonix' && uri.host == 'joinaudio') ||
-          ((uri.scheme == 'http' || uri.scheme == 'https') && 
-           uri.host == 'www.wbs.com' && 
-           uri.path.startsWith('/joinaudio'))) {
-        
-        final roomId = uri.queryParameters['roomId'];
-        if (roomId != null && roomId == widget.roomId) {
-          // Handle share events for the current room
-          _shareRoomLink();
+    _setupSocketListeners();
+
+    // If host, initialize with control
+    if (widget.isHost) {
+      _hasRouletteControl = true;
+      _currentControllerId = widget.isHost
+          ? FirebaseAuth.instance.currentUser!.uid
+          : null; // Use ! to assert non-null
+      _currentControllerName =
+          FirebaseAuth.instance.currentUser?.displayName ?? 'Host';
+    }
+
+    debugPrint('Available permissions: ${stream_video.CallPermission.values}');
+
+    // Set up the permission request handler
+    widget.audioCall.onPermissionRequest = (permissionRequest) {
+      debugPrint(
+          'Permission requested in AudioStreamView: ${permissionRequest.permissions}');
+      // Auto-grant permissions when requested
+      widget.audioCall.grantPermissions(
+        userId: permissionRequest.user.id,
+        permissions: permissionRequest.permissions.toList(),
+      );
+    };
+  }
+
+  void _setupSocketListeners() {
+    // Add listener for roulette events
+    _socketService.addRouletteListener(_handleRouletteEvents);
+
+    // Other socket listeners...
+  }
+
+  void _handleRouletteEvents(Map<String, dynamic> data) {
+    _socketService.addRouletteListener((data) {
+      if (data['type'] == 'controller_changed') {
+        final String controllerId = data['controllerId'] ?? '';
+        final String controllerName = data['controllerName'] ?? 'Anonymous';
+
+        // Update state with new controller
+        setState(() {
+          _currentControllerId = controllerId;
+          _currentDJName = controllerName;
+
+          // Check if current user is the new controller
+          final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+          _hasRouletteControl = currentUserId == controllerId;
+
+          // If this is the new controller, immediately sync current audio state
+          if (_hasRouletteControl) {
+            _emitAudioState();
+          }
+        });
+
+        debugPrint(
+            'Control changed to: $controllerName ($controllerId), I have control: $_hasRouletteControl');
+      }
+    });
+  }
+
+  void _handleIncomingLinks() {
+    // For links that open the app
+    final appLinks = AppLinks();
+
+    // Handle links while app is running - for audio room specifically
+    appLinks.uriLinkStream.listen((Uri? uri) {
+      if (uri != null) {
+        // Check if this is a share link for the current room
+        if ((uri.scheme == 'websonix' && uri.host == 'joinaudio') ||
+            ((uri.scheme == 'http' || uri.scheme == 'https') &&
+                uri.host == 'www.wbs.com' &&
+                uri.path.startsWith('/joinaudio'))) {
+          final roomId = uri.queryParameters['roomId'];
+          if (roomId != null && roomId == widget.roomId) {
+            // Handle share events for the current room
+            _shareRoomLink();
+          }
         }
       }
-    }
-  });
-}
+    });
+  }
 
-
+// Add this to your Flutter code after controller change
+void _handleControllerChanged(String controllerId, String controllerName) {
+  print('Received roulette event: controller_changed');
+  print('Control changed to: $controllerName ($controllerId), I have control: ${FirebaseAuth.instance.currentUser?.uid == controllerId}');
   
-
-void _handleControllerChanged(String userId) {
-  final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
-  final wasController = _hasRouletteControl;
-  
-  // Clear previous controller state for all users
+  // Update local state 
   setState(() {
-    _currentControllerId = userId;
-    _hasRouletteControl = userId == currentUserId;
+    _currentControllerId = controllerId;
+    _currentControllerName = controllerName;
+    _hasRouletteControl = FirebaseAuth.instance.currentUser?.uid == controllerId;
   });
   
-  // Store the controller info in Firestore for persistence
-  FirebaseFirestore.instance
-      .collection('audio_rooms')
-      .doc(widget.roomId)
-      .update({
-    'currentControllerId': userId,
-    'lastControllerChangeTime': FieldValue.serverTimestamp(),
-  }).catchError((error) {
-    debugPrint('Error updating controller info: $error');
-  });
-  
-  // Broadcast controller change to all clients
-  _socketService.sendRouletteEvent({
-    'type': 'controller_changed',
-    'controllerId': userId,
-    'controllerName': _hasRouletteControl ? 
-      (FirebaseAuth.instance.currentUser?.displayName ?? 'Anonymous') : null,
-    'timestamp': DateTime.now().millisecondsSinceEpoch,
-  });
-  
-  // If this user gained control, emit audio state
-  if (_hasRouletteControl && !wasController) {
-    Future.delayed(const Duration(milliseconds: 200), () {
+  // Important: If I'm now the controller, emit a sync event to update everyone
+  if (_hasRouletteControl) {
+    Future.delayed(const Duration(milliseconds: 500), () {
       _emitAudioState();
     });
   }
 }
 
-void _trackRoomParticipants() {
-  // Listen for call state changes
-  widget.audioCall.state.listen((callState) {
-    if (!mounted) return;
-    
-    final batch = FirebaseFirestore.instance.batch();
-    final participantsRef = FirebaseFirestore.instance
-        .collection('audio_rooms')
-        .doc(widget.roomId)
-        .collection('participants');
-    
-    // Add all current participants 
-    for (final participant in callState.callParticipants) {
-      if (participant.userId != null) {
-        final docRef = participantsRef.doc(participant.userId);
-        batch.set(docRef, {
-          'name': participant.name ?? 'Anonymous',
-          'joinedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-      }
-    }
-    
-    // Commit the batched write
-    batch.commit().catchError((error) {
-      debugPrint('Error tracking participants: $error');
-    });
-  });
-}
+  void _trackRoomParticipants() {
+    // Listen for call state changes
+    widget.audioCall.state.listen((callState) {
+      if (!mounted) return;
 
-void _handleRouletteEvent(Map<String, dynamic> eventData) {
-  debugPrint('Received roulette event: ${eventData['type']}');
-  
-  switch (eventData['type']) {
-    case 'start_roulette':
-      setState(() {
-        _isRouletteActive = true;
-        // If host starts roulette, they should lose control initially
-        if (widget.isHost) {
-          _hasRouletteControl = false;
+      final batch = FirebaseFirestore.instance.batch();
+      final participantsRef = FirebaseFirestore.instance
+          .collection('audio_rooms')
+          .doc(widget.roomId)
+          .collection('participants');
+
+      // Add all current participants
+      for (final participant in callState.callParticipants) {
+        if (participant.userId != null) {
+          final docRef = participantsRef.doc(participant.userId);
+          batch.set(
+              docRef,
+              {
+                'name': participant.name ?? 'Anonymous',
+                'joinedAt': FieldValue.serverTimestamp(),
+              },
+              SetOptions(merge: true));
         }
-      });
-      break;
-    
-    case 'stop_roulette':
-      final hostId = eventData['hostId'];
-      final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
-      
-      setState(() {
-        _isRouletteActive = false;
-        // When stopping, only host regains control
-        _hasRouletteControl = widget.isHost || (hostId == currentUserId);
-      });
-      
-      // Show notification
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('DJ Roulette mode stopped')),
-        );
       }
-      break;
-    
-    case 'controller_changed':
-      final controllerId = eventData['controllerId'];
-      final controllerName = eventData['controllerName'];
-      final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
-      
-      // Always set hasRouletteControl to false first before checking
-      setState(() {
-        _currentControllerId = controllerId;
-        _hasRouletteControl = controllerId == currentUserId;
+
+      // Commit the batched write
+      batch.commit().catchError((error) {
+        debugPrint('Error tracking participants: $error');
       });
-      
-      // Show notification about who has control
-      if (controllerName != null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$controllerName now has control of the music')),
-        );
-      }
-      break;
-      
-    case 'controller_sync':
-      // Only process if you're not the controller
-      if (!_hasRouletteControl) {
-        // Apply audio state synchronization
-        final isPlaying = eventData['isPlaying'] ?? false;
-        final currentPosition = eventData['currentPosition'] ?? 0;
-        
-        debugPrint('Roulette sync: position=$currentPosition, playing=$isPlaying');
-        
-        // If position is 0 and was playing before, something might be wrong
-        if (currentPosition == 0 && _isPlaying && _currentPosition.inMilliseconds > 1000) {
-          debugPrint('Warning: Unexpected position reset to 0, ignoring');
-          return;
-        }
-        
-        // If significant position difference, update
-        if ((currentPosition - _currentPosition.inMilliseconds).abs() > 500) {
-          _audioPlayer.seek(Duration(milliseconds: currentPosition));
-        }
-        
-        // Sync play/pause state with a small delay to ensure seek completes
-        Future.delayed(const Duration(milliseconds: 100), () {
-          if (isPlaying && !_isPlaying) {
-            _audioPlayer.resume();
-          } else if (!isPlaying && _isPlaying) {
-            _audioPlayer.pause();
+    });
+  }
+
+  void _handleRouletteEvent(Map<String, dynamic> eventData) {
+    debugPrint('Received roulette event: ${eventData['type']}');
+
+    switch (eventData['type']) {
+      case 'start_roulette':
+        setState(() {
+          _isRouletteActive = true;
+          // If host starts roulette, they should lose control initially
+          if (widget.isHost) {
+            _hasRouletteControl = false;
           }
         });
-      }
-      break;
-      
-    case 'select_controller':
-      final controllerId = eventData['controllerId'];
-      if (controllerId != null) {
-        _rouletteService.manuallySelectController(controllerId);
-      }
-      break;
+        break;
+
+      case 'stop_roulette':
+        final hostId = eventData['hostId'];
+        final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
+
+        setState(() {
+          _isRouletteActive = false;
+          // When stopping, only host regains control
+          _hasRouletteControl = widget.isHost || (hostId == currentUserId);
+        });
+
+        // Show notification
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('DJ Roulette mode stopped')),
+          );
+        }
+        break;
+
+      case 'controller_changed':
+        final controllerId = eventData['controllerId'];
+        final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
+
+        // Update control permissions
+        setState(() {
+          _currentControllerId = controllerId;
+          _hasRouletteControl =
+              controllerId == currentUserId; // Update control state
+        });
+
+        // Show notification about who has control
+        if (mounted) {
+  if (_hasRouletteControl) {
+    debugPrint('📢 I am now the controller! Syncing audio state...');
+    // Add a small delay before emitting to ensure UI state is updated
+    Future.delayed(const Duration(milliseconds: 100), () {
+      _emitAudioState();
+    });
+  } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                  content: Text(
+                      '${eventData['controllerName']} now has control of the music')),
+            );
+          }
+        }
+        break;
+
+      case 'controller_sync':
+        // Only process if you're not the controller
+        if (!_hasRouletteControl) {
+          // Apply audio state synchronization
+          final isPlaying = eventData['isPlaying'] ?? false;
+          final currentPosition = eventData['currentPosition'] ?? 0;
+
+          debugPrint(
+              'Roulette sync: position=$currentPosition, playing=$isPlaying');
+
+          // If position is 0 and was playing before, something might be wrong
+          if (currentPosition == 0 &&
+              _isPlaying &&
+              _currentPosition.inMilliseconds > 1000) {
+            debugPrint('Warning: Unexpected position reset to 0, ignoring');
+            return; // Prevent seeking to 0
+          }
+
+          // If significant position difference, update
+          if ((currentPosition - _currentPosition.inMilliseconds).abs() > 500) {
+            _audioPlayer.seek(Duration(milliseconds: currentPosition));
+          }
+
+          // Sync play/pause state with a small delay to ensure seek completes
+          Future.delayed(const Duration(milliseconds: 100), () {
+            if (isPlaying && !_isPlaying) {
+              _audioPlayer.resume();
+            } else if (!isPlaying && _isPlaying) {
+              _audioPlayer.pause();
+            }
+          });
+        }
+        break;
+
+      case 'select_controller':
+        final controllerId = eventData['controllerId'];
+        if (controllerId != null) {
+          _rouletteService.manuallySelectController(controllerId);
+        }
+        break;
+    }
   }
-}
 
   void _initializeSocketService() {
     _socketService = SocketService();
@@ -686,36 +687,41 @@ void _handleRouletteEvent(Map<String, dynamic> eventData) {
     });
   }
 
-  void _handleSyncEvent(Map data) {
-    // Handle audio player sync events from the socket
-    if (data['type'] == 'audio_sync') {
-      if (!widget.isHost) {
-        // Only listeners sync with host
-        final isPlaying = data['isPlaying'] ?? false;
-        final currentPosition = data['currentPosition'] ?? 0;
+// In your sync handler function
+void _handleSyncEvent(Map data) {
+  if (data['type'] == 'audio_sync') {
+    final isPlaying = data['isPlaying'] ?? false;
+    final position = data['currentPosition']?.toDouble() ?? 0.0;
+    
+    print('Received sync: position=$position, playing=$isPlaying');
 
-        debugPrint(
-            'Received sync: position=$currentPosition, playing=$isPlaying');
-
-        // If there's a significant difference in position, update
-        if ((currentPosition - _currentPosition.inMilliseconds).abs() > 500) {
-          debugPrint('Seeking to $currentPosition ms');
-          _audioPlayer.seek(Duration(milliseconds: currentPosition));
-        }
-
-        // Ensure play/pause state is in sync (with slight delay to allow seek to complete)
-        Future.delayed(Duration(milliseconds: 100), () {
-          if (isPlaying && !_isPlaying) {
-            debugPrint('Resuming playback from sync');
-            _audioPlayer.resume();
-          } else if (!isPlaying && _isPlaying) {
-            debugPrint('Pausing playback from sync');
-            _audioPlayer.pause();
-          }
-        });
-      }
+    // First handle play/pause state to avoid conflicts
+    if (!isPlaying && _audioPlayer.state == PlayerState.playing) {
+      print('Pausing playback from sync');
+      _audioPlayer.pause();
     }
+    
+    // Verify position is valid before seeking
+    _audioPlayer.getDuration().then((duration) {
+      if (duration != null && position > 0 && position < duration.inMilliseconds) {
+        print('Seeking to $position ms');
+        _audioPlayer.seek(Duration(milliseconds: position.toInt()))
+            .timeout(const Duration(seconds: 5))
+            .catchError((e) {
+              print('⚠️ Error seeking: $e');
+            });
+      } else {
+        print('⚠️ Invalid seek position: $position, duration: ${duration?.inMilliseconds}');
+      }
+      
+      // Start playing after potential seek if needed
+      if (isPlaying && _audioPlayer.state != PlayerState.playing) {
+        print('Starting playback from sync');
+        _audioPlayer.resume();
+      }
+    });
   }
+}
 
   void _setupAudioPlayer() {
     // Listen to audio player state changes
@@ -777,42 +783,28 @@ void _handleRouletteEvent(Map<String, dynamic> eventData) {
     });
   }
 
-  
+  Future<void> _emitAudioState() async {
+    if (!mounted) return;
 
-void _emitAudioState() {
-  // Create payload with current audio state
-  final payload = {
-    'type': _isRouletteActive && _hasRouletteControl ? 'controller_sync' : 'audio_sync',
-    'isPlaying': _isPlaying,
-    'currentPosition': _currentPosition.inMilliseconds,
-    'timestamp': DateTime.now().millisecondsSinceEpoch,
-    'audioUrl': _audioUrl,
-    'controllerId': FirebaseAuth.instance.currentUser?.uid,
-  };
-  
-  debugPrint('Emitting state: ${payload['type']}, position=${payload['currentPosition']}, playing=${payload['isPlaying']}');
-  
-  // Send sync event through the appropriate channel
-  if (_isRouletteActive && _hasRouletteControl) {
-    _socketService.sendRouletteEvent(payload);
-  } else if (widget.isHost) {
-    _socketService.sendSyncEvent(payload);
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+    final displayName =
+        FirebaseAuth.instance.currentUser?.displayName ?? 'Anonymous';
+
+    // Use getCurrentPosition() to get the current position
+    final position = await _audioPlayer.getCurrentPosition();
+
+    _socketService.sendSyncEvent({
+      'type': 'audio_sync',
+      'currentPosition': position?.inMilliseconds ?? 0,
+      'isPlaying': _isPlaying,
+      'timestamp': DateTime.now().millisecondsSinceEpoch,
+      'controllerId': currentUserId,
+      'controllerName': displayName,
+    });
+
+    print(
+        'Emitted audio state: position=${position?.inMilliseconds ?? 0}, playing=$_isPlaying');
   }
-
-  // Update Firestore for persistence
-  FirebaseFirestore.instance
-      .collection('audio_rooms')
-      .doc(widget.roomId)
-      .update({
-    'isPlaying': _isPlaying,
-    'currentPosition': _currentPosition.inMilliseconds,
-    'lastUpdateTime': DateTime.now().millisecondsSinceEpoch,
-  }).catchError((error) {
-    debugPrint('Error updating room info: $error');
-  });
-}
-
-
 
   Future<void> _initializeAudio() async {
     try {
@@ -884,23 +876,20 @@ void _emitAudioState() {
       }
     });
   }
-  
 
-Future<void> _togglePlayPause() async {
-  // Only let host or current controller control playback
-  if (widget.isHost || _hasRouletteControl) {
-    if (_isPlaying) {
-      await _audioPlayer.pause();
-    } else {
-      await _audioPlayer.resume();
-    }
+  Future<void> _togglePlayPause() async {
+    // Allow both hosts and listeners to control playback
     
-    // Emit control event to sync with others
-    _emitAudioState();
+      if (_isPlaying) {
+        await _audioPlayer.pause();
+      } else {
+        await _audioPlayer.resume();
+      }
+
+      // Emit control event to sync with others
+      _emitAudioState(); // Emit state regardless of host or listener
+    
   }
-}
-
-
 
   Future<void> _toggleMicrophone() async {
     try {
@@ -938,19 +927,20 @@ Future<void> _togglePlayPause() async {
     }
   }
 
-Future<void> _seekTo(Duration position) async {
-  if (widget.isHost || _hasRouletteControl) {
-    await _audioPlayer.seek(position);
-    // Always emit position update immediately
-    _emitAudioState();
+  Future<void> _seekTo(Duration position) async {
+    // Only let the current controller control playback
+    if (_hasRouletteControl) {
+      await _audioPlayer.seek(position);
+      // Always emit position update immediately
+      _emitAudioState();
+    }
   }
-}
 
   @override
   void dispose() {
-  _socketService.removeRouletteListener(_handleRouletteEvent);
-     _rouletteService.dispose();
-     _socketService.socket.off('rouletteEvent');
+    _socketService.removeRouletteListener(_handleRouletteEvent);
+    _rouletteService.dispose();
+    _socketService.socket.off('rouletteEvent');
     _audioPlayer.dispose();
     _socketService.removeSyncListener(_handleSyncEvent);
 
@@ -1009,512 +999,1000 @@ Future<void> _seekTo(Duration position) async {
     return "$minutes:$seconds";
   }
 
-Widget _buildRouletteControls() {
-  if (!widget.isHost) {
-    // For non-hosts, just show current status
-    if (_isRouletteActive) {
-      return Container(
-        padding: const EdgeInsets.all(8.0),
-        margin: const EdgeInsets.symmetric(vertical: 8.0),
-        decoration: BoxDecoration(
-          color: _hasRouletteControl ? Colors.amber.withOpacity(0.2) : Colors.grey.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: _hasRouletteControl ? Colors.amber : Colors.grey.withOpacity(0.3),
+  Widget _buildRouletteControls() {
+    if (!widget.isHost) {
+      // For non-hosts, just show current status
+      if (_isRouletteActive) {
+        return Container(
+          padding: const EdgeInsets.all(8.0),
+          margin: const EdgeInsets.symmetric(vertical: 8.0),
+          decoration: BoxDecoration(
+            color: _hasRouletteControl
+                ? Colors.amber.withOpacity(0.2)
+                : Colors.grey.withOpacity(0.1),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: _hasRouletteControl
+                  ? Colors.amber
+                  : Colors.grey.withOpacity(0.3),
+            ),
           ),
-        ),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.casino, 
-                  color: _hasRouletteControl ? Colors.amber : Colors.grey
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    _hasRouletteControl ? 
-                      "You are the DJ now!" : 
-                      "DJ Roulette Mode Active",
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: _hasRouletteControl ? Colors.amber[800] : null,
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.casino,
+                      color: _hasRouletteControl ? Colors.amber : Colors.grey),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _hasRouletteControl
+                          ? "You are the DJ now!"
+                          : "DJ Roulette Mode Active",
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: _hasRouletteControl ? Colors.amber[800] : null,
+                      ),
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _hasRouletteControl
+                    ? "You can control the music for everyone"
+                    : "DJ control rotates randomly every 20 seconds",
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.grey[700],
                 ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _hasRouletteControl ? 
-                "You can control the music for everyone" : 
-                "DJ control rotates randomly every 20 seconds",
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.grey[700],
               ),
-            ),
-          ],
-        ),
-      );
+            ],
+          ),
+        );
+      }
+      return const SizedBox.shrink();
     }
-    return const SizedBox.shrink();
-  }
-  
-  // Host controls
-  return Container(
-    padding: const EdgeInsets.all(12.0),
-    margin: const EdgeInsets.symmetric(vertical: 8.0),
-    decoration: BoxDecoration(
-      color: Colors.blue.withOpacity(0.1),
-      borderRadius: BorderRadius.circular(8),
-      border: Border.all(color: Colors.blue.withOpacity(0.3)),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(Icons.casino, color: _isRouletteActive ? Colors.amber : Colors.grey),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                "DJ Roulette Mode",
-                style: TextStyle(fontWeight: FontWeight.bold),
+
+    // Host controls
+    return Container(
+      padding: const EdgeInsets.all(12.0),
+      margin: const EdgeInsets.symmetric(vertical: 8.0),
+      decoration: BoxDecoration(
+        color: Colors.blue.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.blue.withOpacity(0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.casino,
+                  color: _isRouletteActive ? Colors.amber : Colors.grey),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  "DJ Roulette Mode",
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
               ),
+              Switch(
+                value: _isRouletteActive,
+                activeColor: Colors.amber,
+                onChanged: (value) {
+                  if (value) {
+                    _startRoulette();
+                  } else {
+                    _stopRoulette();
+                  }
+                },
+              ),
+            ],
+          ),
+          Text(
+            _isRouletteActive
+                ? "Control rotates randomly every 20 seconds"
+                : "You have full control of the music",
+            style: TextStyle(fontSize: 12),
+          ),
+          if (_isRouletteActive) ...[
+            const SizedBox(height: 12),
+            const Text(
+              "Manual Control Override:",
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             ),
-            Switch(
-              value: _isRouletteActive,
-              activeColor: Colors.amber,
-              onChanged: (value) {
-                if (value) {
-                  _startRoulette();
-                } else {
-                  _stopRoulette();
-                }
+            const SizedBox(height: 8),
+            StreamBuilder<stream_video.CallState>(
+              stream: widget.audioCall.state.asStream(),
+              builder: (context, snapshot) {
+                final callState = snapshot.data ?? widget.audioCall.state.value;
+                final participants = callState.callParticipants
+                    .where((p) =>
+                        p.sessionId != callState.localParticipant?.sessionId)
+                    .toList();
+
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: participants.map((participant) {
+                      final isController =
+                          _currentControllerId == participant.userId;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8.0),
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: isController ? Colors.amber : null,
+                            foregroundColor: isController ? Colors.black : null,
+                          ),
+                          onPressed: () {
+                            _manuallySelectController(participant.userId);
+                          },
+                          child: Text(participant.name ?? "User"),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                );
               },
             ),
           ],
-        ),
-        Text(
-          _isRouletteActive 
-            ? "Control rotates randomly every 20 seconds" 
-            : "You have full control of the music",
-          style: TextStyle(fontSize: 12),
-        ),
-        
-        if (_isRouletteActive) ...[
-          const SizedBox(height: 12),
-          const Text(
-            "Manual Control Override:",
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-          ),
-          const SizedBox(height: 8),
-          StreamBuilder<stream_video.CallState>(
-            stream: widget.audioCall.state.asStream(),
-            builder: (context, snapshot) {
-              final callState = snapshot.data ?? widget.audioCall.state.value;
-              final participants = callState.callParticipants
-                  .where((p) => p.sessionId != callState.localParticipant?.sessionId)
-                  .toList();
-                  
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: participants.map((participant) {
-                    final isController = _currentControllerId == participant.userId;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8.0),
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: isController ? Colors.amber : null,
-                          foregroundColor: isController ? Colors.black : null,
-                        ),
-                        onPressed: () {
-                          _manuallySelectController(participant.userId);
-                        },
-                        child: Text(participant.name ?? "User"),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              );
-            },
-          ),
         ],
-      ],
-    ),
-  );
-}
+      ),
+    );
+  }
 
-void _startRoulette() {
-  setState(() {
-    _isRouletteActive = true;
-  });
-  
-  _rouletteService.startRoulette();
-  
-  _socketService.sendRouletteEvent({
-    'type': 'start_roulette',
-    'roomId': widget.roomId,
-  });
-}
+  void _startRoulette() {
+    if (widget.isHost) {
+      // Check if we have enough participants
+      final participantCount =
+          widget.audioCall.state.value.callParticipants.length;
 
+      if (participantCount < 2) {
+        _showMinimumParticipantsDialog();
+      } else {
+        _activateRoulette();
 
+        // Send start roulette event with host ID and name
+        final hostId = FirebaseAuth.instance.currentUser?.uid;
+        final hostName =
+            FirebaseAuth.instance.currentUser?.displayName ?? "Host";
 
-void _stopRoulette() {
-  final hostId = widget.isHost ? FirebaseAuth.instance.currentUser?.uid : null;
-  
-  setState(() {
-    _isRouletteActive = false;
-    _hasRouletteControl = widget.isHost;
-  });
-  
-  _rouletteService.stopRoulette();
-  
-  _socketService.sendRouletteEvent({
-    'type': 'stop_roulette',
-    'roomId': widget.roomId,
-    'hostId': hostId,  // Include host ID to return control
-  });
-  
-  // If this is the host, ensure audio state is synced
-  if (widget.isHost) {
-    Future.delayed(const Duration(milliseconds: 100), () {
-      _emitAudioState();
+        _socketService.sendRouletteEvent({
+          'type': 'start_roulette',
+          'roomId': widget.roomId,
+          'controllerId': hostId,
+          'controllerName': hostName
+        });
+      }
+    }
+  }
+
+  void _stopRoulette() {
+    if (widget.isHost) {
+      final hostId = FirebaseAuth.instance.currentUser?.uid;
+
+      setState(() {
+        _isRouletteActive = false;
+        _hasRouletteControl = widget.isHost;
+      });
+
+      _rouletteService.stopRoulette();
+
+      _socketService.sendRouletteEvent({
+        'type': 'stop_roulette',
+        'roomId': widget.roomId,
+        'hostId': hostId, // Include host ID to return control
+      });
+
+      // If this is the host, ensure audio state is synced
+      if (widget.isHost) {
+        Future.delayed(const Duration(milliseconds: 100), () {
+          _emitAudioState();
+        });
+      }
+    }
+  }
+
+  void _manuallySelectController(String userId) {
+    _rouletteService.manuallySelectController(userId);
+
+    _socketService.sendRouletteEvent({
+      'type': 'select_controller',
+      'roomId': widget.roomId,
+      'controllerId': userId,
     });
   }
-}
 
-void _manuallySelectController(String userId) {
-  _rouletteService.manuallySelectController(userId);
-  
-  _socketService.sendRouletteEvent({
-    'type': 'select_controller',
-    'roomId': widget.roomId,
-    'controllerId': userId,
-  });
-}
+  void _showMinimumParticipantsDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cannot Start Roulette'),
+        content: const Text(
+            'You need at least 2 participants to start DJ Roulette mode.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
 
+  void _activateRoulette() {
+    setState(() {
+      _isRouletteActive = true;
+    });
+
+    _rouletteService.startRoulette();
+
+    _socketService.sendRouletteEvent({
+      'type': 'start_roulette',
+      'roomId': widget.roomId,
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     if (!_socketInitialized) {
-      return const Center(
-          child: CircularProgressIndicator()); // Show loading indicator
-    }
-    return Scaffold(
-      appBar: AppBar(
-        title:
-            Text(widget.isHost ? "Music Room (Host)" : "Music Room (Listener)"),
-        actions: [
-              if (widget.isHost)
-      IconButton(
-        icon: const Icon(Icons.share),
-        onPressed: _shareRoomLink,
-      ),
-          // Add microphone toggle button in AppBar
-    IconButton(
-      icon: Icon(_isMicEnabled ? Icons.mic : Icons.mic_off),
-      color: _isMicEnabled ? Colors.green : Colors.red,
-      onPressed: _toggleMicrophone,
-    ),
-    IconButton(
-      icon: Icon(widget.isHost ? Icons.call_end : Icons.exit_to_app),
-      color: widget.isHost ? Colors.red : null,
-      onPressed: () async {
-              // Stop the audio player
-              await _audioPlayer.stop();
-              // Leave the call
-              await widget.audioCall.leave();
-
-              if (widget.isHost) {
-                // Host is leaving, check if listeners remain
-                DocumentSnapshot doc = await FirebaseFirestore.instance
-                    .collection('audio_rooms')
-                    .doc(widget.roomId)
-                    .get();
-
-                if (doc.exists) {
-                  final data = doc.data() as Map<String, dynamic>;
-                  final viewerCount = data['viewerCount'] ?? 0;
-
-                  // If no listeners, close the room
-                  if (viewerCount <= 0) {
-                    await FirebaseFirestore.instance
-                        .collection('audio_rooms')
-                        .doc(widget.roomId)
-                        .update({
-                      'isActive': false,
-                      'isPlaying': false,
-                    });
-                  } else {
-                    // Mark that host has left
-                    await FirebaseFirestore.instance
-                        .collection('audio_rooms')
-                        .doc(widget.roomId)
-                        .update({
-                      'hostLeft': true,
-                    });
-                  }
-                }
-              }
-
-              if (context.mounted) {
-                Navigator.of(context).pop();
-              }
-            },
+      return const Scaffold(
+        backgroundColor: Color(0xFF1A1134),
+        body: Center(
+          child: CircularProgressIndicator(
+            color: Color(0xFFFF38B8),
           ),
-        ],
-      ),
-      body: Column(
-        children: [
-          // Audio Player UI
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16.0),
-            decoration: BoxDecoration(
-              color: Colors.black87,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black26,
-                  blurRadius: 10.0,
-                  spreadRadius: 2.0,
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                // Song title
-                Text(
-                  "Now Playing: Millionaire",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 20),
+        ),
+      );
+    }
 
-                // Album art placeholder
-                Container(
-                  width: 200,
-                  height: 200,
-                  decoration: BoxDecoration(
-                    color: Colors.grey[800],
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    Icons.music_note,
-                    size: 100,
-                    color: Colors.grey[400],
-                  ),
-                ),
-                const SizedBox(height: 20),
+    // Only show the host's profile picture at the top right
+    String imageUrl = widget.isHost
+        ? FirebaseAuth.instance.currentUser?.photoURL ?? ''
+        : ''; // Clear for listeners
 
-                // Progress bar
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+    return Scaffold(
+      backgroundColor: const Color(0xFF1A1134),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          physics: ClampingScrollPhysics(),
+          child: Column(
+            children: [
+              // Top section with room name and user image
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Row(
                   children: [
-                    Text(
-                      _formatTime(_currentPosition),
-                      style: TextStyle(color: Colors.white),
+                    // User profile image
+                    StreamBuilder<DocumentSnapshot>(
+                      stream: FirebaseFirestore.instance
+                          .collection('users')
+                          .doc(FirebaseAuth.instance.currentUser?.uid)
+                          .snapshots(),
+                      builder: (context, snapshot) {
+                        if (snapshot.hasData && snapshot.data!.exists) {
+                          final userData =
+                              snapshot.data!.data() as Map<String, dynamic>?;
+                          imageUrl = userData?['profileImage'] ?? imageUrl;
+                        }
+
+                        return Container(
+                          width: 40,
+                          height: 40,
+                          margin: const EdgeInsets.only(right: 12),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white24, width: 1),
+                            image: imageUrl.isNotEmpty
+                                ? DecorationImage(
+                                    image: NetworkImage(imageUrl),
+                                    fit: BoxFit.cover,
+                                  )
+                                : null,
+                          ),
+                          child: imageUrl.isEmpty
+                              ? const Icon(Icons.person, color: Colors.white)
+                              : null,
+                        );
+                      },
                     ),
+
+                    // Room name
                     Expanded(
-                      child: SliderTheme(
-  data: SliderTheme.of(context).copyWith(
-    activeTrackColor: Colors.blue,
-    inactiveTrackColor: Colors.grey[800],
-    thumbColor: Colors.blue,
-    thumbShape: RoundSliderThumbShape(enabledThumbRadius: 8.0),
-    overlayShape: RoundSliderOverlayShape(overlayRadius: 16.0),
-  ),
-  child: Slider(
+                      child: Text(
+                        widget.roomName,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+
+                    // Show compact roulette status in header
+                    if (_isRouletteActive)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.amber.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.amber),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.casino, color: Colors.amber, size: 14),
+                            SizedBox(width: 4),
+                            Text(
+                              "DJ Mode",
+                              style: TextStyle(
+                                color: Colors.amber,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                    // Share button
+                    IconButton(
+                      icon: const Icon(Icons.share, color: Colors.white),
+                      onPressed: _shareRoomLink,
+                    ),
+                  ],
+                ),
+              ),
+
+              // Room participants section with listener count and actual participants
+              Container(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          "Participants",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+
+                        // Listener count
+                        StreamBuilder<DocumentSnapshot>(
+                          stream: _roomStream,
+                          builder: (context, snapshot) {
+                            if (snapshot.hasData) {
+                              final data = snapshot.data!.data()
+                                  as Map<String, dynamic>?;
+                              final viewerCount = data?['viewerCount'] ?? 0;
+                              return Text(
+                                "$viewerCount listeners",
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: Colors.white70,
+                                ),
+                              );
+                            }
+                            return const SizedBox();
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Display participants in a horizontal scrolling list
+                    SizedBox(
+                      height: 110,
+                      child: StreamBuilder<stream_video.CallState>(
+                        stream: widget.audioCall.state.asStream(),
+                        builder: (context, snapshot) {
+                          final callState =
+                              snapshot.data ?? widget.audioCall.state.value;
+                          final participants = callState.callParticipants;
+
+                          if (participants.isEmpty) {
+                            return const Center(
+                              child: Text(
+                                "No participants yet",
+                                style: TextStyle(color: Colors.white70),
+                              ),
+                            );
+                          }
+
+                          return ListView.builder(
+                            scrollDirection: Axis.horizontal,
+                            itemCount:
+                                participants.length + 1, // +1 for "Add" button
+                            itemBuilder: (context, index) {
+                              if (index == participants.length) {
+                                // "Add" button
+                                return _buildAddParticipantItem();
+                              } else {
+                                // Regular participant
+                                return Padding(
+                                  padding: const EdgeInsets.only(right: 16.0),
+                                  child: _buildParticipantItem(
+                                      participants[index]),
+                                );
+                              }
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Current playing song with controls (middle section)
+              Container(
+                height: MediaQuery.of(context).size.height * 0.55,
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          "Now Playing",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+
+                        // Show current DJ controller here
+                        if (_isRouletteActive) _buildCurrentDjIndicator(),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Audio player UI
+                    Expanded(
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(20.0),
+                        decoration: BoxDecoration(
+                          color: Colors.black87,
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black26,
+                              blurRadius: 10.0,
+                              spreadRadius: 2.0,
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            // Song title
+                            StreamBuilder<DocumentSnapshot>(
+                              stream: _roomStream,
+                              builder: (context, snapshot) {
+                                if (snapshot.hasData && snapshot.data!.exists) {
+                                  final data = snapshot.data!.data()
+                                      as Map<String, dynamic>?;
+                                  final audioUrl = data?['audioUrl'] ?? '';
+                                  // Extract song name from URL
+                                  final songName =
+                                      audioUrl.split('/').last.split('.').first;
+
+                                  return Text(
+                                    "Now Playing: $songName",
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  );
+                                }
+                                return const Text(
+                                  "Now Playing",
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 20),
+
+                            // Album art placeholder (reduced size)
+                            Container(
+                              width: 150,
+                              height: 150,
+                              decoration: BoxDecoration(
+                                color: Colors.grey[800],
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                Icons.music_note,
+                                size: 80,
+                                color: Colors.grey[400],
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+
+                            // Progress bar
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  _formatTime(_currentPosition),
+                                  style: const TextStyle(color: Colors.white),
+                                ),
+                                Expanded(
+                                  child: SliderTheme(
+                                    data: SliderTheme.of(context).copyWith(
+                                      activeTrackColor: Colors.blue,
+                                      inactiveTrackColor: Colors.grey[800],
+                                      thumbColor: Colors.blue,
+                                      thumbShape: const RoundSliderThumbShape(
+                                          enabledThumbRadius: 8.0),
+                                      overlayShape:
+                                          const RoundSliderOverlayShape(
+                                              overlayRadius: 16.0),
+                                    ),
+                                    child: Slider(
   value: _currentPosition.inSeconds.toDouble(),
   min: 0.0,
   max: _totalDuration.inSeconds.toDouble() > 0
       ? _totalDuration.inSeconds.toDouble()
       : 1.0,
-  // Enable slider only if user has control
-  onChanged: (widget.isHost && !_isRouletteActive) || _hasRouletteControl
-      ? (value) {
-          setState(() {
-            _currentPosition = Duration(seconds: value.toInt());
-          });
-        }
-      : null,
-  onChangeEnd: (widget.isHost && !_isRouletteActive) || _hasRouletteControl
-      ? (value) {
-          _seekTo(Duration(seconds: value.toInt()));
-        }
-      : null,
-),
-),
-                    ),
-                    Text(
-                      _formatTime(_totalDuration),
-                      style: TextStyle(color: Colors.white),
+  onChanged: (value) {
+    setState(() {
+      _currentPosition = Duration(seconds: value.toInt());
+    });
+  },
+  onChangeEnd: (value) {
+    _seekTo(Duration(seconds: value.toInt()));
+  },
+)
+                                  ),
+                                ),
+                                Text(
+                                  _formatTime(_totalDuration),
+                                  style: const TextStyle(color: Colors.white),
+                                ),
+                              ],
+                            ),
+
+                            const SizedBox(height: 20),
+
+                            // Play/Pause button - Always visible, enabled based on permissions
+                            IconButton(
+                              icon: Icon(
+                                _isPlaying
+                                    ? Icons.pause_circle_filled
+                                    : Icons.play_circle_filled,
+                                color: _hasRouletteControl
+                                    ? Colors.white
+                                    : Colors.white.withOpacity(0.5),
+                                size: 50,
+                              ),
+                              onPressed:
+                                  _hasRouletteControl ? _togglePlayPause : null,
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+              ),
 
-                _buildRouletteControls(),
-
-                // Controls
-Row(
-  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-  children: [
-    IconButton(
-      icon: Icon(_isPlaying
-          ? Icons.pause_circle_outline
-          : Icons.play_circle_outline),
-      onPressed: (widget.isHost || _hasRouletteControl) ? _togglePlayPause : null, // Add a null check
-    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-
-          // Room participants section with clear speaking indicators
-          Container(
-            padding: const EdgeInsets.all(16.0),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                // Listener count
-                StreamBuilder<DocumentSnapshot>(
-                  stream: _roomStream,
-                  builder: (context, snapshot) {
-                    if (snapshot.hasData) {
-                      final data =
-                          snapshot.data!.data() as Map<String, dynamic>?;
-                      final viewerCount = data?['viewerCount'] ?? 0;
-                      return Text(
-                        "$viewerCount listeners",
-                        style: TextStyle(fontSize: 16),
-                      );
-                    }
-                    return const SizedBox();
-                  },
-                ),
-
-                // Clear microphone toggle button with better feedback
-                ElevatedButton.icon(
-                  icon: Icon(_isMicEnabled ? Icons.mic : Icons.mic_off),
-                  label: Text(_isMicEnabled ? "Mute" : "Unmute"),
-                  onPressed: _toggleMicrophone,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _isMicEnabled ? Colors.green : Colors.blue,
+              // Bottom action buttons
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+                decoration: const BoxDecoration(
+                  color: Color(0xFF2D1E4A),
+                  borderRadius: BorderRadius.only(
+                    topLeft: Radius.circular(20),
+                    topRight: Radius.circular(20),
                   ),
                 ),
-              ],
-            ),
-          ),
-
-          // Voice Participants area with speaking indicators
-          Expanded(
-            child: Container(
-              padding: EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    "Voice Chat Participants:",
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    // Hot Mic button
+                    _buildActionButton(
+                      icon: _isMicEnabled ? Icons.mic : Icons.mic_off,
+                      label: "Hot Mic",
+                      isActive: _isMicEnabled,
+                      onTap: _toggleMicrophone,
                     ),
-                  ),
-                  SizedBox(height: 8),
-                  // Display participants from Stream's call state
-                  Expanded(
-                    child: StreamBuilder<stream_video.CallState>(
-                      stream: widget.audioCall.state.asStream(),
-                      builder: (context, snapshot) {
-                        final callState =
-                            snapshot.data ?? widget.audioCall.state.value;
 
-                        if (callState.callParticipants.isEmpty) {
-                          return Center(child: Text("No participants yet"));
+                    // Invite button
+                    _buildActionButton(
+                      icon: Icons.people,
+                      label: "Invite",
+                      isActive: false,
+                      onTap: _shareRoomLink,
+                    ),
+
+                    // Roulette button
+                    _buildActionButton(
+                      icon: Icons.casino,
+                      label: "Roulette",
+                      isActive: _isRouletteActive,
+                      onTap: _isRouletteActive ? _stopRoulette : _startRoulette,
+                    ),
+
+                    // End call button
+                    _buildActionButton(
+                      icon: Icons.call_end,
+                      label: "End",
+                      isActive: false,
+                      color: Colors.red,
+                      onTap: () async {
+                        await _audioPlayer.stop();
+                        await widget.audioCall.leave();
+
+                        if (widget.isHost) {
+                          DocumentSnapshot doc = await FirebaseFirestore
+                              .instance
+                              .collection('audio_rooms')
+                              .doc(widget.roomId)
+                              .get();
+
+                          if (doc.exists) {
+                            final data = doc.data() as Map<String, dynamic>;
+                            final viewerCount = data['viewerCount'] ?? 0;
+
+                            if (viewerCount <= 0) {
+                              await FirebaseFirestore.instance
+                                  .collection('audio_rooms')
+                                  .doc(widget.roomId)
+                                  .update({
+                                'isActive': false,
+                                'isPlaying': false,
+                              });
+                            } else {
+                              await FirebaseFirestore.instance
+                                  .collection('audio_rooms')
+                                  .doc(widget.roomId)
+                                  .update({
+                                'hostLeft': true,
+                              });
+                            }
+                          }
                         }
 
-                        return ListView.builder(
-                          itemCount: callState.callParticipants.length,
-                          itemBuilder: (context, index) {
-                            final participant =
-                                callState.callParticipants[index];
-                            final isLocal = participant.sessionId ==
-                                callState.localParticipant?.sessionId;
-                            final isSpeaking = participant.isSpeaking;
-                            final isAudioEnabled =
-                                participant.audioTrack?.muted == false;
-                            final hasAudioPermission =
-                                participant.audioTrack != null;
-
-                            return ListTile(
-                              leading: CircleAvatar(
-                                backgroundColor:
-                                    isSpeaking ? Colors.green : Colors.grey,
-                                child: Icon(
-                                  Icons.person,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              title: Text(
-                                "${participant.name ?? 'Anonymous'} ${isLocal ? '(You)' : ''}",
-                                style: TextStyle(
-                                  fontWeight: isLocal
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
-                                ),
-                              ),
-                              subtitle: Text(
-                                isSpeaking
-                                    ? "Speaking"
-                                    : (isAudioEnabled
-                                        ? "Mic on"
-                                        : (hasAudioPermission
-                                            ? "Mic off"
-                                            : "Mic off")),
-                                style: TextStyle(
-                                  color: isSpeaking
-                                      ? Colors.green
-                                      : (isAudioEnabled
-                                          ? Colors.blue
-                                          : (hasAudioPermission
-                                              ? Colors.grey
-                                              : Colors.red)),
-                                ),
-                              ),
-                              trailing: isLocal
-                                  ? IconButton(
-                                      icon: Icon(
-                                        isAudioEnabled
-                                            ? Icons.mic
-                                            : Icons.mic_off,
-                                        color: isAudioEnabled
-                                            ? Colors.green
-                                            : Colors.red,
-                                      ),
-                                      onPressed: _toggleMicrophone,
-                                    )
-                                  : null,
-                            );
-                          },
-                        );
+                        if (context.mounted) {
+                          Navigator.of(context).pop();
+                        }
                       },
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+
+              // Example UI showing current DJ
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.black45,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      _isRouletteActive ? Icons.sync : Icons.person,
+                      color: Colors.white,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      _isRouletteActive
+                          ? 'Current DJ: $_currentControllerName'
+                          : 'Host: $_currentControllerName',
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    bool isActive = false,
+    Color color = Colors.white,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isActive ? Colors.purple : const Color(0xFF1A1134),
+              border: Border.all(color: color.withOpacity(0.5)),
+            ),
+            child: Icon(icon, color: color),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 12,
             ),
           ),
         ],
       ),
     );
   }
+
+  Widget _buildParticipantItem(stream_video.CallParticipantState participant) {
+    final isHost = widget.isHost &&
+        participant.userId == FirebaseAuth.instance.currentUser?.uid;
+    final isSpeaking = participant.isDominantSpeaker ?? false;
+    final hasAudio =
+        participant.publishedTracks.keys.contains(stream_video.TrackType.audio);
+
+    // Make sure controller is properly detected for all participants
+    final isController = participant.userId == _currentControllerId;
+
+    // Show DJ ribbon for all participants, not just the host
+    if (isController) {
+      debugPrint(
+          'Participant ${participant.name} (${participant.userId}) is the current controller');
+    }
+
+    return Column(
+      children: [
+        Stack(
+          children: [
+            // Participant avatar with border color for controller
+            Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: isHost
+                      ? Colors.purple
+                      : (isController ? Colors.amber : Colors.white24),
+                  width: isController ? 3 : 2, // Make controller border thicker
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(40),
+                child: Container(
+                  color: Colors.grey[800],
+                  child: Center(
+                    child: StreamBuilder<DocumentSnapshot>(
+                      stream: FirebaseFirestore.instance
+                          .collection('users')
+                          .doc(participant.userId)
+                          .snapshots(),
+                      builder: (context, snapshot) {
+                        // Try to get profile image from Firestore
+                        if (snapshot.hasData && snapshot.data!.exists) {
+                          final userData =
+                              snapshot.data!.data() as Map<String, dynamic>?;
+                          final imageUrl = userData?['profileImage'];
+
+                          if (imageUrl != null && imageUrl.isNotEmpty) {
+                            return Image.network(
+                              imageUrl,
+                              fit: BoxFit.cover,
+                              width: 80,
+                              height: 80,
+                              errorBuilder: (_, __, ___) => Icon(
+                                Icons.person,
+                                color: (isSpeaking && hasAudio)
+                                    ? Colors.green
+                                    : Colors.white54,
+                                size: 40,
+                              ),
+                            );
+                          }
+                        }
+
+                        // Fallback to icon
+                        return Icon(
+                          Icons.person,
+                          color: (isSpeaking && hasAudio)
+                              ? Colors.green
+                              : Colors.white54,
+                          size: 40,
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
+            // Host badge
+            if (isHost)
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: Colors.purple,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.star, color: Colors.white, size: 12),
+                ),
+              ),
+
+            // Controller badge - always show for everyone
+            if (isController)
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: Colors.amber,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.music_note,
+                      color: Colors.white, size: 12),
+                ),
+              ),
+
+            // Speaking indicator
+            if (isSpeaking && hasAudio)
+              Positioned(
+                left: 0,
+                top: 0,
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: Colors.green,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.mic, color: Colors.white, size: 12),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          participant.name ?? 'Anonymous',
+          style: TextStyle(
+            color: isController
+                ? Colors.amber
+                : Colors.white, // Highlight in amber if controller
+            fontSize: 14,
+            fontWeight: isController ? FontWeight.bold : FontWeight.normal,
+          ),
+          textAlign: TextAlign.center,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAddParticipantItem() {
+    return Column(
+      children: [
+        Container(
+          width: 80,
+          height: 80,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white24, width: 2),
+            color: Colors.grey[800],
+          ),
+          child: InkWell(
+            onTap: _shareRoomLink,
+            child: const Icon(
+              Icons.person_add,
+              color: Colors.white54,
+              size: 40,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          "Invite",
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 14,
+          ),
+          textAlign: TextAlign.center,
+        ),
+      ],
+    );
+  }
+
+  void _shareRoomLink() {
+    final roomLink = 'websonix://joinaudio?roomId=${widget.roomId}';
+    final webLink = 'https://www.wbs.com/joinaudio?roomId=${widget.roomId}';
+
+    // Add a "Copy" option to the Share plus dialog
+    Clipboard.setData(ClipboardData(text: webLink)).then((_) {
+      // First copy to clipboard then show share dialog
+      Share.share(
+        "Join my audio room '${widget.roomName}'! $webLink",
+        subject: "Join ${widget.roomName}",
+      ).then((_) {
+        // Show confirmation after sharing
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content:
+                  Text('Room link copied to clipboard and ready to share')),
+        );
+      });
+    });
+  }
+
+  // New widget to display current DJ in a compact way
+  Widget _buildCurrentDjIndicator() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.amber.withOpacity(0.2),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: Colors.amber),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.music_note, color: Colors.amber, size: 16),
+          SizedBox(width: 5),
+          Text(
+            _currentControllerId == FirebaseAuth.instance.currentUser?.uid
+                ? "You are the DJ"
+                : "DJ: ${_currentDJName ?? 'Unknown'}", // Use the updated DJ name
+            style: TextStyle(
+              color: Colors.amber,
+              fontWeight: FontWeight.bold,
+              fontSize: 12,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+void _initializeSocketListeners() {
+  // Remove any existing listeners first
+  if (_rouletteListener != null) {
+    _socketService.removeRouletteListener(_rouletteListener!);
+  }
+  
+  // Create a new listener and store the reference
+  _rouletteListener = (data) {
+    if (data['type'] == 'controller_changed') {
+      final controllerId = data['controllerId'];
+      final controllerName = data['controllerName'] ?? 'Anonymous';
+      _handleControllerChanged(controllerId, controllerName);
+    }
+  };
+  
+  // Add the listener properly through the socket service
+  _socketService.addRouletteListener(_rouletteListener!);
+}
 }

@@ -6,7 +6,16 @@ import 'dart:async';
 import 'dart:math';
 
 class VoiceChatRoomScreen extends StatefulWidget {
-  const VoiceChatRoomScreen({super.key});
+  final String roomId;
+  final String roomName;
+  final bool isCreator;
+
+  const VoiceChatRoomScreen(
+      {Key? key,
+      required this.roomId,
+      required this.roomName,
+      required this.isCreator})
+      : super(key: key);
 
   @override
   State<VoiceChatRoomScreen> createState() => _VoiceChatRoomScreenState();
@@ -40,7 +49,7 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
         'isActive': true,
         'participantCount': 1, // Creator is the first participant
         'createdAt': FieldValue.serverTimestamp(),
-        'participants': [user.uid], // Track participants
+        'waitingParticipants': [],
         'gameStarted': false,
         'gameEndTime': null,
         'currentActiveUser': '', // User who is currently singing
@@ -114,6 +123,139 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
     }
   }
 
+  // Function to show waiting participants
+  void _showWaitingParticipants() async {
+    final roomDoc = await FirebaseFirestore.instance
+        .collection('voice_chat_rooms')
+        .doc(widget.roomId)
+        .get();
+    final data = roomDoc.data();
+    final waitingParticipants =
+        data?['waitingParticipants'] as List<dynamic>? ?? [];
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text("Waiting Participants"),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView.builder(
+              itemCount: waitingParticipants.length,
+              itemBuilder: (context, index) {
+                final participant = waitingParticipants[index];
+                return ListTile(
+                  title: Text(participant['name']),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.check, color: Colors.green),
+                        onPressed: () => _approveParticipant(participant),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, color: Colors.red),
+                        onPressed: () => _rejectParticipant(participant),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text("Close"),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // Approve a waiting participant
+  Future<void> _approveParticipant(Map<String, dynamic> participant) async {
+    final roomRef = FirebaseFirestore.instance
+        .collection('voice_chat_rooms')
+        .doc(widget.roomId);
+    try {
+      // Check if the participant is already in the joinedParticipants list
+      final roomData = await roomRef.get();
+      final data = roomData.data() as Map<String, dynamic>?;
+
+      if (data != null &&
+          (data['joinedParticipants'] as List).contains(participant['uid'])) {
+        // Participant is already in the room, no need to approve again
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('${participant['name']} is already in the room.')));
+        return;
+      }
+
+      // Update Firestore to remove from waiting and add to joined
+      await roomRef.update({
+        'waitingParticipants': FieldValue.arrayRemove([participant]),
+        'joinedParticipants': FieldValue.arrayUnion([participant]),
+      });
+
+      // Create a call instance for the approved participant
+      final client = stream_video.StreamVideo.instance;
+      final call = client.makeCall(
+        callType: stream_video.StreamCallType.audioRoom(),
+        id: widget.roomId,
+      );
+
+      // Set call options
+      call.connectOptions = stream_video.CallConnectOptions(
+        camera: stream_video.TrackOption.disabled(),
+        microphone: stream_video.TrackOption.enabled(),
+        screenShare: stream_video.TrackOption.disabled(),
+      );
+
+      // Join the call for the approved participant
+      final joinResult = await call.join();
+      if (joinResult.isSuccess) {
+        // Navigate to the VoiceChatRoomScreen for the approved participant
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => VoiceChatRoomScreen(
+              roomId: widget.roomId,
+              roomName: widget.roomName,
+              isCreator: false,
+            ),
+          ),
+        );
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Approved ${participant['name']}')));
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content:
+                Text('Failed to join the call: ${joinResult.toString()}')));
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error approving participant: $e')));
+    }
+  }
+
+  // Reject a waiting participant
+  Future<void> _rejectParticipant(Map<String, dynamic> participant) async {
+    final roomRef = FirebaseFirestore.instance
+        .collection('voice_chat_rooms')
+        .doc(widget.roomId);
+    try {
+      await roomRef.update({
+        'waitingParticipants': FieldValue.arrayRemove([participant]),
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Rejected ${participant['name']}')));
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error rejecting participant: $e')));
+    }
+  }
+
   // This Shows the initial antakshari rooms
   @override
   Widget build(BuildContext context) {
@@ -138,6 +280,10 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
             icon: const Icon(Icons.refresh),
             onPressed: () => setState(() {}),
             tooltip: 'Refresh',
+          ),
+          IconButton(
+            icon: const Icon(Icons.people),
+            onPressed: _showWaitingParticipants, // Show waiting participants
           ),
         ],
       ),
@@ -1344,6 +1490,137 @@ class _VoiceChatViewState extends State<VoiceChatView> {
     }
   }
 
+  void _showWaitingParticipants() async {
+    final roomDoc = await FirebaseFirestore.instance
+        .collection('voice_chat_rooms')
+        .doc(widget.roomId)
+        .get();
+    final data = roomDoc.data();
+    final waitingParticipants =
+        data?['waitingParticipants'] as List<dynamic>? ?? [];
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text("Waiting Participants"),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView.builder(
+              itemCount: waitingParticipants.length,
+              itemBuilder: (context, index) {
+                final participant = waitingParticipants[index];
+                return ListTile(
+                  title: Text(participant['name']),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.check, color: Colors.green),
+                        onPressed: () => _approveParticipant(participant),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, color: Colors.red),
+                        onPressed: () => _rejectParticipant(participant),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text("Close"),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _approveParticipant(Map<String, dynamic> participant) async {
+    final roomRef = FirebaseFirestore.instance
+        .collection('voice_chat_rooms')
+        .doc(widget.roomId);
+    try {
+      // Check if the participant is already in the joinedParticipants list
+      final roomData = await roomRef.get();
+      final data = roomData.data() as Map<String, dynamic>?;
+
+      if (data != null &&
+          (data['joinedParticipants'] as List).contains(participant['uid'])) {
+        // Participant is already in the room, no need to approve again
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('${participant['name']} is already in the room.')));
+        return;
+      }
+
+      // Update Firestore to remove from waiting and add to joined
+      await roomRef.update({
+        'waitingParticipants': FieldValue.arrayRemove([participant]),
+        'joinedParticipants': FieldValue.arrayUnion([participant]),
+      });
+
+      // Create a call instance for the approved participant
+      final client = stream_video.StreamVideo.instance;
+      final call = client.makeCall(
+        callType: stream_video.StreamCallType.audioRoom(),
+        id: widget.roomId,
+      );
+
+      // Set call options
+      call.connectOptions = stream_video.CallConnectOptions(
+        camera: stream_video.TrackOption.disabled(),
+        microphone: stream_video.TrackOption.enabled(),
+        screenShare: stream_video.TrackOption.disabled(),
+      );
+
+      // Join the call for the approved participant
+      final joinResult = await call.join();
+      if (joinResult.isSuccess) {
+        // Navigate to the VoiceChatRoomScreen for the approved participant
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => VoiceChatRoomScreen(
+              roomId: widget.roomId,
+              roomName: widget.roomName,
+              isCreator: false,
+            ),
+          ),
+        );
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Approved ${participant['name']}')));
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content:
+                Text('Failed to join the call: ${joinResult.toString()}')));
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error approving participant: $e')));
+    }
+  }
+
+  // Reject a waiting participant
+  Future<void> _rejectParticipant(Map<String, dynamic> participant) async {
+    final roomRef = FirebaseFirestore.instance
+        .collection('voice_chat_rooms')
+        .doc(widget.roomId);
+    try {
+      await roomRef.update({
+        'waitingParticipants': FieldValue.arrayRemove([participant]),
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Rejected ${participant['name']}')));
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error rejecting participant: $e')));
+    }
+  }
+
   void _toggleMicrophone() async {
     try {
       final enabled = !isMicMuted;
@@ -1388,6 +1665,10 @@ class _VoiceChatViewState extends State<VoiceChatView> {
               _leaveRoom();
               Navigator.of(context).pop();
             },
+          ),
+          IconButton(
+            icon: const Icon(Icons.people),
+            onPressed: _showWaitingParticipants, // Show waiting participants
           ),
         ],
       ),

@@ -3,11 +3,9 @@ import 'package:websonix/pages/live_events/live_event_screen.dart';
 import 'package:websonix/pages/reel_feature/preview_item.dart';
 import 'package:websonix/pages/reel_feature/reel_model.dart';
 import 'package:websonix/pages/reel_feature/reels_page.dart';
-import 'package:websonix/pages/voicechat.dart';
+import 'package:websonix/pages/antakshari_home_screen.dart';
 import '../pages/game/quiz.dart';
 import 'live_room.dart';
-import 'dummy2.dart';
-import 'music_room.dart';
 
 class ExplorePage extends StatefulWidget {
   @override
@@ -305,7 +303,7 @@ class GamesSelectionScreen extends StatelessWidget {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                      builder: (context) => VoiceChatRoomScreen()),
+                      builder: (context) => AntakshariScreen()),
                 );
               },
             ),

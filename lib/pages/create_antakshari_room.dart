@@ -1,0 +1,149 @@
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
+import 'package:websonix/pages/voice_chat_view.dart'; // Your VoiceChatView screen // Your VoiceChatRoom screen
+import 'package:websonix/pages/voicechat.dart';
+
+class CreateRoomScreen extends StatefulWidget {
+  final String accessType;
+
+  const CreateRoomScreen({super.key, required this.accessType});
+
+  @override
+  _CreateRoomScreenState createState() => _CreateRoomScreenState();
+}
+
+class _CreateRoomScreenState extends State<CreateRoomScreen> {
+  final TextEditingController _roomController = TextEditingController();
+  bool isCreatingRoom = false;
+
+  @override
+  void dispose() {
+    _roomController.dispose();
+    super.dispose();
+  }
+
+  /// This function creates the room, joins the call, and navigates to the call screen.
+  Future<void> _createVoiceChatRoom() async {
+    if (_roomController.text.trim().isEmpty) return;
+    setState(() => isCreatingRoom = true);
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) throw Exception("User not logged in");
+
+      // Create room document in Firestore.
+      final roomRef =
+          await FirebaseFirestore.instance.collection('voice_chat_rooms').add({
+        'name': _roomController.text.trim(),
+        'creatorName': user.displayName ?? 'Anonymous',
+        'creatorId': user.uid,
+        'isActive': true,
+        'participantCount': 1, // Creator is the first participant
+        'createdAt': FieldValue.serverTimestamp(),
+        'waitingParticipants': [], // Initially empty
+        'joinedParticipants': [
+          {
+            'uid': user.uid,
+            'name': user.displayName ?? 'Anonymous',
+          }
+        ],
+        'gameStarted': false,
+        'gameEndTime': null,
+        'currentActiveUser': '',
+        'playerScores': {},
+        'currentRoundStartTime': null,
+        'accessType': widget.accessType,
+      });
+
+      // Navigate to VoiceChatRoomScreen as the host
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => VoiceChatRoomScreen(
+              roomId: roomRef.id, 
+              roomName: _roomController.text.trim(),
+              isCreator: true // Add this line
+          ),
+        ),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Error: $e')));
+    } finally {
+      if (mounted) setState(() => isCreatingRoom = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF121212),
+      appBar: AppBar(
+        elevation: 0,
+        backgroundColor: const Color(0xFF1E1E1E),
+        title: const Text(
+          "Create Antakshari Room",
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            letterSpacing: 0.5,
+          ),
+        ),
+      ),
+      body: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+        child: Column(
+          children: [
+            TextField(
+              controller: _roomController,
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                hintText: "Enter Room Name",
+                hintStyle: const TextStyle(color: Colors.white60),
+                filled: true,
+                fillColor: const Color(0xFF2A1B3D),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(30),
+                  borderSide: BorderSide.none,
+                ),
+                prefixIcon: const Icon(
+                  Icons.meeting_room_rounded,
+                  color: Colors.deepPurple,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: isCreatingRoom ? null : _createVoiceChatRoom,
+              icon: isCreatingRoom
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                      ),
+                    )
+                  : const Icon(Icons.add_circle_outline),
+              label: const Text("Create Antakshari Room",
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.deepPurple,
+                foregroundColor: Colors.white,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(30),
+                ),
+                elevation: 5,
+                shadowColor: Colors.deepPurple.withOpacity(0.5),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

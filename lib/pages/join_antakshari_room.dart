@@ -1,0 +1,327 @@
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:websonix/pages/antakshari_waiting_room.dart';
+// import 'dart:math';
+
+class JoinRoomScreen extends StatefulWidget {
+  final String accessType;
+  const JoinRoomScreen({Key? key, required this.accessType}) : super(key: key);
+
+  @override
+  _JoinRoomScreenState createState() => _JoinRoomScreenState();
+}
+
+class _JoinRoomScreenState extends State<JoinRoomScreen> {
+  String? _joiningRoomId;
+
+  /// Helper to display "time ago" for room creation.
+  String _getTimeAgo(DateTime dateTime) {
+    final now = DateTime.now();
+    final difference = now.difference(dateTime);
+    if (difference.inDays > 0) {
+      return '${difference.inDays}d ago';
+    } else if (difference.inHours > 0) {
+      return '${difference.inHours}h ago';
+    } else if (difference.inMinutes > 0) {
+      return '${difference.inMinutes}m ago';
+    } else {
+      return 'just now';
+    } 
+  }
+
+  /// Generates simple participant avatars.
+  List<Widget> _generateParticipantAvatars(List<dynamic> participants,
+      {bool isSmallScreen = false}) {
+    const int maxDisplayed = 5;
+    final List<Widget> avatars = [];
+    final double avatarSize = isSmallScreen ? 30 : 36;
+    final double fontSize = isSmallScreen ? 14 : 16;
+    final double plusFontSize = isSmallScreen ? 10 : 12;
+
+    for (int i = 0; i < participants.length && i < maxDisplayed; i++) {
+      avatars.add(
+        Container(
+          width: avatarSize,
+          height: avatarSize,
+          decoration: BoxDecoration(
+            color:
+                Colors.deepPurple, // You can add different shades if desired.
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white.withOpacity(0.2), width: 2),
+          ),
+          child: Center(
+            child: Text(
+              participants[i].toString().substring(0, 1).toUpperCase(),
+              style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: fontSize),
+            ),
+          ),
+        ),
+      );
+    }
+    if (participants.length > maxDisplayed) {
+      avatars.add(
+        Container(
+          width: avatarSize,
+          height: avatarSize,
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.2),
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white.withOpacity(0.2), width: 2),
+          ),
+          child: Center(
+            child: Text(
+              "+${participants.length - maxDisplayed}",
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: plusFontSize,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return avatars;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final double screenWidth = MediaQuery.of(context).size.width;
+    final bool isSmallScreen = screenWidth < 360;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF121212),
+      appBar: AppBar(
+        elevation: 0,
+        backgroundColor: const Color(0xFF1E1E1E),
+        title: const Text(
+          "Active Antakshari Rooms",
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            letterSpacing: 0.5,
+          ),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: () => setState(() {}),
+            tooltip: 'Refresh',
+          ),
+        ],
+      ),
+      body: StreamBuilder<QuerySnapshot>(
+        stream: FirebaseFirestore.instance
+            .collection('voice_chat_rooms')
+            .where('isActive', isEqualTo: true)
+            .where('accessType', isEqualTo: widget.accessType)
+            .snapshots(),
+        builder: (context, snapshot) {
+          if (!snapshot.hasData) {
+            return const Center(
+              child: CircularProgressIndicator(
+                valueColor: AlwaysStoppedAnimation<Color>(Colors.deepPurple),
+              ),
+            );
+          }
+          final rooms = snapshot.data!.docs;
+          if (rooms.isEmpty) {
+            return const Center(
+              child: Text(
+                "No active rooms",
+                style: TextStyle(color: Colors.white70),
+              ),
+            );
+          }
+          return ListView.builder(
+            padding: EdgeInsets.symmetric(horizontal: isSmallScreen ? 10 : 16),
+            itemCount: rooms.length,
+            itemBuilder: (context, index) {
+              final room = rooms[index].data() as Map<String, dynamic>;
+              final roomId = rooms[index].id;
+              final participantCount = room['participantCount'] ?? 0;
+              final creationTime = room['createdAt'] != null
+                  ? (room['createdAt'] as Timestamp).toDate()
+                  : DateTime.now();
+              final timeAgo = _getTimeAgo(creationTime);
+
+              return Container(
+                margin: EdgeInsets.only(bottom: isSmallScreen ? 12 : 16),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF2A1B3D), Color(0xFF1A1A2A)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.3),
+                      blurRadius: 8,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Padding(
+                    padding: EdgeInsets.all(isSmallScreen ? 12 : 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.equalizer_rounded,
+                                color: Colors.deepPurple,
+                                size: isSmallScreen ? 22 : 24),
+                            SizedBox(width: isSmallScreen ? 8 : 10),
+                            Expanded(
+                              child: Text(
+                                room['name'] ?? 'Unnamed Room',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: isSmallScreen ? 16 : 18,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            Container(
+                              padding: EdgeInsets.symmetric(
+                                  horizontal: isSmallScreen ? 8 : 10,
+                                  vertical: 5),
+                              decoration: BoxDecoration(
+                                color: Colors.deepPurple.withOpacity(0.2),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.person,
+                                    color: Colors.deepPurple,
+                                    size: isSmallScreen ? 14 : 16,
+                                  ),
+                                  SizedBox(width: isSmallScreen ? 2 : 4),
+                                  Text(
+                                    participantCount.toString(),
+                                    style: const TextStyle(
+                                      color: Colors.deepPurple,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            onPressed: _joiningRoomId == roomId
+                                ? null
+                                : () async {
+                                    final user =
+                                        FirebaseAuth.instance.currentUser;
+                                    if (user == null) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                              'You must be logged in to join'),
+                                          backgroundColor: Colors.deepPurple,
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    try {
+                                      setState(() {
+                                        _joiningRoomId = roomId;
+                                      });
+
+                                      // Add user to waiting participants
+                                      await FirebaseFirestore.instance
+                                          .collection('voice_chat_rooms')
+                                          .doc(roomId)
+                                          .update({
+                                        'waitingParticipants':
+                                            FieldValue.arrayUnion([
+                                          {
+                                            'uid': user.uid,
+                                            'name':
+                                                user.displayName ?? 'Anonymous'
+                                          }
+                                        ]),
+                                      });
+
+                                      // Navigate to waiting screen
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (context) => WaitingScreen(
+                                            roomId: roomId,
+                                            roomName:
+                                                room['name'] ?? 'Antakshari',
+                                          ),
+                                        ),
+                                      );
+                                    } catch (e) {
+                                      setState(() {
+                                        _joiningRoomId = null;
+                                      });
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content:
+                                              Text('Error joining room: $e'),
+                                          backgroundColor: Colors.deepPurple,
+                                        ),
+                                      );
+                                    }
+                                  },
+                            icon: _joiningRoomId == roomId
+                                ? SizedBox(
+                                    width: isSmallScreen ? 14 : 16,
+                                    height: isSmallScreen ? 14 : 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: isSmallScreen ? 1.5 : 2,
+                                      valueColor:
+                                          const AlwaysStoppedAnimation<Color>(
+                                              Colors.white),
+                                    ),
+                                  )
+                                : Icon(Icons.headset_mic,
+                                    size: isSmallScreen ? 18 : 20),
+                            label: Text(
+                              _joiningRoomId == roomId ? "Joining..." : "Join",
+                              style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: isSmallScreen ? 13 : 14),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.deepPurple,
+                              foregroundColor: Colors.white,
+                              padding: EdgeInsets.symmetric(
+                                  vertical: isSmallScreen ? 10 : 12),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                              elevation: 2,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}

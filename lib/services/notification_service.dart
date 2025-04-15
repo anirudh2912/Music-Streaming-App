@@ -9,7 +9,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
   final AudioPlayer _player = AudioPlayer();
   AudioPlayer get player => _player;
   final _playlist = ConcatenatingAudioSource(children: []);
-  
+
   // Constructor
   AudioPlayerHandler() {
     _loadEmptyPlaylist();
@@ -19,6 +19,22 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
     _listenToTotalDuration();
     _listenToChangesInSong();
     _listenToSequenceState();
+
+    // Set up command handlers for notifications
+    playbackState.add(playbackState.value.copyWith(
+      controls: [
+        MediaControl.skipToPrevious,
+        MediaControl.pause,
+        MediaControl.skipToNext,
+      ],
+      systemActions: const {
+        MediaAction.seek,
+        MediaAction.seekForward,
+        MediaAction.seekBackward,
+      },
+      androidCompactActionIndices: const [0, 1, 2],
+      processingState: AudioProcessingState.idle,
+    ));
   }
 
   Future<void> _loadEmptyPlaylist() async {
@@ -33,10 +49,10 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
   void _listenToSequenceState() {
     _player.sequenceStateStream.listen((sequenceState) {
       if (sequenceState == null) return;
-      
+
       final sequence = sequenceState.effectiveSequence;
       if (sequence.isEmpty) return;
-      
+
       final items = sequence.map((source) => source.tag as MediaItem).toList();
       queue.add(items);
     });
@@ -52,7 +68,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
         ProcessingState.ready: AudioProcessingState.ready,
         ProcessingState.completed: AudioProcessingState.completed,
       }[playerState.processingState]!;
-      
+
       playbackState.add(playbackState.value.copyWith(
         controls: [
           MediaControl.skipToPrevious,
@@ -108,7 +124,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       if (index != null && _player.sequenceState != null) {
         final sequence = _player.sequenceState!.effectiveSequence;
         if (sequence.isEmpty) return;
-        
+
         final currentItem = sequence[index].tag as MediaItem;
         mediaItem.add(currentItem);
       }
@@ -120,28 +136,79 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
 
   // Override play control
   @override
-  Future<void> play() => _player.play();
+  Future<void> play() async {
+    print("Play command received from notification");
+    try {
+      if (_player.processingState == ProcessingState.idle &&
+          _currentMediaItems.isNotEmpty &&
+          _currentMediaItems.first.extras?.containsKey('url') == true) {
+        // If player is idle but we have a media item, try to set it up again
+        final url = _currentMediaItems.first.extras!['url'] as String;
+        await _player.setUrl(url);
+        await Future.delayed(Duration(milliseconds: 50));
+      }
+
+      await _player.play();
+    } catch (e) {
+      print("Error in play method: $e");
+    }
+  }
 
   @override
-  Future<void> pause() => _player.pause();
+  Future<void> pause() async {
+    print("Pause command received from notification");
+    return _player.pause();
+  }
 
   @override
   Future<void> seek(Duration position) => _player.seek(position);
 
   @override
-  Future<void> skipToNext() {
-    if (_player.hasNext) {
-      return _player.seekToNext();
+  Future<void> skipToNext() async {
+    print("Skip next command received from notification");
+    try {
+      // If we have a next track in the queue, go to it
+      if (_player.hasNext) {
+        await _player.seekToNext();
+        await _player.play();
+      } else {
+        // Otherwise play a random song using callback
+        await stop(); // Stop current playback
+
+        // Use a short delay to ensure the audio system has time to reset
+        await Future.delayed(Duration(milliseconds: 50));
+
+        // Call the callback to play the next random song
+        if (_onSkipNextCallback != null) {
+          _onSkipNextCallback!();
+        }
+      }
+    } catch (e) {
+      print("Error in skipToNext: $e");
     }
-    return Future.value();
   }
 
   @override
-  Future<void> skipToPrevious() {
-    if (_player.hasPrevious) {
-      return _player.seekToPrevious();
+  Future<void> skipToPrevious() async {
+    print("Skip previous command received from notification");
+    try {
+      // If we're more than 3 seconds into the song, go to beginning instead
+      if (_player.position.inSeconds > 3) {
+        await _player.seek(Duration.zero);
+        await _player.play();
+      } else if (_player.hasPrevious) {
+        // If we have a previous track, go to it
+        await _player.seekToPrevious();
+        await _player.play();
+      } else {
+        // Otherwise call the callback (which could load a previous song)
+        if (_onSkipPreviousCallback != null) {
+          _onSkipPreviousCallback!();
+        }
+      }
+    } catch (e) {
+      print("Error in skipToPrevious: $e");
     }
-    return Future.value();
   }
 
   @override
@@ -157,7 +224,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       tag: mediaItem,
     );
     await _playlist.add(audioSource);
-    
+
     final newQueue = List<MediaItem>.from(queue.value ?? []);
     newQueue.add(mediaItem);
     queue.add(newQueue);
@@ -168,7 +235,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
     final index = queue.value?.indexOf(mediaItem) ?? -1;
     if (index != -1) {
       await _playlist.removeAt(index);
-      
+
       final newQueue = List<MediaItem>.from(queue.value ?? []);
       newQueue.removeAt(index);
       queue.add(newQueue);
@@ -194,6 +261,9 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
     bool autoPlay = true,
   }) async {
     try {
+      // First force stop the current playback
+      await _player.stop();
+
       // Create a media item for the song
       MediaItem item = MediaItem(
         id: songId,
@@ -209,19 +279,36 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       _currentMediaItems.clear();
       _currentMediaItems.add(item);
       queue.add(_currentMediaItems);
-      
-      // Clear existing playlist and add new song
+
+      // Instead of just clearing the playlist, completely recreate it
+      // This ensures the audio engine recognizes it as a new source
       await _playlist.clear();
-      await _playlist.add(AudioSource.uri(Uri.parse(musicFileUrl), tag: item));
-      
+
+      // Add debugging to trace the URL
+      debugPrint("Setting audio URL to: $musicFileUrl");
+
+      // Create a new audio source with the URL
+      final audioSource = AudioSource.uri(Uri.parse(musicFileUrl), tag: item);
+
+      // Add to playlist
+      await _playlist.add(audioSource);
+
+      // Set as current audio source explicitly
+      await _player.setAudioSource(_playlist);
+
       // Update system UI with media info
       mediaItem.add(item);
-      
+
       if (autoPlay) {
+        // Use a small delay to ensure the audio engine has time to load the source
+        await Future.delayed(Duration(milliseconds: 50));
         await _player.play();
+        debugPrint("Playing now: $songName");
       }
     } catch (e) {
       debugPrint("Error playing song: $e");
+      // Add more detailed error logging
+      debugPrint("Error details: ${e.toString()}");
     }
   }
 
@@ -243,10 +330,10 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
         extras: {'url': musicFileUrl},
         duration: Duration.zero,
       );
-      
+
       _currentMediaItems.add(item);
       await _playlist.add(AudioSource.uri(Uri.parse(musicFileUrl), tag: item));
-      
+
       // Notify system of queue changes
       queue.add(_currentMediaItems);
     } catch (e) {
@@ -258,5 +345,29 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> dispose() async {
     await _player.dispose();
+  }
+
+  // Add a callback field for skip next
+  Function? _onSkipNextCallback;
+
+  // Method to set the callback
+  void setSkipNextCallback(Function callback) {
+    _onSkipNextCallback = callback;
+  }
+
+  // Add a callback for skip previous too
+  Function? _onSkipPreviousCallback;
+
+  // Method to set the callback
+  void setSkipPreviousCallback(Function callback) {
+    _onSkipPreviousCallback = callback;
+  }
+
+  // Add this method to handle system media button events
+  @override
+  Future<void> onTaskRemoved() async {
+    // Make sure playback stops when the app is removed from recent tasks
+    await stop();
+    return super.onTaskRemoved();
   }
 }

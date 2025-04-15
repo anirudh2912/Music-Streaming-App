@@ -7,20 +7,30 @@ import '../notification_service.dart';
 import 'package:websonix/services/notification_service.dart';
 
 class MusicPlayerProvider extends ChangeNotifier {
-    final AudioPlayerHandler _audioHandler;
-  
+  final AudioPlayerHandler _audioHandler;
+
   // Constructor that takes the AudioHandler
 
   MusicPlayerProvider(this._audioHandler) {
     _setupAudioPlayerListeners();
     _initializeNotifications();
     _loadAvailableSongs();
+
+    // Set up both callbacks
+    _audioHandler.setSkipNextCallback(() {
+      playRandomSong();
+    });
+
+    _audioHandler.setSkipPreviousCallback(() {
+      // For previous, either go to start or play a different song
+      // The simplest implementation is to just go to the beginning
+      seekTo(Duration.zero);
+    });
   }
-  
-  
+
   // Access the actual player if needed
   AudioPlayer get audioPlayer => _audioHandler.player;
-  final AudioPlayer _audioPlayer = AudioPlayer();
+
   late final MusicNotificationService _notificationService;
 
   String? currentSongName;
@@ -30,24 +40,33 @@ class MusicPlayerProvider extends ChangeNotifier {
   bool isPlaying = false;
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
-  
+
   // Add a throttle mechanism for UI updates
   DateTime _lastUiUpdate = DateTime.now();
-  
-  // Add a flag to control auto-play behavior
-  bool _autoPlayEnabled = true;
-  
+
+  // Track if user has played at least one song
+  bool _hasUserPlayedSong = false;
+
+  // Add two flags to control playback behavior
+  bool _autoPlayEnabled = true; // Auto-play next random song
+  bool _repeatMode = false; // Repeat current song
+
   // Add a list to store available songs for auto-play
   List<Map<String, dynamic>> _availableSongs = [];
-  
+
   bool get autoPlayEnabled => _autoPlayEnabled;
-  
+  bool get repeatMode => _repeatMode;
+  bool get hasUserPlayedSong => _hasUserPlayedSong;
+
   set autoPlayEnabled(bool value) {
     _autoPlayEnabled = value;
     notifyListeners();
   }
-  
 
+  set repeatMode(bool value) {
+    _repeatMode = value;
+    notifyListeners();
+  }
 
   Future<void> _initializeNotifications() async {
     await _notificationService.initializeService();
@@ -57,16 +76,17 @@ class MusicPlayerProvider extends ChangeNotifier {
   // Load available songs from Firestore
   Future<void> _loadAvailableSongs() async {
     try {
-      final snapshot = await FirebaseFirestore.instance.collection('nfts').get();
+      final snapshot =
+          await FirebaseFirestore.instance.collection('nfts').get();
       _availableSongs = snapshot.docs.map((doc) {
         final data = doc.data();
         final metadata = data['metadata'] as Map<String, dynamic>;
-        
+
         String imageUrl = metadata['image'] ?? '';
         if (imageUrl.startsWith('ipfs://')) {
           imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
         }
-        
+
         return {
           'songName': metadata['name'] ?? 'Unknown',
           'artistName': data['artist'] ?? 'Unknown Artist',
@@ -74,13 +94,13 @@ class MusicPlayerProvider extends ChangeNotifier {
           'musicFileUrl': data['musicFileUrl'] ?? '',
         };
       }).toList();
-      
+
       debugPrint("Loaded ${_availableSongs.length} songs for auto-play");
     } catch (e) {
       debugPrint("Error loading available songs: $e");
     }
   }
-  
+
   // Play a random song from available songs
   Future<void> playRandomSong() async {
     if (_availableSongs.isEmpty) {
@@ -90,125 +110,193 @@ class MusicPlayerProvider extends ChangeNotifier {
         return;
       }
     }
-    
-    // Get a random song, but avoid playing the same song again
-    final random = Random();
-    Map<String, dynamic>? randomSong;
-    
-    if (_availableSongs.length > 1 && currentMusicFileUrl != null) {
-      // Try to find a different song than the current one
-      List<Map<String, dynamic>> differentSongs = _availableSongs
-          .where((song) => song['musicFileUrl'] != currentMusicFileUrl)
-          .toList();
-      
-      if (differentSongs.isNotEmpty) {
-        randomSong = differentSongs[random.nextInt(differentSongs.length)];
+
+    try {
+      // Get a random song, but avoid playing the same song again
+      final random = Random();
+      Map<String, dynamic>? randomSong;
+
+      if (_availableSongs.length > 1 && currentMusicFileUrl != null) {
+        List<Map<String, dynamic>> differentSongs = _availableSongs
+            .where((song) => song['musicFileUrl'] != currentMusicFileUrl)
+            .toList();
+
+        if (differentSongs.isNotEmpty) {
+          randomSong = differentSongs[random.nextInt(differentSongs.length)];
+        }
       }
+
+      randomSong ??= _availableSongs[random.nextInt(_availableSongs.length)];
+
+      // Force stop current playback and reset player
+      await _audioHandler.stop();
+      await Future.delayed(Duration(milliseconds: 100));
+
+      // Update state immediately
+      _hasUserPlayedSong = true;
+      currentSongName = randomSong['songName'];
+      currentArtistName = randomSong['artistName'];
+      currentImageUrl = randomSong['imageUrl'];
+      currentMusicFileUrl = randomSong['musicFileUrl'];
+
+      // Notify before playing new song
+      notifyListeners();
+
+      // Play the new song
+      await _audioHandler.playSong(
+        songName: randomSong['songName'],
+        artistName: randomSong['artistName'],
+        imageUrl: randomSong['imageUrl'],
+        musicFileUrl: randomSong['musicFileUrl'],
+        songId: '${randomSong['artistName']}_${randomSong['songName']}'
+            .replaceAll(' ', '_'),
+        autoPlay: true,
+      );
+
+      // Force play after a short delay
+      await Future.delayed(Duration(milliseconds: 150));
+      if (!_audioHandler.player.playing) {
+        debugPrint("Forcing play command after delay");
+        await _audioHandler.player.play();
+      }
+
+      debugPrint("Random song playback initiated: ${randomSong['songName']}");
+    } catch (e) {
+      debugPrint("Error in playRandomSong: $e");
     }
-    
-    // If we couldn't find a different song or there's only one song, just pick randomly
-    randomSong ??= _availableSongs[random.nextInt(_availableSongs.length)];
-    
-    // Play the selected song but don't start playing automatically
-    await playSong(
-      randomSong['songName'],
-      randomSong['artistName'],
-      randomSong['imageUrl'],
-      randomSong['musicFileUrl'],
-      autoPlay: false, // Don't auto-play
-    );
-    
-    debugPrint("Loaded next random song: ${randomSong['songName']} but not playing yet");
   }
 
-void _setupAudioPlayerListeners() {
-  // Position updates
- _audioHandler.player.positionStream.listen((position) {
-    _position = position;
-    // Only notify listeners once every 1000ms for position changes
-if (DateTime.now().difference(_lastUiUpdate).inMilliseconds > 1000) {
-      _lastUiUpdate = DateTime.now();
-      notifyListeners();
-    }
-  });
+  // Add method to handle recovery from stuck/stopped state
+  Future<void> recoverPlayback() async {
+    if (currentMusicFileUrl == null) return;
 
-  // Duration updates
-  _audioPlayer.durationStream.listen((duration) {
-    if (duration != null) {
-      _duration = duration;
-      notifyListeners();
-    }
-  });
+    try {
+      debugPrint("Attempting to recover playback");
+      await _audioHandler.stop();
+      await Future.delayed(Duration(milliseconds: 100));
 
-  // Player state changes
-  _audioPlayer.playerStateStream.listen((state) {
-    final wasPlaying = isPlaying;
-    isPlaying = state.playing;
-    
-    // Only notify when play state changes
-    if (wasPlaying != isPlaying) {
-      notifyListeners();
+      await _audioHandler.playSong(
+        songName: currentSongName ?? 'Unknown',
+        artistName: currentArtistName ?? 'Unknown Artist',
+        imageUrl: currentImageUrl ?? '',
+        musicFileUrl: currentMusicFileUrl!,
+        songId: '${currentArtistName}_${currentSongName}'.replaceAll(' ', '_'),
+        autoPlay: true,
+      );
+
+      debugPrint("Playback recovery attempted");
+    } catch (e) {
+      debugPrint("Error in recoverPlayback: $e");
     }
-    
-    // Handle completed song - this is where we implement auto-play
-    if (state.processingState == ProcessingState.completed) {
-      debugPrint("Song completed! Auto-play is ${_autoPlayEnabled ? 'enabled' : 'disabled'}");
-      
-      // Update position to end of song
-      _position = _duration;
-      notifyListeners();
-      
-      // Auto-play next random song if enabled
-      if (_autoPlayEnabled) {
-        playRandomSong();
+  }
+
+  void _setupAudioPlayerListeners() {
+    // Use _audioHandler.player consistently for all listeners
+    _audioHandler.player.positionStream.listen((position) {
+      _position = position;
+      if (DateTime.now().difference(_lastUiUpdate).inMilliseconds > 1000) {
+        _lastUiUpdate = DateTime.now();
+        notifyListeners();
       }
-    }
-  });
-}
+    });
+
+    _audioHandler.player.durationStream.listen((duration) {
+      if (duration != null) {
+        _duration = duration;
+        notifyListeners();
+      }
+    });
+
+    _audioHandler.player.playerStateStream.listen((state) {
+      final wasPlaying = isPlaying;
+      isPlaying = state.playing;
+
+      if (wasPlaying != isPlaying) {
+        notifyListeners();
+      }
+
+      if (state.processingState == ProcessingState.completed) {
+        debugPrint(
+            "Song completed! Repeat mode: $_repeatMode, Auto-play: $_autoPlayEnabled");
+        _position = _duration;
+        notifyListeners();
+
+        if (_hasUserPlayedSong) {
+          if (_repeatMode) {
+            if (currentMusicFileUrl != null) {
+              debugPrint("Repeating current song: $currentSongName");
+              _audioHandler.player.seek(Duration.zero);
+              _audioHandler.player.play();
+            }
+          } else if (_autoPlayEnabled) {
+            debugPrint("Auto-playing next random song");
+            playRandomSong();
+          }
+        }
+      }
+    });
+  }
 
   Duration get position => _position;
   Duration get duration => _duration;
 
-Future<void> playSong(
-  String songName,
-  String artistName,
-  String imageUrl,
-  String musicFileUrl, {
-  bool autoPlay = true, 
-}) async {
-  try {
-    // Update state in provider
-    currentSongName = songName;
-    currentArtistName = artistName;
-    currentImageUrl = imageUrl;
-    currentMusicFileUrl = musicFileUrl;
-    
-    // Use the handler to play the song
-    await _audioHandler.playSong(
-      songName: songName,
-      artistName: artistName,
-      imageUrl: imageUrl,
-      musicFileUrl: musicFileUrl,
-      songId: '${artistName}_${songName}'.replaceAll(' ', '_'),
-      autoPlay: autoPlay,
-    );
-    
-    // Show notification
-    await _notificationService.showNotification(
-      songName: songName,
-      artistName: artistName,
-      imageUrl: imageUrl,
-    );
-    
-    notifyListeners();
-  } catch (e) {
-    debugPrint("Error playing song: $e");
+  Future<void> playSong(
+    String songName,
+    String artistName,
+    String imageUrl,
+    String musicFileUrl, {
+    bool autoPlay = true,
+  }) async {
+    try {
+      // Set flag that user has played a song
+      _hasUserPlayedSong = true;
+
+      // First, stop the current playback immediately to prevent overlapping audio
+      if (isPlaying) {
+        await _audioHandler.player.stop();
+      }
+
+      // Update state in provider BEFORE playing the new song
+      currentSongName = songName;
+      currentArtistName = artistName;
+      currentImageUrl = imageUrl;
+      currentMusicFileUrl = musicFileUrl;
+
+      // Notify UI right away
+      notifyListeners();
+
+      // Use the handler to play the song
+      await _audioHandler.playSong(
+        songName: songName,
+        artistName: artistName,
+        imageUrl: imageUrl,
+        musicFileUrl: musicFileUrl,
+        songId: '${artistName}_${songName}'.replaceAll(' ', '_'),
+        autoPlay: autoPlay,
+      );
+
+      // Show notification after we're sure the song is loading
+      await _notificationService.showNotification(
+        songName: songName,
+        artistName: artistName,
+        imageUrl: imageUrl,
+      );
+
+      // Make sure to play if autoPlay is true
+      if (autoPlay && !_audioHandler.player.playing) {
+        await _audioHandler.player.play();
+      }
+
+      notifyListeners();
+      debugPrint("Now playing: $songName by $artistName");
+    } catch (e) {
+      debugPrint("Error playing song: $e");
+    }
   }
-}
 
   Future<void> pauseSong() async {
     try {
-      await _audioPlayer.pause();
+      await _audioHandler.player.pause();
       notifyListeners();
     } catch (e) {
       debugPrint("Error pausing song: $e");
@@ -217,7 +305,7 @@ Future<void> playSong(
 
   Future<void> resumeSong() async {
     try {
-      await _audioPlayer.play();
+      await _audioHandler.player.play();
       notifyListeners();
     } catch (e) {
       debugPrint("Error resuming song: $e");
@@ -226,21 +314,10 @@ Future<void> playSong(
 
   Future<void> stopSong() async {
     try {
-      // Store position before stopping
       Duration lastPosition = _position;
-      
-      await _audioPlayer.stop();
+      await _audioHandler.player.stop();
       await _notificationService.cancelNotification();
-      
-      // Don't reset these if you want to remember the last song
-      // currentSongName = null;
-      // currentArtistName = null;
-      // currentImageUrl = null;
-      // currentMusicFileUrl = null;
-      
-      // Store position for later use
       _position = lastPosition;
-      
       notifyListeners();
     } catch (e) {
       debugPrint("Error stopping song: $e");
@@ -249,24 +326,43 @@ Future<void> playSong(
 
   Future<void> seekTo(Duration position) async {
     try {
-      await _audioPlayer.seek(position);
+      print("Seeking to: ${position.inSeconds} seconds");
+      await _audioHandler.player.seek(position);
       _position = position;
       notifyListeners();
+      print("Seek complete. New position: ${_position.inSeconds} seconds");
     } catch (e) {
-      debugPrint("Error seeking: $e");
+      print("Error seeking: $e");
     }
   }
 
-  // Toggle auto-play feature
-  void toggleAutoPlay() {
-    _autoPlayEnabled = !_autoPlayEnabled;
-    debugPrint("Auto-play is now ${_autoPlayEnabled ? 'enabled' : 'disabled'}");
+  // Toggle between repeat mode and auto-play
+  void togglePlaybackMode() {
+    // If repeat mode is on, turn it off
+    if (_repeatMode) {
+      _repeatMode = false;
+      _autoPlayEnabled = true; // Enable auto-play when repeat is turned off
+    }
+    // If auto-play is on, turn it off and enable repeat
+    else if (_autoPlayEnabled) {
+      _autoPlayEnabled = false;
+      _repeatMode = true;
+    }
+    // If both are off, turn on auto-play
+    else {
+      _autoPlayEnabled = true;
+      _repeatMode = false;
+    }
+
+    debugPrint(
+        "Playback mode: repeat=$_repeatMode, autoPlay=$_autoPlayEnabled");
     notifyListeners();
   }
 
   @override
   void dispose() {
-    _audioPlayer.dispose();
+    // Don't dispose _audioPlayer since we're removing it
+    // _audioPlayer.dispose();
     _notificationService.dispose();
     super.dispose();
   }

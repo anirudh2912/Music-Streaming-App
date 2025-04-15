@@ -11,6 +11,7 @@ import 'package:websonix/pages/setttings/settings_page.dart';
 import 'package:websonix/pages/Recent.dart';
 import 'package:websonix/pages/reward/becomesuperfan.dart';
 
+
 class Customdrawer extends StatefulWidget {
   const Customdrawer({super.key});
 
@@ -40,8 +41,8 @@ class _CustomdrawerState extends State<Customdrawer> {
       if (doc.exists) {
         setState(() {
           username = doc.data()?['username'] ?? 'User';
-          profileImage = doc.data()?['profileImage'] ??
-              'https://via.placeholder.com/150';
+          profileImage =
+              doc.data()?['profileImage'] ?? 'https://via.placeholder.com/150';
         });
       }
     }
@@ -78,7 +79,8 @@ class _CustomdrawerState extends State<Customdrawer> {
                           },
                           child: Text(
                             "View Profile",
-                            style: TextStyle(fontSize: 16, color: Colors.white70),
+                            style:
+                                TextStyle(fontSize: 16, color: Colors.white70),
                           ),
                         ),
                       ],
@@ -101,16 +103,6 @@ class _CustomdrawerState extends State<Customdrawer> {
                           fontWeight: FontWeight.w700)),
                 ),
                 ListTile(
-                  title: Text("Listening History",
-                      style: TextStyle(
-                          color: Colors.white.withOpacity(0.8),
-                          decoration: TextDecoration.underline,
-                          decorationColor: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w500)),
-                  onTap: () {},
-                ),
-                ListTile(
                   title: Text("Recents",
                       style: TextStyle(
                           color: Colors.white.withOpacity(0.8),
@@ -118,7 +110,13 @@ class _CustomdrawerState extends State<Customdrawer> {
                           decorationColor: Colors.white,
                           fontSize: 18,
                           fontWeight: FontWeight.w500)),
-                  onTap: () {Navigator.push(context,MaterialPageRoute(builder: (context) => RecentHistoryPage(),));},
+                  onTap: () {
+                    Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => RecentHistoryPage(),
+                        ));
+                  },
                 ),
                 ListTile(
                   title: Text("Super Fan",
@@ -126,7 +124,6 @@ class _CustomdrawerState extends State<Customdrawer> {
                           color: Colors.white,
                           fontSize: 25,
                           fontWeight: FontWeight.w700)),
-                          
                 ),
                 ListTile(
                   title: Text("Become a Super Fan",
@@ -137,7 +134,11 @@ class _CustomdrawerState extends State<Customdrawer> {
                           fontSize: 18,
                           fontWeight: FontWeight.w500)),
                   onTap: () {
-                    Navigator.push(context,MaterialPageRoute(builder: (context) =>  BecomesuperfanPage(),));
+                    Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => BecomesuperfanPage(),
+                        ));
                   },
                 ),
                 ListTile(
@@ -189,7 +190,8 @@ class _CustomdrawerState extends State<Customdrawer> {
                           fontSize: 25,
                           fontWeight: FontWeight.w700)),
                   onTap: () {
-                    Navigator.push(context, MaterialPageRoute(builder: (context) {
+                    Navigator.push(context,
+                        MaterialPageRoute(builder: (context) {
                       return const SettingsPage();
                     }));
                   },
@@ -201,13 +203,49 @@ class _CustomdrawerState extends State<Customdrawer> {
                           fontSize: 25,
                           fontWeight: FontWeight.w700)),
                   onTap: () async {
-                    final FirebaseAuth _auth = FirebaseAuth.instance;
-                    await _auth.signOut();
-                    Navigator.pushReplacement(
+                    try {
+                      // Show loading indicator
+                      showDialog(
+                        context: context,
+                        barrierDismissible: false,
+                        builder: (context) => Center(
+                          child: CircularProgressIndicator(),
+                        ),
+                      );
+
+                      // 2. Sign out from Firebase
+                      final FirebaseAuth _auth = FirebaseAuth.instance;
+                      await _auth.signOut();
+
+                      // 3. Clear any local state/preferences if needed
+                      // For example:
+                      // await prefs.clear();
+
+                      // Close loading dialog
+                      Navigator.pop(context);
+
+                      // 4. Navigate to login page
+                      Navigator.pushReplacement(
                         context,
                         MaterialPageRoute(
                           builder: (context) => SignupPage(),
-                        ));
+                        ),
+                      );
+                    } catch (e) {
+                      // Handle any errors during logout
+                      print("Error during logout: $e");
+
+                      // Make sure to dismiss the loading dialog in case of error
+                      if (Navigator.canPop(context)) {
+                        Navigator.pop(context);
+                      }
+
+                      // Show error message to user
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                            content: Text("Logout failed: ${e.toString()}")),
+                      );
+                    }
                   },
                 ),
               ],

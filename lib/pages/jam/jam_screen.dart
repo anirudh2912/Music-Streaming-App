@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/jam/jam_room_screen.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
+import 'package:websonix/services/socket_service.dart';
+import 'package:websonix/pages/jam/jam_centra.dart';
 
 class JamScreen extends StatelessWidget {
   const JamScreen({super.key});
@@ -62,8 +67,19 @@ class JamScreen extends StatelessWidget {
                 const EdgeInsets.symmetric(horizontal: 80.0, vertical: 40.0),
             child: ElevatedButton(
               onPressed: () {
-                Navigator.push(context,
-                    MaterialPageRoute(builder: (context) => JamRoomScreen()));
+                // Get current user
+                final user = FirebaseAuth.instance.currentUser;
+                if (user != null) {
+                  // Generate room name based on user's name
+                  final roomName = "${user.displayName ?? 'User'}'s Jam Room";
+
+                  // Create and join room automatically
+                  _createAndJoinRoom(context, roomName);
+                } else {
+                  // Fallback if not logged in
+                  Navigator.push(context,
+                      MaterialPageRoute(builder: (context) => JamRoomScreen()));
+                }
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFFFF38B8), // Bright pink
@@ -128,6 +144,107 @@ class JamScreen extends StatelessWidget {
         );
       },
     );
+  }
+
+  Future<void> _createAndJoinRoom(BuildContext context, String roomName) async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return;
+
+      // Show loading indicator
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(
+          child: CircularProgressIndicator(color: Color(0xFFFF38B8)),
+        ),
+      );
+
+      // Create a timestamp for synchronization
+      final currentTime = DateTime.now().millisecondsSinceEpoch;
+
+      // Create a room document in Firestore with audio information
+      final roomRef =
+          await FirebaseFirestore.instance.collection('audio_rooms').add({
+        'name': roomName,
+        'hostName': user.displayName ?? 'Anonymous',
+        'hostId': user.uid,
+        'isActive': true,
+        'viewerCount': 0,
+        'createdAt': FieldValue.serverTimestamp(),
+        'audioUrl':
+            'https://websonix.blob.core.windows.net/websonix/musicuploaded/undefined/songs/Millionaire.mp3',
+        'audioStartTime': currentTime,
+        'isPlaying': true,
+        'currentPosition': 0,
+        'lastUpdateTime': currentTime,
+      });
+
+      // Use the connected Stream Video client (but only for audio)
+      final client = stream_video.StreamVideo.instance;
+      final call = client.makeCall(
+        callType: stream_video.StreamCallType.audioRoom(),
+        id: roomRef.id,
+      );
+
+      // Set call options for the host (enable microphone but disable camera)
+      call.connectOptions = stream_video.CallConnectOptions(
+        camera: stream_video.TrackOption.disabled(),
+        microphone:
+            stream_video.TrackOption.enabled(), // Enable microphone for host
+      );
+
+      // Setup permission handler
+      call.onPermissionRequest = (permissionRequest) {
+        // Grant ALL permissions immediately
+        call.grantPermissions(
+          userId: permissionRequest.user.id,
+          permissions: permissionRequest.permissions.toList(),
+        );
+      };
+
+      final result = await call.getOrCreate();
+
+      // Close loading dialog
+      Navigator.pop(context);
+
+      if (result.isSuccess) {
+        await call.join();
+
+        // Setup socket connection
+        final socketService = SocketService();
+        socketService.connect();
+        socketService.joinRoom(role: 'host', roomId: roomRef.id);
+
+        // Navigate to AudioStreamView with the room name
+        if (context.mounted) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => AudioStreamView(
+                audioCall: call,
+                roomId: roomRef.id,
+                isHost: true,
+                roomName: roomName,
+              ),
+            ),
+          );
+        }
+      } else {
+        // Show error
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Failed to create audio room')));
+        }
+      }
+    } catch (e) {
+      // Close loading dialog and show error
+      Navigator.pop(context);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Error creating room: $e')));
+      }
+    }
   }
 }
 

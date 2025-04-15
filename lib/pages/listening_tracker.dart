@@ -8,8 +8,10 @@ class ListeningTracker {
 
   Timer? _timer;
   int _accumulatedSeconds = 0;
-  bool _playCountUpdated = false; // Indicates whether we've already recorded the play count
-  int _extraIntervals = 0; // Number of 15-second intervals processed after the initial 30 seconds
+  bool _playCountUpdated =
+      false; // Indicates whether we've already recorded the play count
+  int _extraIntervals =
+      0; // Number of 15-second intervals processed after the initial 30 seconds
   bool _isTracking = false; // Flag to track if we're currently tracking
   int _coinSecondsAccumulated = 0; // Track seconds for coin awarding
 
@@ -28,7 +30,7 @@ class ListeningTracker {
   void startTracking() {
     // If already tracking, don't start again
     if (_isTracking) return;
-    
+
     _isTracking = true;
     _accumulatedSeconds = 0;
     _playCountUpdated = false;
@@ -63,10 +65,10 @@ class ListeningTracker {
   /// It will also update any leftover seconds (if the last interval was incomplete).
   void stopTracking() {
     if (!_isTracking) return;
-    
+
     _timer?.cancel();
     _timer = null;
-    
+
     if (_playCountUpdated) {
       // Calculate any leftover seconds after the last complete 15-second interval.
       int remainder = (_accumulatedSeconds - 30) % 15;
@@ -78,7 +80,7 @@ class ListeningTracker {
       // but don't increment play count
       _updateStats(playCountUpdate: false, seconds: _accumulatedSeconds);
     }
-    
+
     _isTracking = false;
   }
 
@@ -106,7 +108,7 @@ class ListeningTracker {
     try {
       // First try to get the current document to check if it exists
       final docSnapshot = await coinsDocRef.get();
-      
+
       if (docSnapshot.exists) {
         // Document exists, update the coins field
         await coinsDocRef.update({
@@ -120,8 +122,9 @@ class ListeningTracker {
           'lastUpdated': FieldValue.serverTimestamp(),
         });
       }
-      
-      print('Awarded $coinsToAward coin(s) to $userEmail for listening to $songName');
+
+      print(
+          'Awarded $coinsToAward coin(s) to $userEmail for listening to $songName');
     } catch (e) {
       print('Error awarding coins: $e');
     }
@@ -130,7 +133,8 @@ class ListeningTracker {
   /// Update Firestore statistics.
   /// - If [playCountUpdate] is true, it records the first 30-second threshold (including the play count).
   /// - Otherwise, it just adds additional listening time.
-  Future<void> _updateStats({required bool playCountUpdate, required int seconds}) async {
+  Future<void> _updateStats(
+      {required bool playCountUpdate, required int seconds}) async {
     final user = _auth.currentUser;
     if (user == null || user.email == null) return;
     final String userEmail = user.email!;

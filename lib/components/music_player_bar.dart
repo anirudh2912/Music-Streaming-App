@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import './../pages/listening_tracker.dart';
+import 'package:provider/provider.dart';
+import '../providers/music_player_provider.dart';
 
 class MusicPlayerBar extends StatefulWidget {
   final String songName;
@@ -38,25 +40,26 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
   @override
   void initState() {
     super.initState();
-    
+
     // Create a unique song ID using a combination of song and artist
     _setupTrackerForCurrentSong();
-    
+
     // Listen to player state changes
     widget.audioPlayer.playerStateStream.listen((state) {
       if (mounted) {
         setState(() {
           isPlaying = state.playing;
         });
-        
+
         // Handle automatic tracking based on player state
         _handlePlayerStateChange(state);
-        
+
         // Stop tracking if the song has completed
         if (state.processingState == ProcessingState.completed) {
           if (_listeningTracker != null) {
             _listeningTracker!.stopTracking();
-            print('Auto-stopped tracking due to song completion for: $_currentTrackingId');
+            print(
+                'Auto-stopped tracking due to song completion for: $_currentTrackingId');
           }
         }
       }
@@ -88,7 +91,8 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
   // Generate a unique ID for this song
   String _generateSongId() {
     // Use provided songId if available, otherwise generate from song and artist
-    return widget.songId ?? '${widget.artistName}_${widget.songName}'.replaceAll(' ', '_');
+    return widget.songId ??
+        '${widget.artistName}_${widget.songName}'.replaceAll(' ', '_');
   }
 
   void _setupTrackerForCurrentSong() {
@@ -106,9 +110,9 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
       songName: widget.songName,
       artistName: widget.artistName,
     );
-    
+
     _currentTrackingId = songId;
-    
+
     // Start tracking if the player is already playing
     if (widget.audioPlayer.playing) {
       _listeningTracker!.startTracking();
@@ -128,13 +132,15 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
     if (state.playing && state.processingState != ProcessingState.completed) {
       if (_listeningTracker != null) {
         _listeningTracker!.startTracking();
-        print('Auto-started tracking from state change for: $_currentTrackingId');
+        print(
+            'Auto-started tracking from state change for: $_currentTrackingId');
       }
     } else {
       // Stop tracking when paused or completed
       if (_listeningTracker != null) {
         _listeningTracker!.stopTracking();
-        print('Auto-stopped tracking from state change for: $_currentTrackingId');
+        print(
+            'Auto-stopped tracking from state change for: $_currentTrackingId');
       }
     }
   }
@@ -142,9 +148,9 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
   @override
   void didUpdateWidget(MusicPlayerBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    
+
     // Check if the song has changed
-    if (oldWidget.songName != widget.songName || 
+    if (oldWidget.songName != widget.songName ||
         oldWidget.artistName != widget.artistName) {
       _setupTrackerForCurrentSong();
     }
@@ -280,33 +286,58 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    // Auto-play toggle button
-                    IconButton(
-                      icon: Icon(
-                        _autoPlayEnabled ? Icons.repeat : Icons.repeat_one,
-                        color: _autoPlayEnabled ? Colors.white : Colors.white60,
-                        size: 20
-                      ),
-                      onPressed: () {
-                        setState(() {
-                          _autoPlayEnabled = !_autoPlayEnabled;
-                        });
-                        // This assumes you have a method in your provider to toggle auto-play
-                        // You'll need to access your provider here
-                        // context.read<MusicPlayerProvider>().toggleAutoPlay();
+                    // Auto-play/repeat toggle button
+                    Consumer<MusicPlayerProvider>(
+                      builder: (context, musicProvider, child) {
+                        bool isRepeatMode = musicProvider.repeatMode;
+                        bool isAutoPlayEnabled = musicProvider.autoPlayEnabled;
+
+                        IconData iconToShow;
+                        Color iconColor;
+
+                        if (isRepeatMode) {
+                          iconToShow = Icons.repeat_one;
+                          iconColor = Colors.white;
+                        } else if (isAutoPlayEnabled) {
+                          iconToShow = Icons.repeat;
+                          iconColor = Colors.white;
+                        } else {
+                          iconToShow = Icons.repeat;
+                          iconColor = Colors.white60;
+                        }
+
+                        return IconButton(
+                          icon: Icon(iconToShow, color: iconColor, size: 20),
+                          onPressed: () {
+                            // This will cycle through the modes: autoplay -> repeat -> off -> autoplay
+                            musicProvider.togglePlaybackMode();
+                          },
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 24,
+                            minHeight: 24,
+                          ),
+                        );
                       },
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 24,
-                        minHeight: 24,
-                      ),
                     ),
 
                     IconButton(
                       icon: const Icon(Icons.skip_previous,
                           color: Colors.white, size: 24),
                       onPressed: () {
-                        // Handle previous
+                        // Implement previous functionality or disable if not needed
+                        // Most music players skip to beginning of track if pressed once
+                        if (context
+                                .read<MusicPlayerProvider>()
+                                .position
+                                .inSeconds >
+                            3) {
+                          context
+                              .read<MusicPlayerProvider>()
+                              .seekTo(Duration.zero);
+                        } else {
+                          // Play previous song if you implement that functionality
+                        }
                       },
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(
@@ -314,7 +345,6 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
                         minHeight: 30,
                       ),
                     ),
-
                     // Play/Pause button
                     Container(
                       width: 36,
@@ -325,37 +355,39 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
                       ),
                       child: IconButton(
                         icon: Icon(
-
                           isPlaying ? Icons.pause : Icons.play_arrow,
                           color: const Color(0xFF5E35B1),
                           size: 20,
                         ),
                         onPressed: () async {
-                          
-                          // Enhanced play/pause handling
                           if (isPlaying) {
                             print('Attempting to pause');
                             await widget.audioPlayer.pause();
-                            // Don't manually call stopTracking here - let the state listener handle it
+                            _listeningTracker?.stopTracking();
                             print('Paused player');
                           } else {
                             print('Attempting to play');
                             String songId = _generateSongId();
-                            print('Current song ID: $songId vs tracking ID: $_currentTrackingId');
-                            
+                            print(
+                                'Current song ID: $songId vs tracking ID: $_currentTrackingId');
+
                             if (_currentTrackingId != songId) {
                               print('Song ID mismatch, setting up new tracker');
                               _setupTrackerForCurrentSong();
                             }
 
-                            if (widget.audioPlayer.playerState.processingState == ProcessingState.idle) {
+                            if (widget
+                                    .audioPlayer.playerState.processingState ==
+                                ProcessingState.idle) {
                               print('Setting URL');
-                              await widget.audioPlayer.setUrl(widget.musicFileUrl);
+                              await widget.audioPlayer
+                                  .setUrl(widget.musicFileUrl);
                             }
-                                          
+
                             await widget.audioPlayer.play();
                             _listeningTracker?.startTracking();
-                            print('Manually started tracking for: $_currentTrackingId');
+                            print(
+                                'Manually started tracking for: $_currentTrackingId');
                           }
                         },
                         padding: EdgeInsets.zero,
@@ -366,8 +398,16 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
                       icon: const Icon(Icons.skip_next,
                           color: Colors.white, size: 24),
                       onPressed: () {
-                        // Here you would add code to play a random next song
-                        // context.read<MusicPlayerProvider>().playRandomSong();
+                        // First notify user we're loading
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Loading next song...'),
+                            duration: Duration(milliseconds: 500),
+                          ),
+                        );
+
+                        // Then play random song
+                        context.read<MusicPlayerProvider>().playRandomSong();
                       },
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(
@@ -395,20 +435,24 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
                 thumbColor: Colors.white,
                 overlayColor: Colors.white.withOpacity(0.2),
               ),
-              child: Slider(
-                min: 0,
-                max: _duration.inSeconds.toDouble() > 0
-                    ? _duration.inSeconds.toDouble()
-                    : 100,
-                value: _position.inSeconds.toDouble().clamp(
-                      0,
-                      _duration.inSeconds.toDouble() > 0
-                          ? _duration.inSeconds.toDouble()
-                          : 100,
-                    ),
-                onChanged: (value) {
-                  final newPosition = Duration(seconds: value.toInt());
-                  widget.audioPlayer.seek(newPosition);
+              child: Consumer<MusicPlayerProvider>(
+                builder: (context, provider, _) {
+                  return Slider(
+                    min: 0,
+                    max: provider.duration.inSeconds.toDouble() > 0
+                        ? provider.duration.inSeconds.toDouble()
+                        : 100,
+                    value: provider.position.inSeconds.toDouble().clamp(
+                          0,
+                          provider.duration.inSeconds.toDouble() > 0
+                              ? provider.duration.inSeconds.toDouble()
+                              : 100,
+                        ),
+                    onChanged: (value) {
+                      final newPosition = Duration(seconds: value.toInt());
+                      provider.seekTo(newPosition);
+                    },
+                  );
                 },
               ),
             ),

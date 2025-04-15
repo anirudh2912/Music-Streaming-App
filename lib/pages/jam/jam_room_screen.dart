@@ -2,11 +2,20 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:websonix/pages/jam/add_music_screen.dart';
 import 'package:websonix/pages/jam/jam_music_screen.dart';
 
 class JamRoomScreen extends StatefulWidget {
-  const JamRoomScreen({super.key});
+  final String roomName;
+  final bool autoCreate;
+
+  const JamRoomScreen({
+    Key? key,
+    this.roomName = "Jam Room",
+    this.autoCreate = false,
+  }) : super(key: key);
 
   @override
   State<JamRoomScreen> createState() => _JamRoomScreenState();
@@ -15,10 +24,11 @@ class JamRoomScreen extends StatefulWidget {
 class _JamRoomScreenState extends State<JamRoomScreen> {
   bool hotMicEnabled = false;
   bool musicRouletteEnabled = false;
-  bool showInviteContainer =
-      false; // Controls visibility of the invite container
-  bool othersChangePlaying = false;
-  bool othersChangeVolume = false;
+  bool showInviteContainer = false;
+  bool othersChangePlaying = true;
+  bool othersChangeVolume = true;
+  String roomId = '';
+  List<JamUser> participants = [];
 
   // List of songs in the queue
   List<Song> songsList = [];
@@ -64,6 +74,11 @@ class _JamRoomScreenState extends State<JamRoomScreen> {
   @override
   void initState() {
     super.initState();
+
+    // Initialize room and participants
+    _initializeRoom();
+
+    // Initialize playlists (keep your existing code)
     availablePlaylists = [
       Playlist(
         name: "My Favorite Playlist",
@@ -117,9 +132,51 @@ class _JamRoomScreenState extends State<JamRoomScreen> {
         ],
       ),
     ];
+
+    // Add current user to participants
+    _addCurrentUserToParticipants();
   }
 
-  int? _draggingIndex;
+  // Initialize the room
+  Future<void> _initializeRoom() async {
+    if (widget.autoCreate) {
+      // Generate a unique room ID
+      roomId = FirebaseFirestore.instance.collection('jam_rooms').doc().id;
+
+      // Create the room in Firestore
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        await FirebaseFirestore.instance
+            .collection('jam_rooms')
+            .doc(roomId)
+            .set({
+          'name': widget.roomName,
+          'hostId': user.uid,
+          'hostName': user.displayName ?? user.email?.split('@')[0] ?? 'User',
+          'createdAt': FieldValue.serverTimestamp(),
+          'active': true,
+        });
+      }
+    }
+  }
+
+  // Add current user to participants
+  Future<void> _addCurrentUserToParticipants() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      final newUser = JamUser(
+        id: user.uid,
+        name: user.displayName ?? user.email?.split('@')[0] ?? 'User',
+        imageUrl: user.photoURL ??
+            'https://ui-avatars.com/api/?name=${user.displayName ?? "User"}',
+        isHost: true,
+      );
+
+      setState(() {
+        participants.add(newUser);
+      });
+    }
+  }
 
   // Toggle switches
   void _toggleSwitch(String switchName) {
@@ -157,410 +214,405 @@ class _JamRoomScreenState extends State<JamRoomScreen> {
 
   // Share link method
   void _shareLink() {
-    Share.share("Explore the world of music \nhttps://websonix.world/");
+    Share.share("Join my Jam room! https://websonix.world/jam?room=$roomId");
+  }
+
+  // End jam session
+  void _endJamSession() {
+    Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF1A1134), // Dark purple background
-      body: SingleChildScrollView(
-        scrollDirection: Axis.vertical,
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Header with title and controls
-                Row(
-                  children: [
-                    const Text(
-                      "Ayushi's Jam",
-                      style: TextStyle(
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Top section with room name
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.roomName,
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 24,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const Spacer(),
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: Colors.white30),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Icon(Icons.qr_code_2,
-                          color: Colors.white, size: 20),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-
-                // Action buttons
-                Row(
-                  children: [
-                    OutlinedButton(
-                      onPressed: () {
-                        setState(() {
-                          showInviteContainer =
-                              !showInviteContainer; // Toggle invite container
-                        });
-                      },
-                      style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: Colors.white),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                      ),
-                      child: const Text("Invite",
-                          style: TextStyle(color: Colors.white)),
-                    ),
-                    const SizedBox(width: 10),
-                    OutlinedButton(
-                      onPressed: () {},
-                      style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: Colors.white),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                      ),
-                      child: const Text("End",
-                          style: TextStyle(color: Colors.white)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-
-                // Toggle switches for others changing what's playing and volume
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      "Let others change what's playing",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                      ),
-                    ),
-                    Transform.scale(
-                      scale: 0.7, // Scale down the switch
-                      child: CupertinoSwitch(
-                        value: othersChangePlaying,
-                        onChanged: (value) =>
-                            _toggleSwitch('othersChangePlaying'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 5),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      "Let others change the volume",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                      ),
-                    ),
-                    Transform.scale(
-                      scale: 0.7, // Scale down the switch
-                      child: CupertinoSwitch(
-                        value: othersChangeVolume,
-                        onChanged: (value) =>
-                            _toggleSwitch('othersChangeVolume'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-
-                // Now Playing section
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      "Now Playing",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    ElevatedButton(
-                      onPressed: _showAddSongsDialog,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFFF38B8),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
-                      ),
-                      child: const Text("Add songs",
-                          style: TextStyle(color: Colors.white)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-
-                // Draggable song list
-                songsList.isEmpty
-                    ? const Center(
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(vertical: 30.0),
-                          child: Text(
-                            "No songs in queue. Add songs to start playing!",
-                            style: TextStyle(color: Colors.white70),
-                          ),
-                        ),
-                      )
-                    : SizedBox(
-                        height: songsList.length *
-                            70.0, // Adjust height based on number of songs
-                        child: ReorderableListView.builder(
-                          physics:
-                              const NeverScrollableScrollPhysics(), // Disable scrolling
-                          itemCount: songsList.length,
-                          onReorderStart: (index) {
-                            setState(() {
-                              _draggingIndex = index;
-                            });
-                          },
-                          onReorderEnd: (index) {
-                            setState(() {
-                              _draggingIndex = null;
-                            });
-                          },
-                          onReorder: (oldIndex, newIndex) {
-                            setState(() {
-                              if (newIndex > oldIndex) newIndex -= 1;
-                              final Song item = songsList.removeAt(oldIndex);
-                              songsList.insert(newIndex, item);
-                            });
-                          },
-                          proxyDecorator: (Widget child, int index,
-                              Animation<double> animation) {
-                            return Material(
-                              color: Colors.transparent,
-                              child: Opacity(
-                                opacity: 0.5,
-                                child: child,
-                              ),
-                            );
-                          },
-                          itemBuilder: (context, index) {
-                            // Creating a unique key for each item using its index and song name
-                            return GestureDetector(
-                              key: ValueKey(
-                                  '${songsList[index].songName}-$index'),
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => JamMusicScreen(
-                                      imageName: songsList[index].imagePath,
-                                      songTitle: songsList[index].songName,
-                                      artistName: songsList[index].artistName,
-                                      songPath: songsList[index].songPath,
-                                    ),
-                                  ),
-                                );
-                              },
-                              child: SongListTile(
-                                imagePath: songsList[index].imagePath,
-                                songName: songsList[index].songName,
-                                artistName: songsList[index].artistName,
-                                onDelete: () {
-                                  setState(() {
-                                    songsList.removeAt(index);
-                                  });
-                                },
-                                isDragging: _draggingIndex == index,
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                const SizedBox(height: 20),
-
-                // Invite your friends container (visible only when showInviteContainer is true)
-                if (showInviteContainer)
+                  ),
                   Container(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF4D4CAC),
-                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.white30),
+                      borderRadius: BorderRadius.circular(6),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.center,
+                    child: const Icon(Icons.qr_code_2,
+                        color: Colors.white, size: 20),
+                  ),
+                ],
+              ),
+            ),
+
+            // Participants grid
+            Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    "Participants",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  // Participant grid
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      childAspectRatio: 0.8,
+                      crossAxisSpacing: 16,
+                      mainAxisSpacing: 16,
+                    ),
+                    itemCount: participants.length + 1, // +1 for "Add" button
+                    itemBuilder: (context, index) {
+                      if (index == participants.length) {
+                        // "Add" button
+                        return _buildAddParticipantItem();
+                      } else {
+                        // Regular participant
+                        return _buildParticipantItem(participants[index]);
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+
+            // Toggle switches
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16.0),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        "Let others change what's playing",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                        ),
+                      ),
+                      Transform.scale(
+                        scale: 0.7,
+                        child: CupertinoSwitch(
+                          value: othersChangePlaying,
+                          onChanged: (value) =>
+                              _toggleSwitch('othersChangePlaying'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        "Let others change the volume",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                        ),
+                      ),
+                      Transform.scale(
+                        scale: 0.7,
+                        child: CupertinoSwitch(
+                          value: othersChangeVolume,
+                          onChanged: (value) =>
+                              _toggleSwitch('othersChangeVolume'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
+            // Now Playing section
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
-                          "Invite your friends",
+                          "Now Playing",
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                        const SizedBox(height: 16),
-
-                        // Hot mic toggle
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Text(
-                              "Hot mic ",
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                              ),
+                        ElevatedButton(
+                          onPressed: _showAddSongsDialog,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFFF38B8),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
                             ),
-                            CupertinoSwitch(
-                              value: hotMicEnabled,
-                              onChanged: (value) => _toggleSwitch('hotMic'),
-                            ),
-                          ],
-                        ),
-                        const Text(
-                          "Allow user to turn on a mic and sing along a track",
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.white),
-                        ),
-                        const SizedBox(height: 10),
-
-                        // Music Roulette toggle
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Text(
-                              "Music Roulette",
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            CupertinoSwitch(
-                              value: musicRouletteEnabled,
-                              onChanged: (value) =>
-                                  _toggleSwitch('musicRoulette'),
-                            ),
-                          ],
-                        ),
-                        const Text(
-                          "Allow user to turn on a mic and sing along a track",
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.white),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Share link button
-                        Center(
-                          child: OutlinedButton(
-                            onPressed: _shareLink,
-                            style: OutlinedButton.styleFrom(
-                              side: const BorderSide(color: Colors.white),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 20),
-                            ),
-                            child: const Text("Share this link",
-                                style: TextStyle(color: Colors.white)),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 8),
                           ),
-                        ),
-                        const Divider(color: Colors.white24, height: 32),
-
-                        // Bluetooth connection
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    "Bluetooth Connection",
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    "Turn on the Bluetooth and bring phones together",
-                                    style: TextStyle(
-                                      color: Colors.white.withOpacity(0.7),
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            const Icon(Icons.phone_android,
-                                color: Colors.white),
-                            const SizedBox(width: 4),
-                            const Icon(Icons.phone_android,
-                                color: Colors.white),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-
-                        // QR code
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    "Scan QR code",
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    "Scan the QR and let your friends join your Jam",
-                                    style: TextStyle(
-                                      color: Colors.white.withOpacity(0.7),
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Container(
-                              width: 60,
-                              height: 60,
-                              decoration: BoxDecoration(
-                                border: Border.all(color: Colors.white),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: const Icon(Icons.qr_code,
-                                  color: Colors.white, size: 50),
-                            ),
-                          ],
+                          child: const Text("Add songs",
+                              style: TextStyle(color: Colors.white)),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 10),
+
+                    // Song list
+                    Expanded(
+                      child: songsList.isEmpty
+                          ? const Center(
+                              child: Text(
+                                "No songs in queue. Add songs to start playing!",
+                                style: TextStyle(color: Colors.white70),
+                              ),
+                            )
+                          : ListView.builder(
+                              itemCount: songsList.length,
+                              itemBuilder: (context, index) {
+                                return GestureDetector(
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) => JamMusicScreen(
+                                          imageName: songsList[index].imagePath,
+                                          songTitle: songsList[index].songName,
+                                          artistName:
+                                              songsList[index].artistName,
+                                          songPath: songsList[index].songPath,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  child: SongListTile(
+                                    imagePath: songsList[index].imagePath,
+                                    songName: songsList[index].songName,
+                                    artistName: songsList[index].artistName,
+                                    onDelete: () {
+                                      setState(() {
+                                        songsList.removeAt(index);
+                                      });
+                                    },
+                                    isDragging: false,
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // Bottom action buttons
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+              decoration: BoxDecoration(
+                color: const Color(0xFF2D1E4A),
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(20),
+                  topRight: Radius.circular(20),
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _buildActionButton(
+                    icon: Icons.mic,
+                    label: "Hot Mic",
+                    isActive: hotMicEnabled,
+                    onTap: () => _toggleSwitch('hotMic'),
                   ),
-              ],
+                  _buildActionButton(
+                    icon: Icons.people,
+                    label: "Invite",
+                    isActive: false,
+                    onTap: _shareLink,
+                  ),
+                  _buildActionButton(
+                    icon: Icons.casino,
+                    label: "Roulette",
+                    isActive: musicRouletteEnabled,
+                    onTap: () => _toggleSwitch('musicRoulette'),
+                  ),
+                  _buildActionButton(
+                    icon: Icons.call_end,
+                    label: "End",
+                    isActive: false,
+                    color: Colors.red,
+                    onTap: _endJamSession,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Build a participant item
+  Widget _buildParticipantItem(JamUser user) {
+    return Column(
+      children: [
+        Stack(
+          children: [
+            // User avatar
+            Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: user.isHost ? Colors.purple : Colors.white24,
+                  width: 2,
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(40),
+                child: CachedNetworkImage(
+                  imageUrl: user.imageUrl,
+                  fit: BoxFit.cover,
+                  placeholder: (context, url) => Container(
+                    color: Colors.grey[800],
+                    child: const Icon(Icons.person,
+                        color: Colors.white54, size: 40),
+                  ),
+                  errorWidget: (context, url, error) => Container(
+                    color: Colors.grey[800],
+                    child: const Icon(Icons.error, color: Colors.white54),
+                  ),
+                ),
+              ),
+            ),
+
+            // Host badge if applicable
+            if (user.isHost)
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: Colors.purple,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.star, color: Colors.white, size: 12),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          user.name,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 14,
+          ),
+          textAlign: TextAlign.center,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
+    );
+  }
+
+  // Build the "Add participant" item
+  Widget _buildAddParticipantItem() {
+    return Column(
+      children: [
+        Container(
+          width: 80,
+          height: 80,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white24, width: 2),
+          ),
+          child: InkWell(
+            onTap: _shareLink,
+            borderRadius: BorderRadius.circular(40),
+            child: const Icon(
+              Icons.add,
+              color: Colors.white54,
+              size: 40,
             ),
           ),
         ),
+        const SizedBox(height: 8),
+        const Text(
+          "Invite",
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 14,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // Build action button for bottom bar
+  Widget _buildActionButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    bool isActive = false,
+    Color color = Colors.white,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isActive ? Colors.purple : const Color(0xFF1A1134),
+              border: Border.all(color: color.withOpacity(0.5)),
+            ),
+            child: Icon(icon, color: color),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 12,
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-// Song data model
+// Models and widgets (keep these from your existing code)
 class Song {
   final String imagePath;
   final String songName;
@@ -575,14 +627,13 @@ class Song {
   });
 }
 
-// New Playlist model
 class Playlist {
   final String name;
   final String imagePath;
   final List<Song> songs;
   final int songCount;
-  final bool isOfficial; // For marking playlists as official/personal
-  bool isSelected; // To track selection in the UI
+  final bool isOfficial;
+  bool isSelected;
 
   Playlist({
     required this.name,
@@ -594,7 +645,22 @@ class Playlist {
   });
 }
 
-// SongListTile with drag handle
+// New user model for jam participants
+class JamUser {
+  final String id;
+  final String name;
+  final String imageUrl;
+  final bool isHost;
+
+  JamUser({
+    required this.id,
+    required this.name,
+    required this.imageUrl,
+    this.isHost = false,
+  });
+}
+
+// Keep your existing SongListTile widget
 class SongListTile extends StatelessWidget {
   final String imagePath;
   final String songName;
@@ -647,7 +713,7 @@ class SongListTile extends StatelessWidget {
             icon: const Icon(Icons.delete_outline, color: Colors.white54),
             onPressed: onDelete,
           ),
-          const Icon(Icons.drag_handle, color: Colors.white), // Drag handle
+          const Icon(Icons.drag_handle, color: Colors.white),
         ],
       ),
       dense: true,
