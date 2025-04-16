@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:websonix/pages/exclusive_drops.dart';
 import 'package:websonix/pages/login/signup.dart';
 import 'package:websonix/pages/my_profile/my_profile.dart';
 import 'package:websonix/pages/new_releases.dart';
@@ -10,7 +11,7 @@ import 'package:websonix/pages/reward/superfan.dart';
 import 'package:websonix/pages/setttings/settings_page.dart';
 import 'package:websonix/pages/Recent.dart';
 import 'package:websonix/pages/reward/becomesuperfan.dart';
-
+import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 
 class Customdrawer extends StatefulWidget {
   const Customdrawer({super.key});
@@ -46,6 +47,12 @@ class _CustomdrawerState extends State<Customdrawer> {
         });
       }
     }
+  }
+
+  void disposeStreamClient() {
+    // Dispose of the Stream Video client
+    stream_video.StreamVideo.instance.dispose();
+    print('Stream Video client disposed.');
   }
 
   @override
@@ -171,16 +178,32 @@ class _CustomdrawerState extends State<Customdrawer> {
                         ));
                   },
                 ),
+                                ListTile(
+                  title: Text("Exclusive drops",
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 25,
+                          fontWeight: FontWeight.w700)),
+                  onTap: () {
+                    Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => ExclusiveDrops(),
+                        ));
+                  },
+                ),
                 ListTile(
                   title: Text("New Release",
                       style: TextStyle(
                           color: Colors.white,
                           fontSize: 25,
                           fontWeight: FontWeight.w700)),
-                  onTap: () {
-                    Navigator.push(context, MaterialPageRoute(builder: (context) {
-                      return const NewReleasesScreen();
-                    }));
+                                    onTap: () {
+                    Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => NewReleasesScreen(),
+                        ));
                   },
                 ),
                 ListTile(
@@ -213,9 +236,12 @@ class _CustomdrawerState extends State<Customdrawer> {
                         ),
                       );
 
-                      // 2. Sign out from Firebase
+                      // 1. Sign out from Firebase
                       final FirebaseAuth _auth = FirebaseAuth.instance;
                       await _auth.signOut();
+
+                      // 2. Dispose of the Stream Video client
+                      disposeStreamClient();
 
                       // 3. Clear any local state/preferences if needed
                       // For example:

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:stream_video/stream_video.dart';
+import 'package:stream_video_flutter/stream_video_flutter.dart';
 import 'package:websonix/pages/voicechat.dart';
 
 class WaitingScreen extends StatefulWidget {
@@ -57,13 +57,55 @@ class _WaitingScreenState extends State<WaitingScreen> {
           debugPrint("Joined participants: $joinedParticipants");
           debugPrint("Current user UID: ${currentUser?.uid}");
 
-          // Check if the host has approved this user.
-          if (currentUser != null &&
-              joinedParticipants.contains(currentUser!.uid)) {
-            // Do not auto-join, just show a message
-            return Center(
-              child: Text("You have been approved and can now join the room."),
-            );
+          // Check if the current user is approved
+          bool isApproved = joinedParticipants.any((participant) {
+            return (participant is Map<String, dynamic> &&
+                    participant['uid'] == currentUser!.uid) ||
+                (participant is String && participant == currentUser!.uid);
+          });
+
+          // If approved and not navigated, handle navigation
+          if (isApproved && !_isNavigated) {
+            _isNavigated = true; // Set flag to prevent multiple navigations
+
+            // Wait for the UI to update, then navigate
+            Future.delayed(Duration(milliseconds: 500), () {
+              // Create Stream client and call instance
+              final client = StreamVideo.instance;
+              final call = client.makeCall(
+                callType: StreamCallType.audioRoom(),
+                id: widget.roomId,
+              );
+
+              // Set up call options
+              call.connectOptions = CallConnectOptions(
+                camera: TrackOption.disabled(),
+                microphone: TrackOption.enabled(),
+                screenShare: TrackOption.disabled(),
+              );
+
+              // Join the call and navigate to VoiceChatView
+              call.join().then((result) {
+                if (result.isSuccess) {
+                  Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => VoiceChatView(
+                        call: call,
+                        roomId: widget.roomId,
+                        roomName: widget.roomName,
+                        isCreator: false,
+                      ),
+                    ),
+                  );
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                        content: Text('Failed to join: ${result.toString()}')),
+                  );
+                }
+              });
+            });
           }
 
           return Center(
@@ -142,22 +184,12 @@ class _WaitingScreenState extends State<WaitingScreen> {
         .collection('voice_chat_rooms')
         .doc(widget.roomId);
     try {
-      // Check if the participant is already in the joinedParticipants list
-      final roomData = await roomRef.get();
-      final data = roomData.data() as Map<String, dynamic>?;
-
-      if (data != null &&
-          (data['joinedParticipants'] as List).contains(participant['uid'])) {
-        // Participant is already in the room, no need to approve again
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('${participant['name']} is already in the room.')));
-        return;
-      }
-
       // Update Firestore to remove from waiting and add to joined
       await roomRef.update({
         'waitingParticipants': FieldValue.arrayRemove([participant]),
-        'joinedParticipants': FieldValue.arrayUnion([participant]),
+        'joinedParticipants': FieldValue.arrayUnion([participant['uid']]),
+        'participants': FieldValue.arrayUnion([participant['uid']]),
+        'participantCount': FieldValue.increment(1),
       });
 
       // Create a call instance for the approved participant
@@ -177,11 +209,12 @@ class _WaitingScreenState extends State<WaitingScreen> {
       // Join the call for the approved participant
       final joinResult = await call.join();
       if (joinResult.isSuccess) {
-        // Navigate to the VoiceChatRoomScreen for the approved participant
+        // Navigate to the VoiceChatView for the approved participant
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
-            builder: (context) => VoiceChatRoomScreen(
+            builder: (context) => VoiceChatView(
+              call: call,
               roomId: widget.roomId,
               roomName: widget.roomName,
               isCreator: false,

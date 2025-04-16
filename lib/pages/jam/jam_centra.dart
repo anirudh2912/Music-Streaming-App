@@ -879,7 +879,7 @@ void _handleSyncEvent(Map data) {
 
   Future<void> _togglePlayPause() async {
     // Allow both hosts and listeners to control playback
-    
+    if (_hasRouletteControl) {
       if (_isPlaying) {
         await _audioPlayer.pause();
       } else {
@@ -888,7 +888,7 @@ void _handleSyncEvent(Map data) {
 
       // Emit control event to sync with others
       _emitAudioState(); // Emit state regardless of host or listener
-    
+    }
   }
 
   Future<void> _toggleMicrophone() async {
@@ -1547,20 +1547,28 @@ void _handleSyncEvent(Map data) {
                                               overlayRadius: 16.0),
                                     ),
                                     child: Slider(
-  value: _currentPosition.inSeconds.toDouble(),
-  min: 0.0,
-  max: _totalDuration.inSeconds.toDouble() > 0
-      ? _totalDuration.inSeconds.toDouble()
-      : 1.0,
-  onChanged: (value) {
-    setState(() {
-      _currentPosition = Duration(seconds: value.toInt());
-    });
-  },
-  onChangeEnd: (value) {
-    _seekTo(Duration(seconds: value.toInt()));
-  },
-)
+                                      value:
+                                          _currentPosition.inSeconds.toDouble(),
+                                      min: 0.0,
+                                      max: _totalDuration.inSeconds.toDouble() >
+                                              0
+                                          ? _totalDuration.inSeconds.toDouble()
+                                          : 1.0,
+                                      onChanged: _hasRouletteControl
+                                          ? (value) {
+                                              setState(() {
+                                                _currentPosition = Duration(
+                                                    seconds: value.toInt());
+                                              });
+                                            }
+                                          : null,
+                                      onChangeEnd: _hasRouletteControl
+                                          ? (value) {
+                                              _seekTo(Duration(
+                                                  seconds: value.toInt()));
+                                            }
+                                          : null,
+                                    ),
                                   ),
                                 ),
                                 Text(

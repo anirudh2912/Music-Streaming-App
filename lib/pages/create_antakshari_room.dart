@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
-import 'package:websonix/pages/voice_chat_view.dart'; // Your VoiceChatView screen // Your VoiceChatRoom screen
+import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video; // Your VoiceChatView screen // Your VoiceChatRoom screen
 import 'package:websonix/pages/voicechat.dart';
 
 class CreateRoomScreen extends StatefulWidget {
@@ -56,17 +55,41 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         'accessType': widget.accessType,
       });
 
-      // Navigate to VoiceChatRoomScreen as the host
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => VoiceChatRoomScreen(
-              roomId: roomRef.id, 
-              roomName: _roomController.text.trim(),
-              isCreator: true // Add this line
-          ),
-        ),
+      // Navigate to VoiceChatView as the host
+      final client = stream_video.StreamVideo.instance;
+      final call = client.makeCall(
+        callType: stream_video.StreamCallType.audioRoom(),
+        id: roomRef.id,
       );
+
+      // Set up call options
+      call.connectOptions = stream_video.CallConnectOptions(
+        camera: stream_video.TrackOption.disabled(),
+        microphone: stream_video.TrackOption.disabled(),
+        screenShare: stream_video.TrackOption.disabled(),
+      );
+
+      // Join the call
+      final joinResult = await call.join();
+      if (joinResult.isSuccess) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => VoiceChatView(
+              call: call,
+              roomId: roomRef.id,
+              roomName: _roomController.text.trim(),
+              isCreator: true,
+            ),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content:
+                  Text('Failed to join the call: ${joinResult.toString()}')),
+        );
+      }
     } catch (e) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('Error: $e')));

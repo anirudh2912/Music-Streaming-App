@@ -9,13 +9,15 @@ class VoiceChatRoomScreen extends StatefulWidget {
   final String roomId;
   final String roomName;
   final bool isCreator;
+  final String accessType; // Add this line
 
-  const VoiceChatRoomScreen(
-      {Key? key,
-      required this.roomId,
-      required this.roomName,
-      required this.isCreator})
-      : super(key: key);
+  const VoiceChatRoomScreen({
+    Key? key,
+    required this.roomId,
+    required this.roomName,
+    required this.isCreator,
+    required this.accessType, // Add this line
+  }) : super(key: key);
 
   @override
   State<VoiceChatRoomScreen> createState() => _VoiceChatRoomScreenState();
@@ -40,7 +42,7 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) throw Exception("User not logged in");
 
-      // Create a room document in Firestore.
+      // Create room document in Firestore.
       final roomRef =
           await FirebaseFirestore.instance.collection('voice_chat_rooms').add({
         'name': _roomController.text.trim(),
@@ -49,73 +51,58 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
         'isActive': true,
         'participantCount': 1, // Creator is the first participant
         'createdAt': FieldValue.serverTimestamp(),
-        'waitingParticipants': [],
+        'waitingParticipants': [], // Initially empty
+        'joinedParticipants': [
+          {
+            'uid': user.uid,
+            'name': user.displayName ?? 'Anonymous',
+          }
+        ],
         'gameStarted': false,
         'gameEndTime': null,
-        'currentActiveUser': '', // User who is currently singing
-        'playerScores': {}, // Map of userId to score
+        'currentActiveUser': '',
+        'playerScores': {},
         'currentRoundStartTime': null,
+        'accessType': widget.accessType,
       });
 
-      setState(() {
-        createdRoomId = roomRef.id;
-      });
-      debugPrint('Room created with ID: ${roomRef.id}');
-
-      // Use the Stream Video client.
+      // Create Stream client and call instance
       final client = stream_video.StreamVideo.instance;
       final call = client.makeCall(
         callType: stream_video.StreamCallType.audioRoom(),
         id: roomRef.id,
       );
 
-      // Set call options (audio only, no video).
+      // Set up call options
       call.connectOptions = stream_video.CallConnectOptions(
         camera: stream_video.TrackOption.disabled(),
-        microphone: stream_video.TrackOption.enabled(), // Enable mic by default
+        microphone: stream_video.TrackOption.disabled(),
         screenShare: stream_video.TrackOption.disabled(),
       );
 
-      // Join the call.
+      // Join the call
       final joinResult = await call.join();
       if (joinResult.isSuccess) {
-        await call.goLive(); // Exit backstage mode.
-        await call.setMicrophoneEnabled(enabled: false);
-        await Future.delayed(const Duration(milliseconds: 500));
-        await call.setMicrophoneEnabled(enabled: true);
-
-        // Initialize player score for the creator
-        await FirebaseFirestore.instance
-            .collection('voice_chat_rooms')
-            .doc(roomRef.id)
-            .update({
-          'playerScores.${user.uid}': 0,
-        });
-
-        if (mounted) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => VoiceChatView(
-                call: call,
-                roomId: roomRef.id,
-                roomName: _roomController.text.trim(),
-                isCreator: true,
-              ),
+        // Navigate to VoiceChatRoomScreen as the host
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => VoiceChatRoomScreen(
+              roomId: roomRef.id,
+              roomName: _roomController.text.trim(),
+              isCreator: true, // Indicate that the user is the creator
+              accessType: widget.accessType, // Pass the accessType
             ),
-          );
-        }
+          ),
+        );
       } else {
-        debugPrint(
-            'Failed to create voice chat room: ${joinResult.toString()}');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text(
-                  'Failed to create voice chat room: ${joinResult.toString()}')),
+              content:
+                  Text('Failed to join the call: ${joinResult.toString()}')),
         );
       }
     } catch (e) {
-      debugPrint('Error creating voice chat room: $e');
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('Error: $e')));
     } finally {
@@ -180,22 +167,12 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
         .collection('voice_chat_rooms')
         .doc(widget.roomId);
     try {
-      // Check if the participant is already in the joinedParticipants list
-      final roomData = await roomRef.get();
-      final data = roomData.data() as Map<String, dynamic>?;
-
-      if (data != null &&
-          (data['joinedParticipants'] as List).contains(participant['uid'])) {
-        // Participant is already in the room, no need to approve again
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('${participant['name']} is already in the room.')));
-        return;
-      }
-
       // Update Firestore to remove from waiting and add to joined
       await roomRef.update({
         'waitingParticipants': FieldValue.arrayRemove([participant]),
-        'joinedParticipants': FieldValue.arrayUnion([participant]),
+        'joinedParticipants': FieldValue.arrayUnion([participant['uid']]),
+        'participants': FieldValue.arrayUnion([participant['uid']]),
+        'participantCount': FieldValue.increment(1),
       });
 
       // Create a call instance for the approved participant
@@ -208,27 +185,28 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
       // Set call options
       call.connectOptions = stream_video.CallConnectOptions(
         camera: stream_video.TrackOption.disabled(),
-        microphone: stream_video.TrackOption.enabled(),
+        microphone: stream_video.TrackOption.disabled(),
         screenShare: stream_video.TrackOption.disabled(),
       );
 
       // Join the call for the approved participant
       final joinResult = await call.join();
-      if (joinResult.isSuccess) {
-        // Navigate to the VoiceChatRoomScreen for the approved participant
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (context) => VoiceChatRoomScreen(
-              roomId: widget.roomId,
-              roomName: widget.roomName,
-              isCreator: false,
-            ),
-          ),
-        );
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Approved ${participant['name']}')));
-      } else {
+if (joinResult.isSuccess) {
+  if (!call.hasPermission(stream_video.CallPermission.sendAudio)) {
+    await call.requestPermissions([stream_video.CallPermission.sendAudio]);
+    debugPrint('Requested sendAudio permission');
+    await Future.delayed(Duration(milliseconds: 500)); // Wait for grant
+    if (!call.hasPermission(stream_video.CallPermission.sendAudio)) {
+      debugPrint('sendAudio permission not granted');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to get sendAudio permission')),
+      );
+    } else {
+      debugPrint('sendAudio permission granted');
+    }
+  }
+  await call.setMicrophoneEnabled(enabled: true);
+} else {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content:
                 Text('Failed to join the call: ${joinResult.toString()}')));
@@ -977,37 +955,54 @@ class _VoiceChatViewState extends State<VoiceChatView> {
   int remainingGameSeconds = 5 * 60; // 5 minutes in seconds
   int remainingRoundSeconds = 40; // 40 seconds for each round
 
-  @override
-  void initState() {
-    super.initState();
+@override
+void initState() {
+  super.initState();
 
-    // Listen to call state changes.
-    _callStateSubscription = widget.call.state.valueStream.listen((callState) {
-      _onCallStateChanged();
-    });
+  // Initialize microphone as unmuted (based on the reset logic below)
+  isMicMuted = false;
 
-    // Listen to room state changes.
-    _roomStateSubscription = FirebaseFirestore.instance
-        .collection('voice_chat_rooms')
-        .doc(widget.roomId)
-        .snapshots()
-        .listen(_onRoomStateChanged);
+  // Listen to call state changes
+  _callStateSubscription = widget.call.state.valueStream.listen((callState) {
+    _onCallStateChanged();
+  });
 
-    // Reset microphone with delays.
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
+  // Listen to room state changes
+  _roomStateSubscription = FirebaseFirestore.instance
+      .collection('voice_chat_rooms')
+      .doc(widget.roomId)
+      .snapshots()
+      .listen(_onRoomStateChanged);
+
+  // Reset microphone with delays and set initial state
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    try {
       await widget.call.setMicrophoneEnabled(enabled: false);
       await Future.delayed(const Duration(milliseconds: 500));
       await widget.call.setMicrophoneEnabled(enabled: true);
-    });
-
-    // Automatically grant requested permissions.
-    widget.call.onPermissionRequest = (permissionRequest) {
-      widget.call.grantPermissions(
-        userId: permissionRequest.user.id,
-        permissions: permissionRequest.permissions.toList(),
+      setState(() {
+        isMicMuted = false; // Microphone is enabled after reset
+      });
+    } catch (e) {
+      debugPrint('Error resetting microphone: $e');
+      setState(() {
+        isMicMuted = true; // Assume muted if reset fails
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error initializing microphone: $e')),
       );
-    };
-  }
+    }
+  });
+
+  // Automatically grant requested permissions
+  widget.call.onPermissionRequest = (permissionRequest) {
+    debugPrint('Permission requested by ${permissionRequest.user.id}: ${permissionRequest.permissions}');
+    widget.call.grantPermissions(
+      userId: permissionRequest.user.id,
+      permissions: permissionRequest.permissions.toList(),
+    );
+  };
+}
 
   DateTime? currentRoundStartTime;
   Timer? roundCountdownTimer;
@@ -1056,6 +1051,12 @@ class _VoiceChatViewState extends State<VoiceChatView> {
     if (isGameStarted && currentRoundStartTime != null) {
       _startRoundCountdownTimer();
     }
+
+    final participants = widget.call.state.value.callParticipants;
+    for (final participant in participants) {
+      debugPrint(
+          'Participant: ${participant.userId}, Audio Level: ${participant.audioLevel}');
+    }
   }
 
   void _startRoundCountdownTimer() {
@@ -1082,24 +1083,24 @@ class _VoiceChatViewState extends State<VoiceChatView> {
     });
   }
 
-  void _onCallStateChanged() {
-    if (mounted) {
-      setState(() {
-        // Get active user's name
-        if (isGameStarted && activeUserId.isNotEmpty) {
-          final participants = widget.call.state.value.callParticipants;
-          for (final participant in participants) {
-            if (participant.userId == activeUserId) {
-              activeUserName = participant.name.isNotEmpty
-                  ? participant.name
-                  : 'User ${participant.userId.substring(0, 4)}';
-              break;
-            }
+void _onCallStateChanged() {
+  if (mounted) {
+    setState(() {
+      // Get active user's name
+      if (isGameStarted && activeUserId.isNotEmpty) {
+        final participants = widget.call.state.value.callParticipants;
+        for (final participant in participants) {
+          if (participant.userId == activeUserId) {
+            activeUserName = participant.name.isNotEmpty
+                ? participant.name
+                : 'User ${participant.userId.substring(0, 4)}';
+            break;
           }
         }
-      });
-    }
+      }
+    });
   }
+}
 
   @override
   void dispose() {
@@ -1490,6 +1491,45 @@ class _VoiceChatViewState extends State<VoiceChatView> {
     }
   }
 
+  Future<void> _approveParticipant(Map<String, dynamic> participant) async {
+    final roomRef = FirebaseFirestore.instance
+        .collection('voice_chat_rooms')
+        .doc(widget.roomId);
+    try {
+      // Update Firestore to remove from waiting and add to joined
+      await roomRef.update({
+        'waitingParticipants': FieldValue.arrayRemove([participant]),
+        'joinedParticipants': FieldValue.arrayUnion([participant['uid']]),
+        'participants': FieldValue.arrayUnion([participant['uid']]),
+        'participantCount': FieldValue.increment(1),
+        'playerScores.${participant['uid']}': 0, // Initialize score
+      });
+
+      // Close the dialog
+      Navigator.of(context).pop();
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error approving participant: $e')));
+    }
+  }
+
+  // Reject a waiting participant
+  Future<void> _rejectParticipant(Map<String, dynamic> participant) async {
+    final roomRef = FirebaseFirestore.instance
+        .collection('voice_chat_rooms')
+        .doc(widget.roomId);
+    try {
+      await roomRef.update({
+        'waitingParticipants': FieldValue.arrayRemove([participant]),
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Rejected ${participant['name']}')));
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error rejecting participant: $e')));
+    }
+  }
+
   void _showWaitingParticipants() async {
     final roomDoc = await FirebaseFirestore.instance
         .collection('voice_chat_rooms')
@@ -1540,101 +1580,46 @@ class _VoiceChatViewState extends State<VoiceChatView> {
     );
   }
 
-  Future<void> _approveParticipant(Map<String, dynamic> participant) async {
-    final roomRef = FirebaseFirestore.instance
-        .collection('voice_chat_rooms')
-        .doc(widget.roomId);
-    try {
-      // Check if the participant is already in the joinedParticipants list
-      final roomData = await roomRef.get();
-      final data = roomData.data() as Map<String, dynamic>?;
+Future<void> _toggleMicrophone() async {
+  try {
+    // Determine the desired muted state
+    final desiredMuted = !isMicMuted;
+    final desiredEnabled = !desiredMuted;
 
-      if (data != null &&
-          (data['joinedParticipants'] as List).contains(participant['uid'])) {
-        // Participant is already in the room, no need to approve again
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('${participant['name']} is already in the room.')));
+    debugPrint('Toggling microphone: desiredMuted=$desiredMuted, desiredEnabled=$desiredEnabled');
+
+    if (desiredEnabled) {
+      // Request permissions when enabling
+      debugPrint('Requesting audio permissions');
+      try {
+        await widget.call.requestPermissions([stream_video.CallPermission.sendAudio]);
+        debugPrint('Audio permissions granted');
+      } catch (e) {
+        debugPrint('Error requesting permissions: $e');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to request microphone permission')),
+        );
         return;
       }
-
-      // Update Firestore to remove from waiting and add to joined
-      await roomRef.update({
-        'waitingParticipants': FieldValue.arrayRemove([participant]),
-        'joinedParticipants': FieldValue.arrayUnion([participant]),
-      });
-
-      // Create a call instance for the approved participant
-      final client = stream_video.StreamVideo.instance;
-      final call = client.makeCall(
-        callType: stream_video.StreamCallType.audioRoom(),
-        id: widget.roomId,
-      );
-
-      // Set call options
-      call.connectOptions = stream_video.CallConnectOptions(
-        camera: stream_video.TrackOption.disabled(),
-        microphone: stream_video.TrackOption.enabled(),
-        screenShare: stream_video.TrackOption.disabled(),
-      );
-
-      // Join the call for the approved participant
-      final joinResult = await call.join();
-      if (joinResult.isSuccess) {
-        // Navigate to the VoiceChatRoomScreen for the approved participant
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (context) => VoiceChatRoomScreen(
-              roomId: widget.roomId,
-              roomName: widget.roomName,
-              isCreator: false,
-            ),
-          ),
-        );
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Approved ${participant['name']}')));
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content:
-                Text('Failed to join the call: ${joinResult.toString()}')));
-      }
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error approving participant: $e')));
     }
-  }
 
-  // Reject a waiting participant
-  Future<void> _rejectParticipant(Map<String, dynamic> participant) async {
-    final roomRef = FirebaseFirestore.instance
-        .collection('voice_chat_rooms')
-        .doc(widget.roomId);
-    try {
-      await roomRef.update({
-        'waitingParticipants': FieldValue.arrayRemove([participant]),
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Rejected ${participant['name']}')));
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error rejecting participant: $e')));
-    }
-  }
+    // Set microphone state
+    debugPrint('Setting microphone enabled: $desiredEnabled');
+    await widget.call.setMicrophoneEnabled(enabled: desiredEnabled);
+    debugPrint(desiredEnabled ? 'Microphone enabled' : 'Microphone disabled');
 
-  void _toggleMicrophone() async {
-    try {
-      final enabled = !isMicMuted;
-      await widget.call.setMicrophoneEnabled(enabled: enabled);
-      setState(() {
-        isMicMuted = !isMicMuted;
-      });
-    } catch (e) {
-      debugPrint('Failed to toggle microphone: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to toggle microphone: $e')),
-      );
-    }
+    // Update UI
+    setState(() {
+      isMicMuted = desiredMuted;
+      debugPrint('UI updated: isMicMuted=$isMicMuted');
+    });
+  } catch (e) {
+    debugPrint('Error toggling microphone: $e');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Error toggling microphone: $e')),
+    );
   }
+}
 
   String _formatTime(int seconds) {
     final minutes = seconds ~/ 60;
@@ -2590,43 +2575,43 @@ class _VoiceChatViewState extends State<VoiceChatView> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    InkWell(
-                      onTap: _toggleMicrophone,
-                      borderRadius: BorderRadius.circular(50),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: isMicMuted ? Colors.red : Colors.green,
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.3),
-                                  blurRadius: 6,
-                                  spreadRadius: 2,
-                                ),
-                              ],
-                            ),
-                            child: Icon(
-                              isMicMuted ? Icons.mic_off : Icons.mic,
-                              color: Colors.white,
-                              size: 30,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            isMicMuted ? "Unmute" : "Mute",
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+InkWell(
+  onTap: _toggleMicrophone,
+  borderRadius: BorderRadius.circular(50),
+  child: Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: isMicMuted ? Colors.red : Colors.green,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.3),
+              blurRadius: 6,
+              spreadRadius: 2,
+            ),
+          ],
+        ),
+        child: Icon(
+          isMicMuted ? Icons.mic_off : Icons.mic,
+          color: Colors.white,
+          size: 30,
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        isMicMuted ? "Unmute" : "Mute",
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 16,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+    ],
+  ),
+),
                     InkWell(
                       onTap: () {
                         _leaveRoom();
