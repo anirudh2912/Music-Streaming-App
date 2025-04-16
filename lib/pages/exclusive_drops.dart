@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
 import 'dart:async';
+
+import 'package:flutter/material.dart';
 
 class ExclusiveDrops extends StatelessWidget {
   const ExclusiveDrops({super.key});
@@ -71,17 +72,18 @@ class ExclusiveDrops extends StatelessWidget {
 
                   // Grid for trending drops
                   GridView.count(
-  crossAxisCount: 3,
-  crossAxisSpacing: 10,
-  mainAxisSpacing: 10,
-  shrinkWrap: true,
-  physics: NeverScrollableScrollPhysics(),
-  childAspectRatio: 0.9,
-  children: List.generate(12, (index) =>
-    TrendingCard(imagePath: 'lib/assets/chaleya.png'),
-  ),
-)
-,
+                    crossAxisCount: 3,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
+                    shrinkWrap: true,
+                    physics: NeverScrollableScrollPhysics(),
+                    childAspectRatio: 0.9,
+                    children: List.generate(
+                      12,
+                      (index) =>
+                          TrendingCard(imagePath: 'lib/assets/chaleya.png'),
+                    ),
+                  ),
 
                   // Bottom spacing
                   const SizedBox(height: 20),
@@ -203,7 +205,7 @@ class ExclusiveDrops extends StatelessWidget {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-                      color: const Color.fromARGB(255, 58, 29, 104),
+        color: const Color.fromARGB(255, 58, 29, 104),
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
@@ -225,7 +227,6 @@ class ExclusiveDrops extends StatelessWidget {
               width: double.infinity,
             ),
           ),
-
           Padding(
             padding: const EdgeInsets.all(4.0),
             child: Row(
@@ -259,11 +260,7 @@ class ExclusiveDrops extends StatelessWidget {
       ),
     );
   }
-
-  
 }
-
-
 
 // class TrendingCard extends StatefulWidget {
 //   final String imagePath;
@@ -335,7 +332,7 @@ class ExclusiveDrops extends StatelessWidget {
 //             child: AnimatedSwitcher(
 //               duration: const Duration(milliseconds: 200),
 //               child: _showSlider
-//                   ? 
+//                   ?
 
 //                       Padding(
 //                         padding: const EdgeInsets.all(8.0),
@@ -380,7 +377,6 @@ class ExclusiveDrops extends StatelessWidget {
 //     );
 //   }
 // }
-
 
 class TrendingCard extends StatefulWidget {
   final String imagePath;
@@ -465,33 +461,64 @@ class _TrendingCardState extends State<TrendingCard> {
                         textAlign: TextAlign.center,
                       ),
                     )
+                  // : Row(
+                  //     key: const ValueKey('buttons'),
+                  //     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  //     children: [
+                  //       Expanded(
+                  //         child: ElevatedButton(
+                  //           onPressed: _startPreview,
+                  //           child: const Text('  Preview  ',
+                  //               style: TextStyle(fontSize: 10)),
+                  //           style: ElevatedButton.styleFrom(
+                  //             padding: EdgeInsets.symmetric(horizontal: 0),
+                  //             minimumSize: Size(0, 30),
+                  //           ),
+                  //         ),
+                  //       ),
+                  //       const SizedBox(width: 4),
+                  //       Expanded(
+                  //         child: ElevatedButton(
+                  //           onPressed: () {},
+                  //           child: const Icon(Icons.hourglass_empty, size: 16),
+                  //           style: ElevatedButton.styleFrom(
+                  //             padding: EdgeInsets.symmetric(horizontal: 0),
+                  //             minimumSize: Size(0, 30),
+                  //           ),
+                  //         ),
+                  //       ),
+                  //     ],
+                  //   ),
                   : Row(
-                      key: const ValueKey('buttons'),
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: _startPreview,
-                            child: const Text('Preview', style: TextStyle(fontSize: 10)),
-                            style: ElevatedButton.styleFrom(
-                              padding: EdgeInsets.symmetric(horizontal: 0),
-                              minimumSize: Size(0, 30),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: () {},
-                            child: const Icon(Icons.hourglass_empty, size: 16),
-                            style: ElevatedButton.styleFrom(
-                              padding: EdgeInsets.symmetric(horizontal: 0),
-                              minimumSize: Size(0, 30),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+  key: const ValueKey('buttons'),
+  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+  children: [
+    Expanded(
+      flex: 2,  // 2 parts of available space
+      child: ElevatedButton(
+        onPressed: _startPreview,
+        child: const Text('Preview', style: TextStyle(fontSize: 12)),
+        style: ElevatedButton.styleFrom(
+          padding: EdgeInsets.symmetric(horizontal: 8),  // Increased horizontal padding
+          minimumSize: Size(0, 30),
+        ),
+      ),
+    ),
+    const SizedBox(width: 4),
+    Expanded(
+      flex: 1,  // 1 part of available space
+      child: ElevatedButton(
+        onPressed: () {},
+        child: const Icon(Icons.hourglass_empty, size: 18),
+        style: ElevatedButton.styleFrom(
+          padding: EdgeInsets.symmetric(horizontal: 0),
+          minimumSize: Size(0, 30),
+        ),
+      ),
+    ),
+  ],
+),
+
             ),
           ),
         ],
