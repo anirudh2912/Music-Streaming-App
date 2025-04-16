@@ -214,7 +214,12 @@ class JamScreen extends StatelessWidget {
         // Setup socket connection
         final socketService = SocketService();
         socketService.connect();
-        socketService.joinRoom(role: 'host', roomId: roomRef.id);
+        socketService.joinRoom(
+  role: 'listener',
+  roomId: roomRef.id,
+  name: FirebaseAuth.instance.currentUser?.displayName ?? "Anonymous",
+  userId: FirebaseAuth.instance.currentUser?.uid ?? '',
+);
 
         // Navigate to AudioStreamView with the room name
         if (context.mounted) {

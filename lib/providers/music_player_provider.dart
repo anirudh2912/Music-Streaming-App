@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:math';
-import '../notification_service.dart';
+import '../notification_service_old.dart';
 import 'package:websonix/services/notification_service.dart';
+import 'package:provider/provider.dart';
 
 class MusicPlayerProvider extends ChangeNotifier {
   final AudioPlayerHandler _audioHandler;
@@ -13,6 +14,7 @@ class MusicPlayerProvider extends ChangeNotifier {
 
   MusicPlayerProvider(this._audioHandler) {
     _setupAudioPlayerListeners();
+    _notificationService = MusicNotificationService(_audioHandler.player);
     _initializeNotifications();
     _loadAvailableSongs();
 
@@ -26,6 +28,8 @@ class MusicPlayerProvider extends ChangeNotifier {
       // The simplest implementation is to just go to the beginning
       seekTo(Duration.zero);
     });
+
+    syncWithAudioHandler(_audioHandler);
   }
 
   // Access the actual player if needed
@@ -40,6 +44,7 @@ class MusicPlayerProvider extends ChangeNotifier {
   bool isPlaying = false;
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
+  Duration _bufferedPosition = Duration.zero;
 
   // Add a throttle mechanism for UI updates
   DateTime _lastUiUpdate = DateTime.now();
@@ -194,7 +199,10 @@ class MusicPlayerProvider extends ChangeNotifier {
     // Use _audioHandler.player consistently for all listeners
     _audioHandler.player.positionStream.listen((position) {
       _position = position;
-      if (DateTime.now().difference(_lastUiUpdate).inMilliseconds > 1000) {
+      // Update notification position more frequently
+      _notificationService.updatePosition(_position, _duration);
+
+      if (DateTime.now().difference(_lastUiUpdate).inMilliseconds > 200) {
         _lastUiUpdate = DateTime.now();
         notifyListeners();
       }
@@ -357,6 +365,23 @@ class MusicPlayerProvider extends ChangeNotifier {
     debugPrint(
         "Playback mode: repeat=$_repeatMode, autoPlay=$_autoPlayEnabled");
     notifyListeners();
+  }
+
+  void syncWithAudioHandler(AudioPlayerHandler handler) {
+    // Listen to player position changes from the handler
+    handler.playbackState.listen((state) {
+      _position = state.position;
+      _bufferedPosition = state.bufferedPosition;
+      notifyListeners();
+    });
+
+    // Listen to duration changes from the handler
+    handler.mediaItem.listen((item) {
+      if (item?.duration != null) {
+        _duration = item!.duration!;
+        notifyListeners();
+      }
+    });
   }
 
   @override

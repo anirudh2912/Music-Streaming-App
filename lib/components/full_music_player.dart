@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'dart:ui';
+import 'package:provider/provider.dart';
+import '../providers/music_player_provider.dart';
 
 class FullMusicPlayer extends StatefulWidget {
   final String songName;
@@ -22,7 +24,8 @@ class FullMusicPlayer extends StatefulWidget {
   State<FullMusicPlayer> createState() => _FullMusicPlayerState();
 }
 
-class _FullMusicPlayerState extends State<FullMusicPlayer> with SingleTickerProviderStateMixin {
+class _FullMusicPlayerState extends State<FullMusicPlayer>
+    with SingleTickerProviderStateMixin {
   bool isLiked = false;
   bool isShuffleEnabled = false;
   bool isRepeatEnabled = false;
@@ -113,7 +116,7 @@ class _FullMusicPlayerState extends State<FullMusicPlayer> with SingleTickerProv
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     const SizedBox(height: 40),
-                    
+
                     // Album Art with Shadow
                     Hero(
                       tag: widget.imageUrl,
@@ -139,16 +142,17 @@ class _FullMusicPlayerState extends State<FullMusicPlayer> with SingleTickerProv
                             errorBuilder: (context, error, stackTrace) {
                               return Container(
                                 color: Colors.grey.shade800,
-                                child: const Icon(Icons.music_note, size: 80, color: Colors.white),
+                                child: const Icon(Icons.music_note,
+                                    size: 80, color: Colors.white),
                               );
                             },
                           ),
                         ),
                       ),
                     ),
-                    
+
                     const SizedBox(height: 40),
-                    
+
                     // Song and Artist info with Like button
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -194,53 +198,60 @@ class _FullMusicPlayerState extends State<FullMusicPlayer> with SingleTickerProv
                         ),
                       ],
                     ),
-                    
+
                     const SizedBox(height: 24),
-                    
+
                     // Progress bar
-                    StreamBuilder<Duration>(
-                      stream: widget.audioPlayer.positionStream,
-                      builder: (context, snapshot) {
-                        final position = snapshot.data ?? Duration.zero;
-                        final duration = widget.audioPlayer.duration ?? Duration.zero;
-                        
+                    Consumer<MusicPlayerProvider>(
+                      builder: (context, provider, _) {
                         return Column(
                           children: [
                             SliderTheme(
                               data: SliderThemeData(
                                 trackHeight: 4,
-                                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                                overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
+                                thumbShape: const RoundSliderThumbShape(
+                                    enabledThumbRadius: 6),
+                                overlayShape: const RoundSliderOverlayShape(
+                                    overlayRadius: 10),
                                 activeTrackColor: Colors.white,
-                                inactiveTrackColor: Colors.white.withOpacity(0.3),
+                                inactiveTrackColor:
+                                    Colors.white.withOpacity(0.3),
                                 thumbColor: Colors.white,
                                 overlayColor: Colors.white.withOpacity(0.2),
                               ),
                               child: Slider(
                                 min: 0,
-                                max: duration.inMilliseconds > 0 ? duration.inMilliseconds.toDouble() : 1,
-                                value: position.inMilliseconds.clamp(0, duration.inMilliseconds).toDouble(),
+                                max: provider.duration.inMilliseconds > 0
+                                    ? provider.duration.inMilliseconds
+                                        .toDouble()
+                                    : 1,
+                                value: provider.position.inMilliseconds
+                                    .clamp(0, provider.duration.inMilliseconds)
+                                    .toDouble(),
                                 onChanged: (value) {
-                                  widget.audioPlayer.seek(Duration(milliseconds: value.toInt()));
+                                  provider.seekTo(
+                                      Duration(milliseconds: value.toInt()));
                                 },
                               ),
                             ),
-                            
+
                             // Time indicators
                             Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8.0),
                               child: Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(
-                                    _formatDuration(position),
+                                    _formatDuration(provider.position),
                                     style: TextStyle(
                                       color: Colors.white70,
                                       fontSize: 12,
                                     ),
                                   ),
                                   Text(
-                                    _formatDuration(duration),
+                                    _formatDuration(provider.duration),
                                     style: TextStyle(
                                       color: Colors.white70,
                                       fontSize: 12,
@@ -253,9 +264,9 @@ class _FullMusicPlayerState extends State<FullMusicPlayer> with SingleTickerProv
                         );
                       },
                     ),
-                    
+
                     const SizedBox(height: 16),
-                    
+
                     // Playback controls
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -263,7 +274,9 @@ class _FullMusicPlayerState extends State<FullMusicPlayer> with SingleTickerProv
                         IconButton(
                           icon: Icon(
                             Icons.shuffle,
-                            color: isShuffleEnabled ? Colors.greenAccent : Colors.white,
+                            color: isShuffleEnabled
+                                ? Colors.greenAccent
+                                : Colors.white,
                             size: 24,
                           ),
                           onPressed: () {
@@ -286,9 +299,8 @@ class _FullMusicPlayerState extends State<FullMusicPlayer> with SingleTickerProv
                           stream: widget.audioPlayer.playerStateStream,
                           builder: (context, snapshot) {
                             final playerState = snapshot.data;
-                            final processingState = playerState?.processingState;
                             final playing = playerState?.playing ?? false;
-                            
+
                             return Container(
                               width: 72,
                               height: 72,
@@ -304,9 +316,13 @@ class _FullMusicPlayerState extends State<FullMusicPlayer> with SingleTickerProv
                                 ),
                                 onPressed: () {
                                   if (playing) {
-                                    widget.audioPlayer.pause();
+                                    context
+                                        .read<MusicPlayerProvider>()
+                                        .pauseSong();
                                   } else {
-                                    widget.audioPlayer.play();
+                                    context
+                                        .read<MusicPlayerProvider>()
+                                        .resumeSong();
                                   }
                                 },
                               ),
@@ -326,7 +342,9 @@ class _FullMusicPlayerState extends State<FullMusicPlayer> with SingleTickerProv
                         IconButton(
                           icon: Icon(
                             isRepeatEnabled ? Icons.repeat_one : Icons.repeat,
-                            color: isRepeatEnabled ? Colors.greenAccent : Colors.white,
+                            color: isRepeatEnabled
+                                ? Colors.greenAccent
+                                : Colors.white,
                             size: 24,
                           ),
                           onPressed: () {
@@ -337,9 +355,9 @@ class _FullMusicPlayerState extends State<FullMusicPlayer> with SingleTickerProv
                         ),
                       ],
                     ),
-                    
+
                     const Spacer(),
-                    
+
                     // Device selection (like Spotify)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 24.0),
