@@ -8,19 +8,17 @@ class SocketService {
   late socket_io.Socket socket;
   String? roomId;
   final List<void Function(Map)> _syncListeners = [];
-  final Map<void Function(Map<String, dynamic>), Function>
-      _rouletteListenerMap = {};
+  final Map<void Function(Map<String, dynamic>), Function> _rouletteListenerMap = {};
 
   SocketService._internal() {
-    socket =
-        socket_io.io('https://controla-szcl.onrender.com', <String, dynamic>{
+    socket = socket_io.io('https://controla-szcl.onrender.com', <String, dynamic>{
       'transports': ['websocket'],
       'autoConnect': false,
     });
 
     socket.on('connect', (_) => print('✅ Socket connected'));
     socket.on('syncEvent', (data) {
-      print('📥 RECEIVED SYNC EVENT: $data'); // Debug incoming events
+      print('📥 RECEIVED SYNC EVENT: $data');
       for (var listener in _syncListeners) {
         listener(data);
       }
@@ -33,46 +31,42 @@ class SocketService {
     socket.connect();
   }
 
-  void joinRoom({required String role, required String roomId, String? name}) {
+  void joinRoom({required String role, required String roomId, String? name, required String userId}) {
     this.roomId = roomId;
-    final displayName =
-        name ?? FirebaseAuth.instance.currentUser?.displayName ?? 'Anonymous';
+    final displayName = name ?? FirebaseAuth.instance.currentUser?.displayName ?? 'Anonymous';
 
     socket.emit('joinRoom', {
       'role': role,
       'roomId': roomId,
       'name': displayName,
+      'userId': userId,
     });
 
-    // Request initial sync after joining
     sendSyncEvent({
       'type': 'request_sync',
       'roomId': roomId,
     });
   }
 
-void sendSyncEvent(Map<String, dynamic> data) {
-  // Always include user info with any sync event
-  final currentUserId = FirebaseAuth.instance.currentUser?.uid;
-  final displayName = FirebaseAuth.instance.currentUser?.displayName ?? 'Anonymous';
+  void sendSyncEvent(Map<String, dynamic> data) {
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+    final displayName = FirebaseAuth.instance.currentUser?.displayName ?? 'Anonymous';
 
-  // Make sure controller details are ALWAYS included
-  if (!data.containsKey('controllerId')) {
-    data['controllerId'] = currentUserId;
-  }
-  
-  if (!data.containsKey('controllerName')) {
-    data['controllerName'] = displayName;
-  }
+    if (!data.containsKey('controllerId')) {
+      data['controllerId'] = currentUserId;
+    }
+    
+    if (!data.containsKey('controllerName')) {
+      data['controllerName'] = displayName;
+    }
 
-  // Add roomId if not present
-  if (!data.containsKey('roomId') && roomId != null) {
-    data['roomId'] = roomId;
-  }
+    if (!data.containsKey('roomId') && roomId != null) {
+      data['roomId'] = roomId;
+    }
 
-  print('📢 SENDING SYNC EVENT: $data');
-  socket.emit('syncEvent', data);
-}
+    print('📢 SENDING SYNC EVENT: $data');
+    socket.emit('syncEvent', data);
+  }
 
   void addSyncListener(void Function(Map) listener) {
     _syncListeners.add(listener);
@@ -87,10 +81,8 @@ void sendSyncEvent(Map<String, dynamic> data) {
   }
 
   void sendRouletteEvent(Map<String, dynamic> data) {
-    // Always include user info with any roulette event
     final currentUserId = FirebaseAuth.instance.currentUser?.uid;
-    final displayName =
-        FirebaseAuth.instance.currentUser?.displayName ?? 'Anonymous';
+    final displayName = FirebaseAuth.instance.currentUser?.displayName ?? 'Anonymous';
 
     if (currentUserId != null && !data.containsKey('controllerId')) {
       data['controllerId'] = currentUserId;
@@ -107,7 +99,6 @@ void sendSyncEvent(Map<String, dynamic> data) {
   void addRouletteListener(void Function(Map<String, dynamic>) listener) {
     void wrappedListener(dynamic data) {
       print('📥 RECEIVED ROULETTE EVENT: $data');
-
       if (data is Map) {
         final typedData = Map<String, dynamic>.from(data);
         listener(typedData);

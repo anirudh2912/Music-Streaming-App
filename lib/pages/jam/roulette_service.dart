@@ -6,7 +6,7 @@ import 'dart:math';
 
 class RouletteService {
   final String roomId;
-  final Function(String, String) onControllerChanged;
+  final Function(String, String, bool) onControllerChanged;
 
   Timer? _rotationTimer;
   final Random _random = Random();
@@ -46,10 +46,6 @@ class RouletteService {
         _participants.add(hostId);
       }
 
-      // Get all users from the call state instead of active_users collection
-      // This uses the Stream Video SDK's participant data
-      // We'll use a listener approach since this needs to be dynamic
-
       // Add current user if not already included
       final currentUser = FirebaseAuth.instance.currentUser;
       if (currentUser != null && !_participants.contains(currentUser.uid)) {
@@ -57,13 +53,12 @@ class RouletteService {
       }
 
       // Get other participants from Firestore
-      // You should have a listener in AudioStreamView that updates this collection
-      // every time participants join or leave
       final participantsSnapshot = await FirebaseFirestore.instance
           .collection('audio_rooms')
           .doc(roomId)
           .collection('participants')
           .get();
+          
 
       for (var doc in participantsSnapshot.docs) {
         final userId = doc.id;
@@ -100,8 +95,8 @@ class RouletteService {
       debugPrint('Error fetching controller name: $e');
     }
 
-    // Notify callback with both id and name
-    onControllerChanged(newControllerId, controllerName);
+    // Notify callback with local selection flag
+    onControllerChanged(newControllerId, controllerName, true);
     debugPrint('New roulette controller: $newControllerId ($controllerName)');
   }
 
@@ -110,7 +105,7 @@ class RouletteService {
       _participants.add(userId);
     }
 
-    onControllerChanged(userId, "Anonymous");
+    onControllerChanged(userId, "Anonymous", true);
     debugPrint('Manually selected controller: $userId');
   }
 
@@ -129,7 +124,7 @@ class RouletteService {
 
     hostId.then((id) {
       if (id != null) {
-        onControllerChanged(id, "Host");
+        onControllerChanged(id, "Host", true);
       }
     });
   }

@@ -1,12 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:websonix/pages/exclusive_drops.dart';
+import 'package:websonix/pages/exclusive_drops/your_exclusive_streams_screen.dart';
 import 'package:websonix/pages/login/signup.dart';
 import 'package:websonix/pages/my_profile/my_profile.dart';
 import 'package:websonix/pages/new_releases.dart';
 import 'package:websonix/pages/reward/reward.dart';
 import 'package:websonix/pages/reward/superartist.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:websonix/pages/reward/superfan.dart';
 import 'package:websonix/pages/setttings/settings_page.dart';
 import 'package:websonix/pages/Recent.dart';
@@ -49,232 +50,233 @@ class _CustomdrawerState extends State<Customdrawer> {
     }
   }
 
-  void disposeStreamClient() {
-    // Dispose of the Stream Video client
-    stream_video.StreamVideo.instance.dispose();
-    print('Stream Video client disposed.');
+  // Change the disposeStreamClient to an async function that awaits disposal.
+  Future<void> disposeStreamClient() async {
+    try {
+      // Dispose of the Stream Video client
+      stream_video.StreamVideo.reset(); // Use reset() instead of dispose()
+      print('Stream Video client reset successfully.');
+    } catch (e) {
+      print('Error resetting Stream Video client: $e');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Drawer(
-        child: Container(
-            color: Color(0xFF140A20),
-            child: ListView(
-              padding: EdgeInsets.only(top: 40),
+      child: Container(
+        color: const Color(0xFF140A20),
+        child: ListView(
+          padding: const EdgeInsets.only(top: 40),
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          username,
-                          style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white),
-                        ),
-                        GestureDetector(
-                          onTap: () {
-                            Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => MyProfile(),
-                                ));
-                          },
-                          child: Text(
-                            "View Profile",
-                            style:
-                                TextStyle(fontSize: 16, color: Colors.white70),
-                          ),
-                        ),
-                      ],
+                    Text(
+                      username,
+                      style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white),
                     ),
-                    SizedBox(width: 10),
-                    CircleAvatar(
-                      radius: 25,
-                      backgroundImage: NetworkImage(profileImage),
+                    GestureDetector(
+                      onTap: () {
+                        Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => MyProfile(),
+                            ));
+                      },
+                      child: const Text(
+                        "View Profile",
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: Colors.white70,
+                        ),
+                      ),
                     ),
-                    SizedBox(width: 16),
                   ],
                 ),
-                SizedBox(height: 10),
-                Divider(color: Colors.grey, thickness: 1),
-                ListTile(
-                  title: Text("User Activity",
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 25,
-                          fontWeight: FontWeight.w700)),
+                const SizedBox(width: 10),
+                CircleAvatar(
+                  radius: 25,
+                  backgroundImage: NetworkImage(profileImage),
                 ),
-                ListTile(
-                  title: Text("Recents",
-                      style: TextStyle(
-                          color: Colors.white.withOpacity(0.8),
-                          decoration: TextDecoration.underline,
-                          decorationColor: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w500)),
-                  onTap: () {
-                    Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => RecentHistoryPage(),
-                        ));
-                  },
-                ),
-                ListTile(
-                  title: Text("Super Fan",
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 25,
-                          fontWeight: FontWeight.w700)),
-                ),
-                ListTile(
-                  title: Text("Become a Super Fan",
-                      style: TextStyle(
-                          color: Colors.white.withOpacity(0.8),
-                          decoration: TextDecoration.underline,
-                          decorationColor: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w500)),
-                  onTap: () {
-                    Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => BecomesuperfanPage(),
-                        ));
-                  },
-                ),
-                ListTile(
-                  title: Text("Your Super Artists",
-                      style: TextStyle(
-                          color: Colors.white.withOpacity(0.8),
-                          decoration: TextDecoration.underline,
-                          decorationColor: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w500)),
-                  onTap: () {
-                    Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => Yourartist(),
-                        ));
-                  },
-                ),
-                ListTile(
-                  title: Text("Rewards",
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 25,
-                          fontWeight: FontWeight.w700)),
-                  onTap: () {
-                    Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => RewardPage(),
-                        ));
-                  },
-                ),
-                                ListTile(
-                  title: Text("Exclusive drops",
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 25,
-                          fontWeight: FontWeight.w700)),
-                  onTap: () {
-                    Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => ExclusiveDrops(),
-                        ));
-                  },
-                ),
-                ListTile(
-                  title: Text("New Release",
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 25,
-                          fontWeight: FontWeight.w700)),
-                                    onTap: () {
-                    Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => NewReleasesScreen(),
-                        ));
-                  },
-                ),
-                ListTile(
-                  title: Text("Settings",
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 25,
-                          fontWeight: FontWeight.w700)),
-                  onTap: () {
-                    Navigator.push(context,
-                        MaterialPageRoute(builder: (context) {
-                      return const SettingsPage();
-                    }));
-                  },
-                ),
-                ListTile(
-                  title: Text("Logout",
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 25,
-                          fontWeight: FontWeight.w700)),
-                  onTap: () async {
-                    try {
-                      // Show loading indicator
-                      showDialog(
-                        context: context,
-                        barrierDismissible: false,
-                        builder: (context) => Center(
-                          child: CircularProgressIndicator(),
-                        ),
-                      );
-
-                      // 1. Sign out from Firebase
-                      final FirebaseAuth _auth = FirebaseAuth.instance;
-                      await _auth.signOut();
-
-                      // 2. Dispose of the Stream Video client
-                      disposeStreamClient();
-
-                      // 3. Clear any local state/preferences if needed
-                      // For example:
-                      // await prefs.clear();
-
-                      // Close loading dialog
-                      Navigator.pop(context);
-
-                      // 4. Navigate to login page
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => SignupPage(),
-                        ),
-                      );
-                    } catch (e) {
-                      // Handle any errors during logout
-                      print("Error during logout: $e");
-
-                      // Make sure to dismiss the loading dialog in case of error
-                      if (Navigator.canPop(context)) {
-                        Navigator.pop(context);
-                      }
-
-                      // Show error message to user
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                            content: Text("Logout failed: ${e.toString()}")),
-                      );
-                    }
-                  },
-                ),
+                const SizedBox(width: 16),
               ],
-            )));
+            ),
+            const SizedBox(height: 10),
+            const Divider(color: Colors.grey, thickness: 1),
+            ListTile(
+              title: const Text("User Activity",
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 25,
+                      fontWeight: FontWeight.w700)),
+            ),
+            ListTile(
+              title: Text("Recents",
+                  style: TextStyle(
+                      color: Colors.white.withOpacity(0.8),
+                      decoration: TextDecoration.underline,
+                      decorationColor: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w500)),
+              onTap: () {
+                Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => RecentHistoryPage(),
+                    ));
+              },
+            ),
+            ListTile(
+              title: const Text("Super Fan",
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 25,
+                      fontWeight: FontWeight.w700)),
+            ),
+            ListTile(
+              title: Text("Become a Super Fan",
+                  style: TextStyle(
+                      color: Colors.white.withOpacity(0.8),
+                      decoration: TextDecoration.underline,
+                      decorationColor: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w500)),
+              onTap: () {
+                Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => BecomesuperfanPage(),
+                    ));
+              },
+            ),
+            ListTile(
+              title: Text("Your Super Artists",
+                  style: TextStyle(
+                      color: Colors.white.withOpacity(0.8),
+                      decoration: TextDecoration.underline,
+                      decorationColor: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w500)),
+              onTap: () {
+                Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => Yourartist(),
+                    ));
+              },
+            ),
+            ListTile(
+              title: const Text("Rewards",
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 25,
+                      fontWeight: FontWeight.w700)),
+              onTap: () {
+                Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => RewardPage(),
+                    ));
+              },
+            ),
+            ListTile(
+              title: const Text("Exclusive drops",
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 25,
+                      fontWeight: FontWeight.w700)),
+              onTap: () {
+                Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => YourExclusiveStreamsScreen(),
+                    ));
+              },
+            ),
+            ListTile(
+              title: const Text("New Release",
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 25,
+                      fontWeight: FontWeight.w700)),
+              onTap: () {
+                Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => NewReleasesScreen(),
+                    ));
+              },
+            ),
+            ListTile(
+              title: const Text("Settings",
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 25,
+                      fontWeight: FontWeight.w700)),
+              onTap: () {
+                Navigator.push(context, MaterialPageRoute(builder: (context) {
+                  return const SettingsPage();
+                }));
+              },
+            ),
+            ListTile(
+              title: const Text(
+                "Logout",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 25,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              onTap: () async {
+                try {
+                  // Show a loading indicator
+                  showDialog(
+                    context: context,
+                    barrierDismissible: false,
+                    builder: (context) => const Center(
+                      child: CircularProgressIndicator(),
+                    ),
+                  );
+
+                  // Step 1: Sign out from Firebase Authentication
+                  final FirebaseAuth _auth = FirebaseAuth.instance;
+                  await _auth.signOut();
+
+                  // Step 2: Sign out from Google Sign-In
+                  final GoogleSignIn googleSignIn = GoogleSignIn();
+                  await googleSignIn.signOut();
+                  disposeStreamClient();
+
+                  // Close the loading dialog
+                  Navigator.pop(context);
+
+                  // Navigate back to the login/signup page
+                  Navigator.pushAndRemoveUntil(
+                    context,
+                    MaterialPageRoute(builder: (context) => const SignupPage()),
+                    (Route<dynamic> route) => false,
+                  );
+                } catch (e) {
+                  // Handle any errors
+                  Navigator.pop(context); // Close loading dialog if open
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text("Logout failed: $e")),
+                  );
+                  print("Error during logout: $e");
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

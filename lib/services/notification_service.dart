@@ -93,8 +93,11 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
   void _listenToCurrentPosition() {
     _player.positionStream.listen((position) {
       final oldState = playbackState.value;
+      // Make sure we update the position more frequently to keep OS controls in sync
       playbackState.add(oldState.copyWith(
         updatePosition: position,
+        // Also add the buffered position to ensure smooth progress display
+        bufferedPosition: _player.bufferedPosition,
       ));
     });
   }
@@ -161,7 +164,21 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
   }
 
   @override
-  Future<void> seek(Duration position) => _player.seek(position);
+  Future<void> seek(Duration position) async {
+    debugPrint("Seek requested from OS controls to position: $position");
+    try {
+      await _player.seek(position);
+      // Update the UI immediately after seeking
+      final oldState = playbackState.value;
+      playbackState.add(oldState.copyWith(
+        updatePosition: position,
+      ));
+      return;
+    } catch (e) {
+      debugPrint("Error in seek method: $e");
+      return;
+    }
+  }
 
   @override
   Future<void> skipToNext() async {

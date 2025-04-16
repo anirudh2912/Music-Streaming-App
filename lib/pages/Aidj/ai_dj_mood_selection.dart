@@ -49,132 +49,135 @@ class _MoodDJScreenState extends State<MoodDJScreen> {
         ),
         elevation: 0,
       ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient:
-              LinearGradient(colors: [Color(0xff36215A), Color(0xff7447C0)]),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                "Select you mood",
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold),
-              ),
-              SizedBox(height: 16),
+      body: SingleChildScrollView(
+        child: Container(
+          decoration: BoxDecoration(
+            gradient:
+                LinearGradient(colors: [Color(0xff36215A), Color(0xff7447C0)]),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "Select you mood",
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold),
+                ),
+                SizedBox(height: 16),
 
-              // Mood selection
-              MoodSelector(
-                onMoodSelected: (mood) {
-                  setState(() {
-                    selectedMood = mood;
-                  });
-                },
-              ),
+                // Mood selection
+                MoodSelector(
+                  onMoodSelected: (mood) {
+                    setState(() {
+                      selectedMood = mood;
+                    });
+                  },
+                ),
 
-              SizedBox(height: 32),
+                SizedBox(height: 32),
 
-              // Sleep timer section
-              Row(
-                children: [
-                  Icon(Icons.access_time_rounded, color: Colors.pinkAccent),
-                  SizedBox(width: 8),
-                  Text(
-                    "Select your sleep time",
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-
-              SizedBox(height: 16),
-
-              // Sleep time selection
-              Container(
-                padding: EdgeInsets.symmetric(horizontal: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                // Sleep timer section
+                Row(
                   children: [
+                    Icon(Icons.access_time_rounded, color: Colors.pinkAccent),
+                    SizedBox(width: 8),
                     Text(
-                      "Sleep time",
+                      "Select your sleep time",
                       style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: 16,
-                      ),
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold),
                     ),
-                    SizedBox(height: 8),
-                    ...sleepTimeOptions
-                        .map((time) => GestureDetector(
-                              onTap: () {
-                                setState(() {
-                                  selectedSleepTime = time;
-                                });
-                              },
-                              child: Container(
-                                width: double.infinity,
-                                padding: EdgeInsets.symmetric(vertical: 12),
-                                decoration: BoxDecoration(
-                                  border: Border(
-                                    bottom: BorderSide(
-                                        color: Colors.white24, width: 0.5),
-                                  ),
-                                ),
-                                child: Text(
-                                  time,
-                                  style: TextStyle(
-                                    color: selectedSleepTime == time
-                                        ? Colors.pinkAccent
-                                        : Colors.white,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                              ),
-                            ))
-                        .toList(),
                   ],
                 ),
-              ),
 
-              Spacer(),
+                SizedBox(height: 16),
 
-              // Create DJ button
-              Center(
-                child: ElevatedButton(
-                  onPressed: selectedMood != null && selectedSleepTime != null
-                      ? () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => AIDJScreen(
-                                initialMood: selectedMood!,
-                                sleepTime: selectedSleepTime!,
-                              ),
-                            ),
-                          );
-                        }
-                      : null,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.pinkAccent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(30),
-                    ),
-                    padding: EdgeInsets.symmetric(horizontal: 60, vertical: 12),
-                    minimumSize: Size(double.infinity, 50),
-                  ),
-                  child: Text(
-                    'Create DJ',
-                    style: TextStyle(fontSize: 18, color: Colors.white),
+                // Sleep time selection
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        "Sleep time",
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 16,
+                        ),
+                      ),
+                      SizedBox(height: 8),
+                      ...sleepTimeOptions
+                          .map((time) => GestureDetector(
+                                onTap: () {
+                                  setState(() {
+                                    selectedSleepTime = time;
+                                  });
+                                },
+                                child: Container(
+                                  width: double.infinity,
+                                  padding: EdgeInsets.symmetric(vertical: 12),
+                                  decoration: BoxDecoration(
+                                    border: Border(
+                                      bottom: BorderSide(
+                                          color: Colors.white24, width: 0.5),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    time,
+                                    style: TextStyle(
+                                      color: selectedSleepTime == time
+                                          ? Colors.pinkAccent
+                                          : Colors.white,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                ),
+                              ))
+                          .toList(),
+                    ],
                   ),
                 ),
-              ),
-            ],
+
+                Spacer(),
+
+                // Create DJ button
+                Center(
+                  child: ElevatedButton(
+                    onPressed: selectedMood != null && selectedSleepTime != null
+                        ? () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => AIDJScreen(
+                                  initialMood: selectedMood!,
+                                  sleepTime: selectedSleepTime!,
+                                ),
+                              ),
+                            );
+                          }
+                        : null,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.pinkAccent,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 60, vertical: 12),
+                      minimumSize: Size(double.infinity, 50),
+                    ),
+                    child: Text(
+                      'Create DJ',
+                      style: TextStyle(fontSize: 18, color: Colors.white),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

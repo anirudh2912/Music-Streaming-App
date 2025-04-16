@@ -86,6 +86,13 @@ Future<void> initializeService() async {
   }
 }
 
+  void updatePosition(Duration position, Duration duration) {
+    // Logic to update the notification with the current position and duration
+    // This could involve updating a notification's progress bar, etc.
+    debugPrint("Updating notification position: $position / $duration");
+    // Implement the actual notification update logic here
+  }
+
   void _handleNotificationAction(String? actionId) {
     debugPrint("Notification action received: $actionId");
     
