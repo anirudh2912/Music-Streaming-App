@@ -77,7 +77,7 @@ class ExclusiveDrops extends StatelessWidget {
                     mainAxisSpacing: 10,
                     shrinkWrap: true,
                     physics: NeverScrollableScrollPhysics(),
-                    childAspectRatio: 0.9,
+                    childAspectRatio: 0.84,
                     children: List.generate(
                       12,
                       (index) =>

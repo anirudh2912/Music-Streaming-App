@@ -1,0 +1,205 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
+
+class InteractiveRoomsScreen extends StatefulWidget {
+  const InteractiveRoomsScreen({super.key});
+
+  @override
+  State<InteractiveRoomsScreen> createState() => _InteractiveRoomsScreenState();
+}
+
+class _InteractiveRoomsScreenState extends State<InteractiveRoomsScreen> {
+  bool isUpcomingSelected = true;
+
+  final List<String> roomList = List.generate(6, (index) => 'Aniruth Ravi');
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF1E102A),
+      body: SingleChildScrollView(
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      "Interactive Rooms",
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white),
+                      onPressed: () {
+                        Navigator.pop(context);
+                      },
+                    )
+                  ],
+                ),
+        
+                const SizedBox(height: 16),
+        
+                // Tabs
+                Row(
+                  children: [
+                    GestureDetector(
+                      onTap: () {
+                        setState(() {
+                          isUpcomingSelected = true;
+                        });
+                      },
+                      child: _buildTabButton("Upcoming", isUpcomingSelected),
+                    ),
+                    const SizedBox(width: 10),
+                    GestureDetector(
+                      onTap: () {
+                        setState(() {
+                          isUpcomingSelected = false;
+                        });
+                      },
+                      child: _buildTabButton("Ongoing", !isUpcomingSelected),
+                    ),
+                  ],
+                ),
+        
+                const SizedBox(height: 24),
+        
+                // Artists
+                _buildSection("Artists", roomList),
+        
+                const SizedBox(height: 24),
+        
+                // SuperFans
+                _buildSection("SuperFans", roomList),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTabButton(String title, bool selected) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      decoration: BoxDecoration(
+        color: selected ? Colors.pinkAccent : Colors.transparent,
+        borderRadius: BorderRadius.circular(25),
+        border: Border.all(color: Colors.white),
+      ),
+      child: Text(
+        title,
+        style: TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+Widget _buildSection(String title, List<String> items) {
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      // Title Row
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+            ),
+          ),
+          const Text(
+            "View all",
+            style: TextStyle(color: Colors.white70),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+
+      // Fixed height Grid
+      SizedBox(
+        height: 400, // Adjust based on tile size
+        child: GridView.builder(
+          physics: const NeverScrollableScrollPhysics(),
+          shrinkWrap: true,
+          itemCount: items.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 0.65,
+          ),
+          itemBuilder: (context, index) {
+            return _buildRoomCard(items[index]);
+          },
+        ),
+      ),
+    ],
+  );
+}
+
+  Widget _buildRoomCard(String name) {
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF30164F),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          Stack(
+            children: [
+              ClipRRect(
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(16)),
+                child: Image.asset(
+                  'lib/assets/interact/rooms.jpeg', // Replace with your image
+                  height: 100,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                ),
+              ),
+              const Positioned(
+                top: 8,
+                right: 8,
+                child: Text(
+                  "35min ago",
+                  style: TextStyle(color: Colors.white, fontSize: 10),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            name,
+            style: const TextStyle(color: Colors.white, fontSize: 14),
+          ),
+          const SizedBox(height: 4),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF7A45E5),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
+            ),
+            onPressed: () {},
+            child: const Text("Join"),
+          ),
+        ],
+      ),
+    );
+  }
+}
