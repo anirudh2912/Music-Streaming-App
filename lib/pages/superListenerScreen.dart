@@ -38,7 +38,7 @@ class _SuperlistenerScreenState extends State<SuperlistenerScreen> {
         ),
         actions: [
           // Text('Premium', style: TextStyle(color: Colors.white, fontSize: 18),),
-          PremiumButton(),
+          // PremiumButton(),
           Padding(
             padding: const EdgeInsets.all(8.0),
             child: Icon(
