@@ -121,21 +121,21 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
     }
   }
 
-void _handlePlayerStateChange(PlayerState state) {
-  // First check if the song ID is still the same
-  String currentSongId = _generateSongId();
-  if (_currentTrackingId != currentSongId) {
-    // If we're tracking a different song, reset and create a new tracker
-    _setupTrackerForCurrentSong();
-  }
+  void _handlePlayerStateChange(PlayerState state) {
+    // First check if the song ID is still the same
+    String currentSongId = _generateSongId();
+    if (_currentTrackingId != currentSongId) {
+      // If we're tracking a different song, reset and create a new tracker
+      _setupTrackerForCurrentSong();
+    }
 
-  // Only start tracking if the player is actively playing (not just loaded)
-  if (state.playing && state.processingState == ProcessingState.ready) {
-    _listeningTracker?.startTracking();
-  } else {
-    _listeningTracker?.stopTracking();
+    // Only start tracking if the player is actively playing (not just loaded)
+    if (state.playing && state.processingState == ProcessingState.ready) {
+      _listeningTracker?.startTracking();
+    } else {
+      _listeningTracker?.stopTracking();
+    }
   }
-}
 
   @override
   void didUpdateWidget(MusicPlayerBar oldWidget) {
@@ -160,9 +160,8 @@ void _handlePlayerStateChange(PlayerState state) {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () {
-        // Navigate to full player
-        Navigator.push(
-          context,
+        print("Tap detected on music bar");
+        Navigator.of(context).push(
           MaterialPageRoute(
             builder: (context) => FullMusicPlayer(
               songName: widget.songName,
@@ -174,7 +173,7 @@ void _handlePlayerStateChange(PlayerState state) {
           ),
         );
       },
-      behavior: HitTestBehavior.opaque,
+      behavior: HitTestBehavior.opaque, // Change from translucent to opaque
       child: Container(
         constraints: BoxConstraints(maxHeight: 70),
         decoration: BoxDecoration(

@@ -1,6 +1,10 @@
 import 'dart:async';
-
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:websonix/pages/exclusive_drops/unlock_exclusive_drops_screen.dart';
+import 'package:websonix/providers/music_player_provider.dart';
+import 'package:provider/provider.dart';
 
 class ExclusiveDrops extends StatelessWidget {
   const ExclusiveDrops({super.key});
@@ -71,17 +75,77 @@ class ExclusiveDrops extends StatelessWidget {
                   const SizedBox(height: 12),
 
                   // Grid for trending drops
-                  GridView.count(
-                    crossAxisCount: 3,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                    shrinkWrap: true,
-                    physics: NeverScrollableScrollPhysics(),
-                    childAspectRatio: 0.84,
-                    children: List.generate(
-                      12,
-                      (index) =>
-                          TrendingCard(imagePath: 'lib/assets/chaleya.png'),
+                  SizedBox(
+                    height: 300, // Set a fixed height to prevent overflow
+                    child: StreamBuilder<QuerySnapshot>(
+                      stream: FirebaseFirestore.instance
+                          .collection('nfts')
+                          .snapshots(),
+                      builder: (context, snapshot) {
+                        if (snapshot.hasError) {
+                          print('Error fetching data: ${snapshot.error}');
+                          return const Center(
+                              child: Text('Something went wrong'));
+                        }
+                        if (snapshot.connectionState ==
+                            ConnectionState.waiting) {
+                          return const Center(
+                              child: CircularProgressIndicator());
+                        }
+
+                        final docs = snapshot.data?.docs ?? [];
+                        print('Fetched ${docs.length} documents');
+
+                        if (docs.isEmpty) {
+                          return const Center(
+                              child: Text('No trending drops available'));
+                        }
+
+                        return GridView.builder(
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 3,
+                            crossAxisSpacing: 10,
+                            mainAxisSpacing: 10,
+                            childAspectRatio: 0.84,
+                          ),
+                          itemCount: docs.length,
+                          itemBuilder: (context, index) {
+                            final data =
+                                docs[index].data() as Map<String, dynamic>;
+                            String imagePath = data['metadata']['image'] ??
+                                'lib/assets/default_image.png'; // Fetch image from metadata
+                            final name = data['metadata']['name'] ??
+                                'Unknown'; // Fetch name from metadata
+                            final artistName = data['metadata']['artist'] ??
+                                'Unknown Artist'; // Fetch artist from metadata
+                            final musicFileUrl = data['musicFileUrl'] ??
+                                'lib/assets/default_music.mp3'; // Fetch music file URL from properties
+
+                            // Check for IPFS URL and replace it
+                            if (imagePath.startsWith('ipfs://')) {
+                              imagePath = imagePath.replaceFirst(
+                                  'ipfs://', 'https://ipfs.io/ipfs/');
+                            }
+
+                            print('Image Path: $imagePath'); // Debugging line
+                            print('Name: $name'); // Debugging line
+                            print('Artist: $artistName'); // Debugging line
+                            print(
+                                'Music File URL: $musicFileUrl'); // Debugging line
+
+                            return TrendingCard(
+                              imagePath: imagePath,
+                              name: name,
+                              songName: name,
+                              artistName: artistName,
+                              musicFileUrl: musicFileUrl,
+                              onBuy: () => _confirmPurchase(context, name,
+                                  artistName, imagePath, musicFileUrl),
+                            );
+                          },
+                        );
+                      },
                     ),
                   ),
 
@@ -191,16 +255,6 @@ class ExclusiveDrops extends StatelessWidget {
     );
   }
 
-  // Widget _buildTrendingCard(String imagePath) {
-  //   return ClipRRect(
-  //     borderRadius: BorderRadius.circular(12),
-  //     child: Image.asset(
-  //       imagePath,
-  //       fit: BoxFit.cover,
-  //     ),
-  //   );
-  // }
-
   Widget _buildTrendingCard(String imagePath) {
     return Container(
       width: double.infinity,
@@ -220,11 +274,17 @@ class ExclusiveDrops extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
-            child: Image.asset(
+            child: Image.network(
               imagePath,
               fit: BoxFit.cover,
               height: 80,
               width: double.infinity,
+              errorBuilder: (context, error, stackTrace) {
+                return Container(
+                  color: Colors.grey,
+                  child: const Icon(Icons.error),
+                );
+              },
             ),
           ),
           Padding(
@@ -256,131 +316,211 @@ class ExclusiveDrops extends StatelessWidget {
               ],
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.all(4.0),
+            child: ElevatedButton(
+              onPressed: () {
+                // Add your buy logic here
+              },
+              child: const Text('Buy', style: TextStyle(fontSize: 12)),
+              style: ElevatedButton.styleFrom(
+                padding: EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: Size(0, 30),
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
+
+  void _showBuyMoreCoinsDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          title: const Text('Insufficient Coins'),
+          content: const Text(
+              'You do not have enough exclusive coins. Would you like to buy more?'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop(); // Close the dialog
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (context) => UnlockExclusiveDropsScreen()),
+                );
+              },
+              child: const Text('Buy More Coins'),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop(); // Close the dialog
+              },
+              child: const Text('Cancel'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _deductCoin() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        throw Exception("User not authenticated");
+      }
+
+      final userDoc =
+          FirebaseFirestore.instance.collection('users').doc(user.uid);
+
+      // Using a transaction for more reliable updates
+      await FirebaseFirestore.instance.runTransaction((transaction) async {
+        DocumentSnapshot snapshot = await transaction.get(userDoc);
+
+        if (!snapshot.exists) {
+          throw Exception("User document does not exist");
+        }
+
+        // Cast the data to Map<String, dynamic>
+        Map<String, dynamic> userData = snapshot.data() as Map<String, dynamic>;
+        int currentCoins = userData['exclusive_coins'] ?? 0;
+
+        if (currentCoins <= 0) {
+          throw Exception("Insufficient coins");
+        }
+
+        transaction.update(userDoc, {'exclusive_coins': currentCoins - 1});
+      });
+
+      print("Coin deducted successfully");
+    } catch (e) {
+      print("Error in _deductCoin: $e");
+      throw e; // Re-throw to be caught by the calling function
+    }
+  }
+
+void _confirmPurchase(BuildContext context, String songName,
+    String artistName, String imageUrl, String musicFileUrl) async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) return;
+
+  final userDoc =
+      FirebaseFirestore.instance.collection('users').doc(user.uid);
+  final userData = await userDoc.get();
+  int exclusiveCoins = userData.data()?['exclusive_coins'] ?? 0;
+
+  if (exclusiveCoins <= 0) {
+    // Show dialog to buy more coins
+    _showBuyMoreCoinsDialog(context);
+    return;
+  }
+
+  showDialog(
+    context: context,
+    builder: (BuildContext dialogContext) {  // Use a separate dialogContext
+      return AlertDialog(
+        title: const Text('Confirm Purchase'),
+        content: const Text('Use one exclusive coin to buy 1 stream?'),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.of(dialogContext).pop(); // Close the dialog using dialogContext
+            },
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              // Close the confirmation dialog using dialogContext
+              Navigator.of(dialogContext).pop(); 
+              
+              // Use the original context for processing the purchase
+              _processPurchase(
+                  context, songName, artistName, imageUrl, musicFileUrl);
+            },
+            child: const Text('Yes'),
+          ),
+        ],
+      );
+    },
+  );
 }
 
-// class TrendingCard extends StatefulWidget {
-//   final String imagePath;
-//   const TrendingCard({Key? key, required this.imagePath}) : super(key: key);
+Future<void> _processPurchase(BuildContext originalContext, String songName,
+    String artistName, String imageUrl, String musicFileUrl) async {
+  BuildContext? dialogContext;
 
-//   @override
-//   State<TrendingCard> createState() => _TrendingCardState();
-// }
+  // Show loading indicator using the original context
+  showDialog(
+    context: originalContext,
+    barrierDismissible: false,
+    builder: (BuildContext ctx) {
+      dialogContext = ctx;
+      return const Center(child: CircularProgressIndicator());
+    },
+  );
 
-// class _TrendingCardState extends State<TrendingCard> {
-//   bool _showSlider = false;
-//   double _progress = 0.0;
-//   Timer? _timer;
+  try {
+    // Add delay to ensure dialog is shown before proceeding
+    await Future.delayed(const Duration(milliseconds: 100));
 
-//   void _startPreview() {
-//     setState(() {
-//       _showSlider = true;
-//       _progress = 0.0;
-//     });
+    // Deduct coin
+    await _deductCoin();
 
-//     _timer?.cancel();
-//     _timer = Timer.periodic(const Duration(milliseconds: 100), (timer) {
-//       setState(() {
-//         _progress += 0.1 / 3; // 0.1 every 100ms for 3 seconds
-//         if (_progress >= 1.0) {
-//           _progress = 1.0;
-//           _showSlider = false;
-//           timer.cancel();
-//         }
-//       });
-//     });
-//   }
+    // Close loading indicator
+    if (dialogContext != null && Navigator.canPop(dialogContext!)) {
+      Navigator.of(dialogContext!).pop();
+    }
 
-//   @override
-//   void dispose() {
-//     _timer?.cancel();
-//     super.dispose();
-//   }
+    // Update the music player provider
+    if (originalContext.mounted) {
+      print('Attempting to play song with musicFileUrl: $musicFileUrl');
+      
+      Provider.of<MusicPlayerProvider>(originalContext, listen: false).playSong(
+        songName,
+        artistName,
+        imageUrl,
+        musicFileUrl,
+      );
+    }
+  } catch (e) {
+    print("Error during purchase: $e");
+    // Close loading indicator even if there's an error
+    if (dialogContext != null && Navigator.canPop(dialogContext!)) {
+      Navigator.of(dialogContext!).pop();
+    }
 
-//   @override
-//   Widget build(BuildContext context) {
-//     return Container(
-//       width: double.infinity,
-//       decoration: BoxDecoration(
-//         color: const Color.fromARGB(255, 58, 29, 104),
-//         borderRadius: BorderRadius.circular(12),
-//         boxShadow: [
-//           BoxShadow(
-//             color: Colors.black12,
-//             blurRadius: 4,
-//             offset: Offset(0, 2),
-//           ),
-//         ],
-//       ),
-//       child: Column(
-//         crossAxisAlignment: CrossAxisAlignment.stretch,
-//         children: [
-//           ClipRRect(
-//             borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
-//             child: Image.asset(
-//               widget.imagePath,
-//               fit: BoxFit.cover,
-//               height: 80,
-//               width: double.infinity,
-//             ),
-//           ),
-//           Padding(
-//             padding: const EdgeInsets.all(4.0),
-//             child: AnimatedSwitcher(
-//               duration: const Duration(milliseconds: 200),
-//               child: _showSlider
-//                   ?
-
-//                       Padding(
-//                         padding: const EdgeInsets.all(8.0),
-//                         child: LinearProgressIndicator(
-//                             key: const ValueKey('slider'),
-//                             value: _progress,
-//                             backgroundColor: Colors.white24,
-//                             valueColor: AlwaysStoppedAnimation<Color>(Colors.pink),
-//                           ),
-//                       )
-//                   : Row(
-//                       key: const ValueKey('buttons'),
-//                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-//                       children: [
-//                         Expanded(
-//                           child: ElevatedButton(
-//                             onPressed: _startPreview,
-//                             child: const Text('Preview', style: TextStyle(fontSize: 10)),
-//                             style: ElevatedButton.styleFrom(
-//                               padding: EdgeInsets.symmetric(horizontal: 0),
-//                               minimumSize: Size(0, 30),
-//                             ),
-//                           ),
-//                         ),
-//                         const SizedBox(width: 4),
-//                         Expanded(
-//                           child: ElevatedButton(
-//                             onPressed: () {},
-//                             child: const Icon(Icons.hourglass_empty, size: 16),
-//                             style: ElevatedButton.styleFrom(
-//                               padding: EdgeInsets.symmetric(horizontal: 0),
-//                               minimumSize: Size(0, 30),
-//                             ),
-//                           ),
-//                         ),
-//                       ],
-//                     ),
-//             ),
-//           ),
-//         ],
-//       ),
-//     );
-//   }
-// }
+    if (originalContext.mounted) {
+      ScaffoldMessenger.of(originalContext).showSnackBar(
+        SnackBar(
+          content: Text('Error: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+}
+}
 
 class TrendingCard extends StatefulWidget {
   final String imagePath;
-  const TrendingCard({Key? key, required this.imagePath}) : super(key: key);
+  final String name;
+  final String songName;
+  final String artistName;
+  final String musicFileUrl;
+  final VoidCallback onBuy;
+
+  const TrendingCard({
+    Key? key,
+    required this.imagePath,
+    required this.name,
+    required this.songName,
+    required this.artistName,
+    required this.musicFileUrl,
+    required this.onBuy,
+  }) : super(key: key);
 
   @override
   State<TrendingCard> createState() => _TrendingCardState();
@@ -410,6 +550,38 @@ class _TrendingCardState extends State<TrendingCard> {
     });
   }
 
+  void _showBuyMoreCoinsDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          title: const Text('Insufficient Coins'),
+          content: const Text(
+              'You do not have enough exclusive coins. Would you like to buy more?'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop(); // Close the dialog
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (context) => UnlockExclusiveDropsScreen()),
+                );
+              },
+              child: const Text('Buy More Coins'),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop(); // Close the dialog
+              },
+              child: const Text('Cancel'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
@@ -436,11 +608,17 @@ class _TrendingCardState extends State<TrendingCard> {
         children: [
           ClipRRect(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
-            child: Image.asset(
+            child: Image.network(
               widget.imagePath,
               fit: BoxFit.cover,
               height: 80,
               width: double.infinity,
+              errorBuilder: (context, error, stackTrace) {
+                return Container(
+                  color: Colors.grey,
+                  child: const Icon(Icons.error),
+                );
+              },
             ),
           ),
           Padding(
@@ -461,64 +639,39 @@ class _TrendingCardState extends State<TrendingCard> {
                         textAlign: TextAlign.center,
                       ),
                     )
-                  // : Row(
-                  //     key: const ValueKey('buttons'),
-                  //     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  //     children: [
-                  //       Expanded(
-                  //         child: ElevatedButton(
-                  //           onPressed: _startPreview,
-                  //           child: const Text('  Preview  ',
-                  //               style: TextStyle(fontSize: 10)),
-                  //           style: ElevatedButton.styleFrom(
-                  //             padding: EdgeInsets.symmetric(horizontal: 0),
-                  //             minimumSize: Size(0, 30),
-                  //           ),
-                  //         ),
-                  //       ),
-                  //       const SizedBox(width: 4),
-                  //       Expanded(
-                  //         child: ElevatedButton(
-                  //           onPressed: () {},
-                  //           child: const Icon(Icons.hourglass_empty, size: 16),
-                  //           style: ElevatedButton.styleFrom(
-                  //             padding: EdgeInsets.symmetric(horizontal: 0),
-                  //             minimumSize: Size(0, 30),
-                  //           ),
-                  //         ),
-                  //       ),
-                  //     ],
-                  //   ),
                   : Row(
-  key: const ValueKey('buttons'),
-  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-  children: [
-    Expanded(
-      flex: 2,  // 2 parts of available space
-      child: ElevatedButton(
-        onPressed: _startPreview,
-        child: const Text('Preview', style: TextStyle(fontSize: 12)),
-        style: ElevatedButton.styleFrom(
-          padding: EdgeInsets.symmetric(horizontal: 8),  // Increased horizontal padding
-          minimumSize: Size(0, 30),
-        ),
-      ),
-    ),
-    const SizedBox(width: 4),
-    Expanded(
-      flex: 1,  // 1 part of available space
-      child: ElevatedButton(
-        onPressed: () {},
-        child: const Icon(Icons.hourglass_empty, size: 18),
-        style: ElevatedButton.styleFrom(
-          padding: EdgeInsets.symmetric(horizontal: 0),
-          minimumSize: Size(0, 30),
-        ),
-      ),
-    ),
-  ],
-),
-
+                      key: const ValueKey('buttons'),
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        Expanded(
+                          flex: 2, // 2 parts of available space
+                          child: ElevatedButton(
+                            onPressed: _startPreview,
+                            child: const Text('Preview',
+                                style: TextStyle(fontSize: 12)),
+                            style: ElevatedButton.styleFrom(
+                              padding: EdgeInsets.symmetric(
+                                  horizontal:
+                                      8), // Increased horizontal padding
+                              minimumSize: Size(0, 30),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          flex: 1, // 1 part of available space
+                          child: ElevatedButton(
+                            onPressed: widget.onBuy,
+                            child: const Text('Buy',
+                                style: TextStyle(fontSize: 12)),
+                            style: ElevatedButton.styleFrom(
+                              padding: EdgeInsets.symmetric(horizontal: 0),
+                              minimumSize: Size(0, 30),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
             ),
           ),
         ],
