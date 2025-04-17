@@ -285,7 +285,7 @@ class ExclusiveDrops extends StatelessWidget {
       width: double.infinity,
       decoration: BoxDecoration(
         color: const Color.fromARGB(255, 58, 29, 104),
-        borderRadius: BorderRadius.circular(cardBorderRadius),
+        borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
             color: Colors.black12,
@@ -302,7 +302,7 @@ class ExclusiveDrops extends StatelessWidget {
             child: Image.network(
               imagePath,
               fit: BoxFit.cover,
-              height: imageHeight,
+              height: 80,
               width: double.infinity,
               errorBuilder: (context, error, stackTrace) {
                 return Container(
