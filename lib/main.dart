@@ -23,8 +23,8 @@ import 'package:audio_service/audio_service.dart';
 import 'package:websonix/pages/jam/jam_centra.dart';
 import 'package:websonix/pages/shared_profile_view.dart';
 import 'package:websonix/providers/playlist_manager.dart';
+import 'package:websonix/globals.dart';
 
-final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 // Custom token service
 Future<void> main() async {
