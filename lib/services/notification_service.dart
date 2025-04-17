@@ -113,11 +113,15 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
 
   void _listenToTotalDuration() {
     _player.durationStream.listen((totalDuration) {
-      final oldState = mediaItem.value;
-      if (oldState != null) {
-        mediaItem.add(oldState.copyWith(
-          duration: totalDuration,
-        ));
+      if (totalDuration != null) {
+        debugPrint("Duration received: $totalDuration");
+        final oldState = mediaItem.value;
+        if (oldState != null) {
+          mediaItem.add(oldState.copyWith(
+            duration: totalDuration,
+          ));
+          debugPrint("Updated MediaItem with duration: $totalDuration");
+        }
       }
     });
   }
@@ -281,7 +285,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       // First force stop the current playback
       await _player.stop();
 
-      // Create a media item for the song
+      // Create a media item for the song (initially with zero duration)
       MediaItem item = MediaItem(
         id: songId,
         title: songName,
@@ -297,8 +301,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       _currentMediaItems.add(item);
       queue.add(_currentMediaItems);
 
-      // Instead of just clearing the playlist, completely recreate it
-      // This ensures the audio engine recognizes it as a new source
+      // Clear the playlist
       await _playlist.clear();
 
       // Add debugging to trace the URL
@@ -307,24 +310,26 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       // Create a new audio source with the URL
       final audioSource = AudioSource.uri(Uri.parse(musicFileUrl), tag: item);
 
-      // Add to playlist
-      await _playlist.add(audioSource);
+      // Set the audio source
+      await _player.setAudioSource(audioSource);
 
-      // Set as current audio source explicitly
-      await _player.setAudioSource(_playlist);
+      // Wait for the player to be ready and get the duration
+      await _player.processingStateStream.firstWhere((state) =>
+          state == ProcessingState.ready || state == ProcessingState.completed);
+      final duration = _player.duration ?? Duration.zero;
+      debugPrint("Loaded duration: $duration");
 
-      // Update system UI with media info
+      // Update the MediaItem with the correct duration
+      item = item.copyWith(duration: duration);
       mediaItem.add(item);
 
       if (autoPlay) {
-        // Use a small delay to ensure the audio engine has time to load the source
-        await Future.delayed(Duration(milliseconds: 50));
+        // Ensure the player is ready before playing
         await _player.play();
         debugPrint("Playing now: $songName");
       }
     } catch (e) {
       debugPrint("Error playing song: $e");
-      // Add more detailed error logging
       debugPrint("Error details: ${e.toString()}");
     }
   }
