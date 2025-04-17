@@ -41,7 +41,7 @@ class _RewardPageState extends State<RewardPage> {
         ),
         actions: [
   Container(
-    width: 78,
+    width: 110,
     height: 40,
     margin: EdgeInsets.only(right: 10),
     decoration: BoxDecoration(
@@ -57,6 +57,34 @@ class _RewardPageState extends State<RewardPage> {
             width: 20,
             height: 20,
           ),
+          SizedBox(width: 4), 
+          StreamBuilder<DocumentSnapshot>(
+            stream: FirebaseFirestore.instance
+                .collection('coins')
+                .doc(user!.email)
+                .snapshots(),
+            builder: (context, snapshot) {
+              if (!snapshot.hasData || !snapshot.data!.exists) {
+                return Text("0",
+                    style: TextStyle(
+                        fontWeight: FontWeight.w600, fontSize: 15));
+              }
+
+              int coins = snapshot.data!.get('coins') ?? 0;
+
+              return Text(
+                "$coins",
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+              );
+            },
+          ),
+          SizedBox(width: 4), 
+          // Image.asset(
+          //   'lib/assets/coin_logo.png', 
+          //   width: 20,
+          //   height: 20,
+          // ),
+          Icon(Icons.monetization_on , color: Colors.deepOrange, size: 20,),
           SizedBox(width: 4), 
           StreamBuilder<DocumentSnapshot>(
             stream: FirebaseFirestore.instance

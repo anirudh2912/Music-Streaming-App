@@ -10,6 +10,7 @@ import 'package:websonix/pages/create_playlist.dart';
 import 'package:websonix/pages/jam/jam_screen.dart';
 import 'package:websonix/pages/library/my_library.dart';
 import 'package:websonix/pages/prompttp/prompt_to_playlist.dart';
+import 'package:websonix/pages/reward/reward.dart';
 import 'package:websonix/pages/tabbed_homepage.dart';
 import '../components/premium_button_appbar.dart';
 import 'superListenerScreen.dart';
@@ -172,6 +173,15 @@ class _TabsScreenState extends State<TabsScreen> {
           actions: [
             // Text('Premium', style: TextStyle(color: Colors.white, fontSize: 18),),
             PremiumButton(),
+            SizedBox(
+              width: 10,
+            ),
+            IconButton(
+                onPressed: () {
+                  Navigator.push(context,
+                      MaterialPageRoute(builder: (context) => RewardPage()));
+                },
+                icon: Icon(Icons.card_giftcard_outlined)),
             Padding(
               padding: const EdgeInsets.all(8.0),
               child: Builder(builder: (context) {
