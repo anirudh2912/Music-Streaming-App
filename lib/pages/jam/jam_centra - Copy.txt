@@ -96,7 +96,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
     }
     // Handle http/https links
     else if ((uri.scheme == 'http' || uri.scheme == 'https') &&
-        uri.host == 'www.wbs.com' &&
+        uri.host == 'https://websonix.world/' &&
         uri.path.startsWith('/joinaudio')) {
       final roomId = uri.queryParameters['roomId'];
       if (roomId != null) {

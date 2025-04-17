@@ -92,7 +92,7 @@
     <category android:name="android.intent.category.BROWSABLE" />
     <data android:scheme="http" />
     <data android:scheme="https" />
-    <data android:host="www.wbs.com" />
+    <data android:host="https://websonix.world/" />
     <data android:pathPrefix="/joinaudio" />
 </intent-filter>
             <intent-filter android:autoVerify="true">
@@ -115,7 +115,7 @@
                  <data android:scheme="https" />
                 <data android:scheme="http"
 
-                      android:host="www.wbs.com"
+                      android:host="https://websonix.world/"
                       android:pathPrefix="/joinblend" />
             </intent-filter>
 
@@ -145,7 +145,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="http" />
                 <data android:scheme="https" />
-                <data android:host="www.wbs.com" />
+                <data android:host="https://websonix.world/" />
                 <data android:pathPrefix="/profile" />
             </intent-filter>
         </activity>

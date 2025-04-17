@@ -154,7 +154,7 @@ void handleDeepLink(Uri uri) {
     }
     // Handle http/https links
     else if ((uri.scheme == 'http' || uri.scheme == 'https') &&
-        uri.host == 'www.wbs.com') {
+        uri.host == 'https://websonix.world/') {
       if (uri.path.startsWith('/joinaudio')) {
         final roomId = uri.queryParameters['roomId'];
         if (roomId != null) {

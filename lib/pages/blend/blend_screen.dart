@@ -37,7 +37,7 @@ class _BlendScreenState extends State<BlendScreen> {
           .then((doc) {
         if (doc.exists && doc.data()!.containsKey('username')) {
           String username = doc['username'];
-          _inviteLink = 'http://www.wbs.com/joinblend?username=$username';
+          _inviteLink = 'https://websonix.world/joinblend?username=$username';
           setState(() {}); // Store the link for later use
         } else {
           print("User document doesn't exist or doesn't have username field");
@@ -67,7 +67,7 @@ class _BlendScreenState extends State<BlendScreen> {
           if (doc.exists && doc.data()!.containsKey('username')) {
             String username = doc['username'];
             setState(() {
-              _inviteLink = 'http://www.wbs.com/joinblend?username=$username';
+              _inviteLink = 'https://websonix.world/joinblend?username=$username';
             });
             // Now show the dialog with the link
             _displayInviteLinkDialog(context);
@@ -326,7 +326,7 @@ class _BlendScreenState extends State<BlendScreen> {
           if (doc.exists && doc.data()!.containsKey('username')) {
             String username = doc['username'];
             setState(() {
-              _inviteLink = 'http://www.wbs.com/joinblend?username=$username';
+              _inviteLink = 'https://websonix.world/joinblend?username=$username';
             });
             // Now share the prepared link
             _shareInviteLink();
@@ -358,7 +358,7 @@ class _BlendScreenState extends State<BlendScreen> {
           .then((doc) {
         if (doc.exists) {
           String username = doc['username'];
-          final inviteLink = 'http://www.wbs.com/joinblend?username=$username';
+          final inviteLink = 'https://websonix.world/joinblend?username=$username';
 
           // Show dialog instead of directly copying to clipboard
           showDialog(

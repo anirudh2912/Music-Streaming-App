@@ -96,7 +96,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
     }
     // Handle http/https links
     else if ((uri.scheme == 'http' || uri.scheme == 'https') &&
-        uri.host == 'www.wbs.com' &&
+        uri.host == 'https://websonix.world/' &&
         uri.path.startsWith('/joinaudio')) {
       final roomId = uri.queryParameters['roomId'];
       if (roomId != null) {
@@ -552,7 +552,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
         // Check if this is a share link for the current room
         if ((uri.scheme == 'websonix' && uri.host == 'joinaudio') ||
             ((uri.scheme == 'http' || uri.scheme == 'https') &&
-                uri.host == 'www.wbs.com' &&
+                uri.host == 'https://websonix.world/' &&
                 uri.path.startsWith('/joinaudio'))) {
           final roomId = uri.queryParameters['roomId'];
           if (roomId != null && roomId == widget.roomId) {
@@ -2020,7 +2020,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
 
   void _shareRoomLink() {
     final roomLink = 'websonix://joinaudio?roomId=${widget.roomId}';
-    final webLink = 'https://www.wbs.com/joinaudio?roomId=${widget.roomId}';
+    final webLink = 'https://websonix.world/joinaudio?roomId=${widget.roomId}';
 
     // Add a "Copy" option to the Share plus dialog
     Clipboard.setData(ClipboardData(text: webLink)).then((_) {

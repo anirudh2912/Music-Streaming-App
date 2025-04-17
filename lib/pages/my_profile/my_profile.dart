@@ -707,7 +707,7 @@ class _MyProfileState extends State<MyProfile> {
 
       // Create deep link URL with the username
       final deepLink = 'websonix://profile?username=$name';
-      final webLink = 'http://www.wbs.com/profile?username=$name';
+      final webLink = 'https://websonix.world/profile?username=$name';
 
       // Share the link
       final String message = 'Check out my WebSoniX profile! $webLink';
