@@ -59,6 +59,7 @@ dependencies:
   cached_network_image: ^3.4.1
   share_plus: ^10.1.4
   firebase_auth: ^5.5.1
+  shared_preferences: ^2.5.3
   google_sign_in: ^6.3.0
   flutter_facebook_auth: ^7.1.1
   readmore: ^3.0.0

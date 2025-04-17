@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:websonix/pages/tabs2.dart';
+import 'package:websonix/pages/jam/jam_centra.dart';
+import 'package:websonix/pages/blend/join_blend_screen.dart';
+import 'package:websonix/pages/shared_profile_view.dart';
+import 'package:websonix/services/simple_preferences.dart'; // Adjust the path as necessary
 
 class SplashScreenForUser extends StatefulWidget {
   const SplashScreenForUser({super.key});
@@ -40,9 +45,46 @@ class _SplashScreenForUserState extends State<SplashScreenForUser>
     _controller.forward();
 
     Future.delayed(const Duration(seconds: 3), () {
-      Navigator.pushReplacement(
-          context, MaterialPageRoute(builder: (context) => TabsScreen()));
+      _navigateToNextScreen();
     });
+  }
+
+  void _navigateToNextScreen() {
+    final pendingRoomId = prefs.getString('pendingAudioRoomId');
+    final pendingBlendUsername = prefs.getString('pendingBlendUsername');
+    final pendingProfileUsername = prefs.getString('pendingProfileUsername');
+
+    if (pendingRoomId != null) {
+      prefs.remove('pendingAudioRoomId');
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => AudioRoomScreen(initialRoomId: pendingRoomId),
+        ),
+      );
+    } else if (pendingBlendUsername != null) {
+      prefs.remove('pendingBlendUsername');
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => JoinBlendScreen(username: pendingBlendUsername),
+        ),
+      );
+    } else if (pendingProfileUsername != null) {
+      prefs.remove('pendingProfileUsername');
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) =>
+              SharedProfileView(username: pendingProfileUsername),
+        ),
+      );
+    } else {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => TabsScreen()),
+      );
+    }
   }
 
   @override
@@ -77,18 +119,16 @@ class _SplashScreenForUserState extends State<SplashScreenForUser>
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      // Logo from assets
                       Image.asset(
                         'lib/assets/logo.png',
                         width: 180,
                         height: 180,
                       ),
                       const SizedBox(height: 30),
-                      // Replace text with an image
                       Image.asset(
-                        'lib/assets/websonix.png', // Path to your text image
-                        width: 200, // Adjust width as needed
-                        height: 60, // Adjust height as needed
+                        'lib/assets/websonix.png',
+                        width: 200,
+                        height: 60,
                       ),
                     ],
                   ),

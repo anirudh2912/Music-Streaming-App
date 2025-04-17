@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:math';
-import '../notification_service_old.dart';
 import 'package:websonix/services/notification_service.dart';
 import 'package:provider/provider.dart';
 
@@ -14,8 +13,6 @@ class MusicPlayerProvider extends ChangeNotifier {
 
   MusicPlayerProvider(this._audioHandler) {
     _setupAudioPlayerListeners();
-    _notificationService = MusicNotificationService(_audioHandler.player);
-    _initializeNotifications();
     _loadAvailableSongs();
 
     // Set up both callbacks
@@ -35,7 +32,6 @@ class MusicPlayerProvider extends ChangeNotifier {
   // Access the actual player if needed
   AudioPlayer get audioPlayer => _audioHandler.player;
 
-  late final MusicNotificationService _notificationService;
 
   String? currentSongName;
   String? currentArtistName;
@@ -73,10 +69,7 @@ class MusicPlayerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _initializeNotifications() async {
-    await _notificationService.initializeService();
-    debugPrint("Notifications initialized successfully");
-  }
+
 
   // Load available songs from Firestore
   Future<void> _loadAvailableSongs() async {
@@ -200,7 +193,6 @@ class MusicPlayerProvider extends ChangeNotifier {
     _audioHandler.player.positionStream.listen((position) {
       _position = position;
       // Update notification position more frequently
-      _notificationService.updatePosition(_position, _duration);
 
       if (DateTime.now().difference(_lastUiUpdate).inMilliseconds > 200) {
         _lastUiUpdate = DateTime.now();
@@ -284,11 +276,6 @@ class MusicPlayerProvider extends ChangeNotifier {
       );
 
       // Show notification after we're sure the song is loading
-      await _notificationService.showNotification(
-        songName: songName,
-        artistName: artistName,
-        imageUrl: imageUrl,
-      );
 
       // Make sure to play if autoPlay is true
       if (autoPlay && !_audioHandler.player.playing) {
@@ -324,7 +311,7 @@ class MusicPlayerProvider extends ChangeNotifier {
     try {
       Duration lastPosition = _position;
       await _audioHandler.player.stop();
-      await _notificationService.cancelNotification();
+    
       _position = lastPosition;
       notifyListeners();
     } catch (e) {
@@ -388,7 +375,6 @@ class MusicPlayerProvider extends ChangeNotifier {
   void dispose() {
     // Don't dispose _audioPlayer since we're removing it
     // _audioPlayer.dispose();
-    _notificationService.dispose();
     super.dispose();
   }
 }

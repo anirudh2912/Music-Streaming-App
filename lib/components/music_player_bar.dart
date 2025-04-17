@@ -4,6 +4,7 @@ import './../pages/listening_tracker.dart';
 import 'package:provider/provider.dart';
 import '../providers/music_player_provider.dart';
 import './full_music_player.dart';
+import '../globals.dart'; // Import globals.dart to access navigatorKey
 
 class MusicPlayerBar extends StatefulWidget {
   final String songName;
@@ -36,26 +37,22 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
   late AnimationController _textScrollController;
   ListeningTracker? _listeningTracker;
   String? _currentTrackingId;
-  bool _autoPlayEnabled = true; // Add auto-play toggle
+  bool _autoPlayEnabled = true;
 
   @override
   void initState() {
     super.initState();
 
-    // Create a unique song ID using a combination of song and artist
     _setupTrackerForCurrentSong();
 
-    // Listen to player state changes
     widget.audioPlayer.playerStateStream.listen((state) {
       if (mounted) {
         setState(() {
           isPlaying = state.playing;
         });
 
-        // Handle automatic tracking based on player state
         _handlePlayerStateChange(state);
 
-        // Stop tracking if the song has completed
         if (state.processingState == ProcessingState.completed) {
           if (_listeningTracker != null) {
             _listeningTracker!.stopTracking();
@@ -82,22 +79,18 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
       }
     });
 
-    // For scrolling text animation
     _textScrollController = AnimationController(
       duration: const Duration(seconds: 3),
       vsync: this,
     )..repeat(reverse: true);
   }
 
-  // Generate a unique ID for this song
   String _generateSongId() {
-    // Use provided songId if available, otherwise generate from song and artist
     return widget.songId ??
         '${widget.artistName}_${widget.songName}'.replaceAll(' ', '_');
   }
 
   void _setupTrackerForCurrentSong() {
-    // Stop any existing tracker
     if (_listeningTracker != null) {
       _listeningTracker!.stopTracking();
       _listeningTracker = null;
@@ -105,7 +98,6 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
 
     String songId = _generateSongId();
 
-    // Create a new tracker
     _listeningTracker = ListeningTracker(
       songId: songId,
       songName: widget.songName,
@@ -114,34 +106,29 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
 
     _currentTrackingId = songId;
 
-    // Start tracking if the player is already playing
     if (widget.audioPlayer.playing) {
       _listeningTracker!.startTracking();
       print('Started tracking for song: $songId');
     }
   }
 
-void _handlePlayerStateChange(PlayerState state) {
-  // First check if the song ID is still the same
-  String currentSongId = _generateSongId();
-  if (_currentTrackingId != currentSongId) {
-    // If we're tracking a different song, reset and create a new tracker
-    _setupTrackerForCurrentSong();
-  }
+  void _handlePlayerStateChange(PlayerState state) {
+    String currentSongId = _generateSongId();
+    if (_currentTrackingId != currentSongId) {
+      _setupTrackerForCurrentSong();
+    }
 
-  // Only start tracking if the player is actively playing (not just loaded)
-  if (state.playing && state.processingState == ProcessingState.ready) {
-    _listeningTracker?.startTracking();
-  } else {
-    _listeningTracker?.stopTracking();
+    if (state.playing && state.processingState == ProcessingState.ready) {
+      _listeningTracker?.startTracking();
+    } else {
+      _listeningTracker?.stopTracking();
+    }
   }
-}
 
   @override
   void didUpdateWidget(MusicPlayerBar oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    // Check if the song has changed
     if (oldWidget.songName != widget.songName ||
         oldWidget.artistName != widget.artistName) {
       _setupTrackerForCurrentSong();
@@ -160,9 +147,8 @@ void _handlePlayerStateChange(PlayerState state) {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () {
-        // Navigate to full player
-        Navigator.push(
-          context,
+        print("Tap detected on music bar");
+        navigatorKey.currentState!.push(
           MaterialPageRoute(
             builder: (context) => FullMusicPlayer(
               songName: widget.songName,
@@ -184,11 +170,9 @@ void _handlePlayerStateChange(PlayerState state) {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Main player content
             Expanded(
               child: Row(
                 children: [
-                  // Album Art
                   Padding(
                     padding: const EdgeInsets.only(left: 10),
                     child: ClipRRect(
@@ -210,19 +194,15 @@ void _handlePlayerStateChange(PlayerState state) {
                     ),
                   ),
                   const SizedBox(width: 10),
-
-                  // Song Info
                   Expanded(
                     flex: 2,
                     child: Row(
                       children: [
-                        // Song name and artist name in column
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              // Scrolling text for song name
                               ShaderMask(
                                 shaderCallback: (Rect bounds) {
                                   return LinearGradient(
@@ -258,7 +238,6 @@ void _handlePlayerStateChange(PlayerState state) {
                                   ),
                                 ),
                               ),
-                              // Artist name
                               Text(
                                 widget.artistName,
                                 style: const TextStyle(
@@ -270,7 +249,6 @@ void _handlePlayerStateChange(PlayerState state) {
                             ],
                           ),
                         ),
-                        // Heart icon
                         Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: GestureDetector(
@@ -289,12 +267,9 @@ void _handlePlayerStateChange(PlayerState state) {
                       ],
                     ),
                   ),
-
-                  // Media Controls
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      // Auto-play/repeat toggle button
                       Consumer<MusicPlayerProvider>(
                         builder: (context, musicProvider, child) {
                           bool isRepeatMode = musicProvider.repeatMode;
@@ -318,7 +293,6 @@ void _handlePlayerStateChange(PlayerState state) {
                           return IconButton(
                             icon: Icon(iconToShow, color: iconColor, size: 20),
                             onPressed: () {
-                              // This will cycle through the modes: autoplay -> repeat -> off -> autoplay
                               musicProvider.togglePlaybackMode();
                             },
                             padding: EdgeInsets.zero,
@@ -329,13 +303,10 @@ void _handlePlayerStateChange(PlayerState state) {
                           );
                         },
                       ),
-
                       IconButton(
                         icon: const Icon(Icons.skip_previous,
                             color: Colors.white, size: 24),
                         onPressed: () {
-                          // Implement previous functionality or disable if not needed
-                          // Most music players skip to beginning of track if pressed once
                           if (context
                                   .read<MusicPlayerProvider>()
                                   .position
@@ -344,8 +315,6 @@ void _handlePlayerStateChange(PlayerState state) {
                             context
                                 .read<MusicPlayerProvider>()
                                 .seekTo(Duration.zero);
-                          } else {
-                            // Play previous song if you implement that functionality
                           }
                         },
                         padding: EdgeInsets.zero,
@@ -354,7 +323,6 @@ void _handlePlayerStateChange(PlayerState state) {
                           minHeight: 30,
                         ),
                       ),
-                      // Play/Pause button
                       Container(
                         width: 36,
                         height: 36,
@@ -403,20 +371,16 @@ void _handlePlayerStateChange(PlayerState state) {
                           padding: EdgeInsets.zero,
                         ),
                       ),
-
                       IconButton(
                         icon: const Icon(Icons.skip_next,
                             color: Colors.white, size: 24),
                         onPressed: () {
-                          // First notify user we're loading
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text('Loading next song...'),
                               duration: Duration(milliseconds: 500),
                             ),
                           );
-
-                          // Then play random song
                           context.read<MusicPlayerProvider>().playRandomSong();
                         },
                         padding: EdgeInsets.zero,
@@ -431,8 +395,6 @@ void _handlePlayerStateChange(PlayerState state) {
                 ],
               ),
             ),
-
-            // Progress bar
             SizedBox(
               height: 14,
               child: SliderTheme(
