@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:websonix/pages/exclusive_drops/unlock_exclusive_drops_screen.dart';
 import 'package:websonix/providers/music_player_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:audioplayers/audioplayers.dart';
 
 class ExclusiveDrops extends StatelessWidget {
   const ExclusiveDrops({super.key});
@@ -14,14 +15,14 @@ class ExclusiveDrops extends StatelessWidget {
     // Get screen dimensions
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
-    
+
     // Determine grid columns based on screen width
     int gridColumns = screenWidth < 600 ? 3 : (screenWidth < 900 ? 4 : 6);
-    
+
     // Adjust padding based on screen size
     double horizontalPadding = screenWidth * 0.04; // 4% of screen width
     double verticalPadding = screenHeight * 0.02; // 2% of screen height
-    
+
     return Stack(
       children: [
         // Original ExclusiveDrops content
@@ -30,9 +31,7 @@ class ExclusiveDrops extends StatelessWidget {
           child: SingleChildScrollView(
             child: Padding(
               padding: EdgeInsets.symmetric(
-                horizontal: horizontalPadding, 
-                vertical: verticalPadding
-              ),
+                  horizontal: horizontalPadding, vertical: verticalPadding),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -40,9 +39,11 @@ class ExclusiveDrops extends StatelessWidget {
                   Container(
                     decoration: BoxDecoration(
                       color: const Color.fromARGB(255, 58, 29, 104),
-                      borderRadius: BorderRadius.circular(screenWidth * 0.04), // Responsive border radius
+                      borderRadius: BorderRadius.circular(
+                          screenWidth * 0.04), // Responsive border radius
                     ),
-                    padding: EdgeInsets.all(screenWidth * 0.03), // Responsive padding
+                    padding: EdgeInsets.all(
+                        screenWidth * 0.03), // Responsive padding
                     child: Column(
                       children: [
                         Align(
@@ -51,12 +52,14 @@ class ExclusiveDrops extends StatelessWidget {
                             'Featured Drops',
                             style: TextStyle(
                               color: Colors.white,
-                              fontSize: screenWidth * 0.055, // Responsive font size
+                              fontSize:
+                                  screenWidth * 0.055, // Responsive font size
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                         ),
-                        SizedBox(height: screenHeight * 0.015), // Responsive spacing
+                        SizedBox(
+                            height: screenHeight * 0.015), // Responsive spacing
                         Row(
                           children: [
                             Expanded(
@@ -65,7 +68,9 @@ class ExclusiveDrops extends StatelessWidget {
                                 context,
                               ),
                             ),
-                            SizedBox(width: screenWidth * 0.025), // Responsive spacing
+                            SizedBox(
+                                width:
+                                    screenWidth * 0.025), // Responsive spacing
                             Expanded(
                               child: _buildFeaturedCard(
                                 'lib/assets/chaleya.png',
@@ -267,9 +272,10 @@ class ExclusiveDrops extends StatelessWidget {
 
   Widget _buildFeaturedCard(String imagePath, BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
-    
+
     return ClipRRect(
-      borderRadius: BorderRadius.circular(screenWidth * 0.03), // Responsive border radius
+      borderRadius:
+          BorderRadius.circular(screenWidth * 0.03), // Responsive border radius
       child: AspectRatio(
         aspectRatio: 1.2,
         child: Image.asset(
@@ -427,106 +433,109 @@ class ExclusiveDrops extends StatelessWidget {
     }
   }
 
-void _confirmPurchase(BuildContext context, String songName,
-    String artistName, String imageUrl, String musicFileUrl) async {
-  final user = FirebaseAuth.instance.currentUser;
-  if (user == null) return;
+  void _confirmPurchase(BuildContext context, String songName,
+      String artistName, String imageUrl, String musicFileUrl) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
 
-  final userDoc =
-      FirebaseFirestore.instance.collection('users').doc(user.uid);
-  final userData = await userDoc.get();
-  int exclusiveCoins = userData.data()?['exclusive_coins'] ?? 0;
+    final userDoc =
+        FirebaseFirestore.instance.collection('users').doc(user.uid);
+    final userData = await userDoc.get();
+    int exclusiveCoins = userData.data()?['exclusive_coins'] ?? 0;
 
-  if (exclusiveCoins <= 0) {
-    // Show dialog to buy more coins
-    _showBuyMoreCoinsDialog(context);
-    return;
+    if (exclusiveCoins <= 0) {
+      // Show dialog to buy more coins
+      _showBuyMoreCoinsDialog(context);
+      return;
+    }
+
+    showDialog(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        // Use a separate dialogContext
+        return AlertDialog(
+          title: const Text('Confirm Purchase'),
+          content: const Text('Use one exclusive coin to buy 1 stream?'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext)
+                    .pop(); // Close the dialog using dialogContext
+              },
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () {
+                // Close the confirmation dialog using dialogContext
+                Navigator.of(dialogContext).pop();
+
+                // Use the original context for processing the purchase
+                _processPurchase(
+                    context, songName, artistName, imageUrl, musicFileUrl);
+              },
+              child: const Text('Yes'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
-  showDialog(
-    context: context,
-    builder: (BuildContext dialogContext) {  // Use a separate dialogContext
-      return AlertDialog(
-        title: const Text('Confirm Purchase'),
-        content: const Text('Use one exclusive coin to buy 1 stream?'),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop(); // Close the dialog using dialogContext
-            },
-            child: const Text('Cancel'),
+  Future<void> _processPurchase(BuildContext originalContext, String songName,
+      String artistName, String imageUrl, String musicFileUrl) async {
+    BuildContext? dialogContext;
+
+    // Show loading indicator using the original context
+    showDialog(
+      context: originalContext,
+      barrierDismissible: false,
+      builder: (BuildContext ctx) {
+        dialogContext = ctx;
+        return const Center(child: CircularProgressIndicator());
+      },
+    );
+
+    try {
+      // Add delay to ensure dialog is shown before proceeding
+      await Future.delayed(const Duration(milliseconds: 100));
+
+      // Deduct coin
+      await _deductCoin();
+
+      // Close loading indicator
+      if (dialogContext != null && Navigator.canPop(dialogContext!)) {
+        Navigator.of(dialogContext!).pop();
+      }
+
+      // Update the music player provider
+      if (originalContext.mounted) {
+        print('Attempting to play song with musicFileUrl: $musicFileUrl');
+
+        Provider.of<MusicPlayerProvider>(originalContext, listen: false)
+            .playSong(
+          songName,
+          artistName,
+          imageUrl,
+          musicFileUrl,
+        );
+      }
+    } catch (e) {
+      print("Error during purchase: $e");
+      // Close loading indicator even if there's an error
+      if (dialogContext != null && Navigator.canPop(dialogContext!)) {
+        Navigator.of(dialogContext!).pop();
+      }
+
+      if (originalContext.mounted) {
+        ScaffoldMessenger.of(originalContext).showSnackBar(
+          SnackBar(
+            content: Text('Error: $e'),
+            backgroundColor: Colors.red,
           ),
-          TextButton(
-            onPressed: () {
-              // Close the confirmation dialog using dialogContext
-              Navigator.of(dialogContext).pop(); 
-              
-              // Use the original context for processing the purchase
-              _processPurchase(
-                  context, songName, artistName, imageUrl, musicFileUrl);
-            },
-            child: const Text('Yes'),
-          ),
-        ],
-      );
-    },
-  );
-}
-
-Future<void> _processPurchase(BuildContext originalContext, String songName,
-    String artistName, String imageUrl, String musicFileUrl) async {
-  BuildContext? dialogContext;
-
-  // Show loading indicator using the original context
-  showDialog(
-    context: originalContext,
-    barrierDismissible: false,
-    builder: (BuildContext ctx) {
-      dialogContext = ctx;
-      return const Center(child: CircularProgressIndicator());
-    },
-  );
-
-  try {
-    // Add delay to ensure dialog is shown before proceeding
-    await Future.delayed(const Duration(milliseconds: 100));
-
-    // Deduct coin
-    await _deductCoin();
-
-    // Close loading indicator
-    if (dialogContext != null && Navigator.canPop(dialogContext!)) {
-      Navigator.of(dialogContext!).pop();
-    }
-
-    // Update the music player provider
-    if (originalContext.mounted) {
-      print('Attempting to play song with musicFileUrl: $musicFileUrl');
-      
-      Provider.of<MusicPlayerProvider>(originalContext, listen: false).playSong(
-        songName,
-        artistName,
-        imageUrl,
-        musicFileUrl,
-      );
-    }
-  } catch (e) {
-    print("Error during purchase: $e");
-    // Close loading indicator even if there's an error
-    if (dialogContext != null && Navigator.canPop(dialogContext!)) {
-      Navigator.of(dialogContext!).pop();
-    }
-
-    if (originalContext.mounted) {
-      ScaffoldMessenger.of(originalContext).showSnackBar(
-        SnackBar(
-          content: Text('Error: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
+        );
+      }
     }
   }
-}
 }
 
 class TrendingCard extends StatefulWidget {
@@ -555,25 +564,37 @@ class _TrendingCardState extends State<TrendingCard> {
   bool _showCountdown = false;
   int _countdown = 10;
   Timer? _timer;
+  AudioPlayer _audioPlayer = AudioPlayer();
 
-  void _startPreview() {
+void _startPreview() async {
+  setState(() {
+    _showCountdown = true;
+    _countdown = 10;
+  });
+
+  // Play the song from the musicFileUrl using UrlSource
+  await _audioPlayer.play(UrlSource(widget.musicFileUrl)); // Use UrlSource
+
+  // Stop the song after 10 seconds
+  Future.delayed(const Duration(seconds: 10), () {
+    _audioPlayer.stop(); // Stop the song
     setState(() {
-      _showCountdown = true;
-      _countdown = 10;
+      _showCountdown = false; // Hide the countdown
     });
+  });
 
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      setState(() {
-        if (_countdown > 0) {
-          _countdown--;
-        } else {
-          _showCountdown = false;
-          timer.cancel();
-        }
-      });
+  _timer?.cancel();
+  _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+    setState(() {
+      if (_countdown > 0) {
+        _countdown--;
+      } else {
+        _showCountdown = false;
+        timer.cancel();
+      }
     });
-  }
+  });
+}
 
   void _showBuyMoreCoinsDialog(BuildContext context) {
     showDialog(

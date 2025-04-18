@@ -3,7 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/reward/reward.common.dart';
 import 'package:websonix/pages/reward/reward.superfan.dart';
-import 'package:websonix/pages/reward/shops_screen.dart'; 
+import 'package:websonix/pages/reward/shops_screen.dart';
 
 class RewardPage extends StatefulWidget {
   const RewardPage({super.key});
@@ -20,7 +20,8 @@ class _RewardPageState extends State<RewardPage> {
   Widget build(BuildContext context) {
     // MediaQuery for responsive layout
     final screenSize = MediaQuery.of(context).size;
-    final double buttonWidth = (screenSize.width - 50) / 3; // Adjusted for 3 buttons
+    final double buttonWidth =
+        (screenSize.width - 50) / 3; // Adjusted for 3 buttons
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -40,79 +41,89 @@ class _RewardPageState extends State<RewardPage> {
           icon: Icon(Icons.arrow_back, color: Colors.white),
         ),
         actions: [
-  Container(
-    width: 110,
-    height: 40,
-    margin: EdgeInsets.only(right: 10),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Center(
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Image.asset(
-            'lib/assets/coin_logo.png', 
-            width: 20,
-            height: 20,
-          ),
-          SizedBox(width: 4), 
-          StreamBuilder<DocumentSnapshot>(
-            stream: FirebaseFirestore.instance
-                .collection('coins')
-                .doc(user!.email)
-                .snapshots(),
-            builder: (context, snapshot) {
-              if (!snapshot.hasData || !snapshot.data!.exists) {
-                return Text("0",
-                    style: TextStyle(
-                        fontWeight: FontWeight.w600, fontSize: 15));
-              }
+          Container(
+            width: 110,
+            height: 40,
+            margin: EdgeInsets.only(right: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Center(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Image.asset(
+                    'lib/assets/coin_logo.png',
+                    width: 20,
+                    height: 20,
+                  ),
+                  SizedBox(width: 4),
+                  StreamBuilder<DocumentSnapshot>(
+                    stream: FirebaseFirestore.instance
+                        .collection('coins')
+                        .doc(user!.email)
+                        .snapshots(),
+                    builder: (context, snapshot) {
+                      if (!snapshot.hasData || !snapshot.data!.exists) {
+                        return Text("0",
+                            style: TextStyle(
+                                fontWeight: FontWeight.w600, fontSize: 15));
+                      }
 
-              int coins = snapshot.data!.get('coins') ?? 0;
+                      int coins = snapshot.data!.get('coins') ?? 0;
 
-              return Text(
-                "$coins",
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-              );
-            },
-          ),
-          SizedBox(width: 4), 
-          // Image.asset(
-          //   'lib/assets/coin_logo.png', 
-          //   width: 20,
-          //   height: 20,
-          // ),
-          Icon(Icons.monetization_on , color: Colors.deepOrange, size: 20,),
-          SizedBox(width: 4), 
-          StreamBuilder<DocumentSnapshot>(
-            stream: FirebaseFirestore.instance
-                .collection('coins')
-                .doc(user!.email)
-                .snapshots(),
-            builder: (context, snapshot) {
-              if (!snapshot.hasData || !snapshot.data!.exists) {
-                return Text("0",
-                    style: TextStyle(
-                        fontWeight: FontWeight.w600, fontSize: 15));
-              }
+                      return Text(
+                        "$coins",
+                        style: TextStyle(
+                            fontWeight: FontWeight.w600, fontSize: 15),
+                      );
+                    },
+                  ),
+                  SizedBox(width: 4),
+                  // Image.asset(
+                  //   'lib/assets/coin_logo.png',
+                  //   width: 20,
+                  //   height: 20,
+                  // ),
+                  Icon(
+                    Icons.monetization_on,
+                    color: Colors.deepOrange,
+                    size: 20,
+                  ),
+                  SizedBox(width: 4),
+                  // Fetching the user's document to get the uid
+StreamBuilder<DocumentSnapshot>(
+  stream: FirebaseFirestore.instance
+      .collection('users')
+      .doc(user!.uid) // Change from email to uid
+      .snapshots(),
+  builder: (context, userSnapshot) {
+    if (!userSnapshot.hasData || !userSnapshot.data!.exists) {
+      return Text("0",
+          style: TextStyle(
+              fontWeight: FontWeight.w600, fontSize: 15));
+    }
 
-              int coins = snapshot.data!.get('coins') ?? 0;
+    // Get the exclusive_coins directly from the user's document
+    int exclusiveCoins =
+        userSnapshot.data!.get('exclusive_coins') ?? 0;
 
-              return Text(
-                "$coins",
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-              );
-            },
+    return Text(
+      "$exclusiveCoins",
+      style: TextStyle(
+          fontWeight: FontWeight.w600, fontSize: 15),
+    );
+  },
+)
+                ],
+              ),
+            ),
           ),
         ],
       ),
-    ),
-  ),
-],
-      ),
-      body: SingleChildScrollView( // Making the screen scrollable
+      body: SingleChildScrollView(
+        // Making the screen scrollable
         child: Padding(
           padding: EdgeInsets.all(16),
           child: Column(
@@ -129,9 +140,12 @@ class _RewardPageState extends State<RewardPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  _buildToggleButton("Common", selectedSection == "Common", buttonWidth),
-                  _buildToggleButton("SuperFan", selectedSection == "SuperFan", buttonWidth),
-                  _buildToggleButton("Shop", selectedSection == "Shop", buttonWidth),
+                  _buildToggleButton(
+                      "Common", selectedSection == "Common", buttonWidth),
+                  _buildToggleButton(
+                      "SuperFan", selectedSection == "SuperFan", buttonWidth),
+                  _buildToggleButton(
+                      "Shop", selectedSection == "Shop", buttonWidth),
                 ],
               ),
               SizedBox(height: 15),
