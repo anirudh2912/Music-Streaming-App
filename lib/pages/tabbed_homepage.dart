@@ -43,6 +43,31 @@ class _TabbedHomepageState extends State<TabbedHomepage> {
               Expanded(
                 child: _getTabContent(),
               ),
+
+               Consumer<MusicPlayerProvider>(
+                builder: (context, musicPlayer, _) {
+                  // Only show the player bar if a song is set and properly initialized
+                  if (musicPlayer.currentSongName != null &&
+                      musicPlayer.currentArtistName != null &&
+                      musicPlayer.currentImageUrl != null &&
+                      musicPlayer.currentMusicFileUrl != null) {
+                    return Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: 60,
+                      child: MusicPlayerBar(
+                        lyrics: musicPlayer.lyrics!,
+                        songName: musicPlayer.currentSongName!,
+                        artistName: musicPlayer.currentArtistName!,
+                        imageUrl: musicPlayer.currentImageUrl!,
+                        musicFileUrl: musicPlayer.currentMusicFileUrl!,
+                        audioPlayer: musicPlayer.audioPlayer,
+                      ),
+                    );
+                  }
+                  return const SizedBox.shrink();
+                },
+              ),
             ],
           ),
           

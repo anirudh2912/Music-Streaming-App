@@ -1,7 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:websonix/components/music_player_bar.dart';
 import 'package:websonix/pages/playlist_detail.dart';
+import 'package:websonix/providers/music_player_provider.dart';
 
 class MyLibrary extends StatefulWidget {
   const MyLibrary({super.key});
@@ -47,49 +50,73 @@ class _MyLibraryState extends State<MyLibrary> {
     return Scaffold(
       backgroundColor: const Color(0xFF140A20),
       body: SafeArea(
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(_tabs.length, (index) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: ElevatedButton(
-                      onPressed: () {
-                        setState(() {
-                          _selectedIndex = index;
-                        });
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: _selectedIndex == index
-                            ? Colors.pink
-                            : Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          alignment: Alignment.bottomCenter,
+          children:[ Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(_tabs.length, (index) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: ElevatedButton(
+                        onPressed: () {
+                          setState(() {
+                            _selectedIndex = index;
+                          });
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _selectedIndex == index
+                              ? Colors.pink
+                              : Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
                         ),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                      ),
-                      child: Text(
-                        _tabs[index],
-                        style: TextStyle(
-                          color: _selectedIndex == index
-                              ? Colors.white
-                              : Colors.black,
-                          fontWeight: FontWeight.bold,
+                        child: Text(
+                          _tabs[index],
+                          style: TextStyle(
+                            color: _selectedIndex == index
+                                ? Colors.white
+                                : Colors.black,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
-                    ),
-                  );
-                }),
+                    );
+                  }),
+                ),
               ),
-            ),
-            Expanded(
-              child: _buildSelectedView(),
-            ),
-          ],
+              Expanded(
+                child: _buildSelectedView(),
+              ),
+            ],
+          ),
+          
+          Consumer<MusicPlayerProvider>(
+                builder: (context, musicPlayer, _) {
+                  // Only show the player bar if a song is set and properly initialized
+                  if (musicPlayer.currentSongName != null &&
+                      musicPlayer.currentArtistName != null &&
+                      musicPlayer.currentImageUrl != null &&
+                      musicPlayer.currentMusicFileUrl != null) {
+                    return MusicPlayerBar(
+                      lyrics: musicPlayer.lyrics!,
+                      songName: musicPlayer.currentSongName!,
+                      artistName: musicPlayer.currentArtistName!,
+                      imageUrl: musicPlayer.currentImageUrl!,
+                      musicFileUrl: musicPlayer.currentMusicFileUrl!,
+                      audioPlayer: musicPlayer.audioPlayer,
+                    );
+                  }
+                  return const SizedBox.shrink();
+                },
+              ),
+          ]
         ),
       ),
     );
