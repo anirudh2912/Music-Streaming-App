@@ -30,7 +30,7 @@ import 'package:websonix/globals.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
-    // name: "WebSoniX-ji",
+    name: "WebSoniX-ji",
     options: DefaultFirebaseOptions.currentPlatform,
   );
 

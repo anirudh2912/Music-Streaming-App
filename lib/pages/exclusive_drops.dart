@@ -98,7 +98,7 @@ class ExclusiveDrops extends StatelessWidget {
 
                   // Grid for trending drops
                   SizedBox(
-                    height: 300, // Set a fixed height to prevent overflow
+                    height: 360, // Set a fixed height to prevent overflow
                     child: StreamBuilder<QuerySnapshot>(
                       stream: FirebaseFirestore.instance
                           .collection('nfts')
@@ -129,7 +129,7 @@ class ExclusiveDrops extends StatelessWidget {
                             crossAxisCount: 3,
                             crossAxisSpacing: 10,
                             mainAxisSpacing: 10,
-                            childAspectRatio: 0.84,
+                            childAspectRatio: 0.75,
                           ),
                           itemCount: docs.length,
                           itemBuilder: (context, index) {

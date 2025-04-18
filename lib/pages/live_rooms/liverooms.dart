@@ -131,7 +131,7 @@ Widget _buildSection(String title, List<String> items) {
 
       // Fixed height Grid
       SizedBox(
-        height: 400, // Adjust based on tile size
+        height: 440, // Adjust based on tile size
         child: GridView.builder(
           physics: const NeverScrollableScrollPhysics(),
           shrinkWrap: true,
@@ -140,7 +140,7 @@ Widget _buildSection(String title, List<String> items) {
             crossAxisCount: 3,
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
-            childAspectRatio: 0.65,
+            childAspectRatio: 0.6,
           ),
           itemBuilder: (context, index) {
             return _buildRoomCard(items[index]);
