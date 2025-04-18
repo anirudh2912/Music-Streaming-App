@@ -30,7 +30,7 @@ import 'package:websonix/globals.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
-    name: "WebSoniX-ji",
+    // name: "WebSoniX-ji",
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
@@ -85,7 +85,7 @@ void setupDeepLinkHandling() {
 class MusicPlayerWrapper extends StatelessWidget {
   final Widget child;
   
-  const MusicPlayerWrapper({Key? key, required this.child}) : super(key: key);
+  const MusicPlayerWrapper({super.key, required this.child});
   
   @override
   Widget build(BuildContext context) {
@@ -94,30 +94,6 @@ class MusicPlayerWrapper extends StatelessWidget {
         children: [
           child, // Your main screen content
           
-          // Position the MusicPlayerBar at the bottom
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: 60,
-            child: Consumer<MusicPlayerProvider>(
-              builder: (context, musicPlayer, _) {
-                // Only show the player bar if a song is set
-                if (musicPlayer.currentSongName != null &&
-                    musicPlayer.currentArtistName != null &&
-                    musicPlayer.currentImageUrl != null &&
-                    musicPlayer.currentMusicFileUrl != null) {
-                  return MusicPlayerBar(
-                    songName: musicPlayer.currentSongName!,
-                    artistName: musicPlayer.currentArtistName!,
-                    imageUrl: musicPlayer.currentImageUrl!,
-                    musicFileUrl: musicPlayer.currentMusicFileUrl!,
-                    audioPlayer: musicPlayer.audioPlayer,
-                  );
-                }
-                return const SizedBox.shrink();
-              },
-            ),
-          ),
         ],
       ),
     );
@@ -325,29 +301,7 @@ class MyApp extends StatelessWidget {
           body: Stack(
             children: [
               child ?? const SizedBox.shrink(),
-              Consumer<MusicPlayerProvider>(
-                builder: (context, musicPlayer, _) {
-                  // Only show the player bar if a song is set and properly initialized
-                  if (musicPlayer.currentSongName != null &&
-                      musicPlayer.currentArtistName != null &&
-                      musicPlayer.currentImageUrl != null &&
-                      musicPlayer.currentMusicFileUrl != null) {
-                    return Positioned(
-                      left: 16,
-                      right: 16,
-                      bottom: 60,
-                      child: MusicPlayerBar(
-                        songName: musicPlayer.currentSongName!,
-                        artistName: musicPlayer.currentArtistName!,
-                        imageUrl: musicPlayer.currentImageUrl!,
-                        musicFileUrl: musicPlayer.currentMusicFileUrl!,
-                        audioPlayer: musicPlayer.audioPlayer,
-                      ),
-                    );
-                  }
-                  return const SizedBox.shrink();
-                },
-              ),
+             
             ],
           ),
         );

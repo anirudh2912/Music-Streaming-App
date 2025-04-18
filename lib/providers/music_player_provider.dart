@@ -10,7 +10,6 @@ class MusicPlayerProvider extends ChangeNotifier {
   final AudioPlayerHandler _audioHandler;
 
   // Constructor that takes the AudioHandler
-
   MusicPlayerProvider(this._audioHandler) {
     _setupAudioPlayerListeners();
     _loadAvailableSongs();
@@ -32,11 +31,11 @@ class MusicPlayerProvider extends ChangeNotifier {
   // Access the actual player if needed
   AudioPlayer get audioPlayer => _audioHandler.player;
 
-
   String? currentSongName;
   String? currentArtistName;
   String? currentImageUrl;
   String? currentMusicFileUrl;
+  String? lyrics; // Add a field for lyrics
   bool isPlaying = false;
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
@@ -69,8 +68,6 @@ class MusicPlayerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-
-
   // Load available songs from Firestore
   Future<void> _loadAvailableSongs() async {
     try {
@@ -85,11 +82,17 @@ class MusicPlayerProvider extends ChangeNotifier {
           imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
         }
 
+        // Get lyrics from metadata and provide a default value if it's null
+        String songLyrics = metadata['lyrics'] ?? 'No lyrics available';
+        
+        debugPrint("Loaded lyrics for ${metadata['name']}: ${songLyrics.substring(0, min(50, songLyrics.length))}...");
+
         return {
           'songName': metadata['name'] ?? 'Unknown',
           'artistName': data['artist'] ?? 'Unknown Artist',
           'imageUrl': imageUrl,
           'musicFileUrl': data['musicFileUrl'] ?? '',
+          'lyrics': songLyrics,
         };
       }).toList();
 
@@ -136,6 +139,9 @@ class MusicPlayerProvider extends ChangeNotifier {
       currentArtistName = randomSong['artistName'];
       currentImageUrl = randomSong['imageUrl'];
       currentMusicFileUrl = randomSong['musicFileUrl'];
+      lyrics = randomSong['lyrics']; // Set lyrics from the randomly selected song
+      
+      debugPrint("Setting lyrics for random song: ${lyrics?.substring(0, min(50, lyrics?.length ?? 0))}...");
 
       // Notify before playing new song
       notifyListeners();
@@ -245,6 +251,7 @@ class MusicPlayerProvider extends ChangeNotifier {
     String artistName,
     String imageUrl,
     String musicFileUrl, {
+    String? providedLyrics,
     bool autoPlay = true,
   }) async {
     try {
@@ -261,6 +268,20 @@ class MusicPlayerProvider extends ChangeNotifier {
       currentArtistName = artistName;
       currentImageUrl = imageUrl;
       currentMusicFileUrl = musicFileUrl;
+      
+      // Set lyrics with the provided value or try to find it in available songs
+      if (providedLyrics != null) {
+        lyrics = providedLyrics;
+      } else {
+        // Try to find lyrics in available songs if not provided directly
+        final matchingSong = _availableSongs.firstWhere(
+          (song) => song['musicFileUrl'] == musicFileUrl,
+          orElse: () => {'lyrics': 'No lyrics available'},
+        );
+        lyrics = matchingSong['lyrics'];
+      }
+      
+      debugPrint("Setting lyrics for song: ${lyrics?.substring(0, min(50, lyrics?.length ?? 0))}...");
 
       // Notify UI right away
       notifyListeners();
@@ -274,8 +295,6 @@ class MusicPlayerProvider extends ChangeNotifier {
         songId: '${artistName}_${songName}'.replaceAll(' ', '_'),
         autoPlay: autoPlay,
       );
-
-      // Show notification after we're sure the song is loading
 
       // Make sure to play if autoPlay is true
       if (autoPlay && !_audioHandler.player.playing) {
@@ -373,8 +392,6 @@ class MusicPlayerProvider extends ChangeNotifier {
 
   @override
   void dispose() {
-    // Don't dispose _audioPlayer since we're removing it
-    // _audioPlayer.dispose();
     super.dispose();
   }
 }

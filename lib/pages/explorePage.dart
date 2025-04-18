@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:websonix/components/music_player_bar.dart';
 import 'package:websonix/pages/live_events/live_event_screen.dart';
 import 'package:websonix/pages/live_rooms/liverooms.dart';
 import 'package:websonix/pages/reel_feature/preview_item.dart';
 import 'package:websonix/pages/reel_feature/reel_model.dart';
 import 'package:websonix/pages/reel_feature/reels_page.dart';
 import 'package:websonix/pages/antakshari_home_screen.dart';
+import 'package:websonix/providers/music_player_provider.dart';
 import '../pages/game/quiz.dart';
 import 'live_room.dart';
 
@@ -35,38 +38,64 @@ class _ExplorePageState extends State<ExplorePage> {
           style: TextStyle(color: Colors.white),
         ),
       ),
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildSectionsGrid(),
-              SizedBox(height: 20),
-              // Discover section
-              Text(
-                "Discover Something New",
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold),
-              ),
-              SizedBox(height: 10),
-              _buildHorizontalImageList(),
-              SizedBox(height: 20),
-              // Browse section
-              Text(
-                "Browse All",
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold),
-              ),
-              SizedBox(height: 10),
-              _buildBrowseGrid(),
-            ],
+      body: Stack(
+        alignment: Alignment.bottomCenter,
+        children:[ SingleChildScrollView(
+          
+          child: Padding(
+            padding: EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildSectionsGrid(),
+                SizedBox(height: 20),
+                // Discover section
+                Text(
+                  "Discover Something New",
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold),
+                ),
+                SizedBox(height: 10),
+                _buildHorizontalImageList(),
+                SizedBox(height: 20),
+                // Browse section
+                Text(
+                  "Browse All",
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold),
+                ),
+                SizedBox(height: 10),
+                _buildBrowseGrid(),
+              ],
+            ),
           ),
         ),
+        
+        Consumer<MusicPlayerProvider>(
+                builder: (context, musicPlayer, _) {
+                  // Only show the player bar if a song is set and properly initialized
+                  if (musicPlayer.currentSongName != null &&
+                      musicPlayer.currentArtistName != null &&
+                      musicPlayer.currentImageUrl != null &&
+                      musicPlayer.currentMusicFileUrl != null) {
+                    return MusicPlayerBar(
+                      lyrics: musicPlayer.lyrics!,
+                      songName: musicPlayer.currentSongName!,
+                      artistName: musicPlayer.currentArtistName!,
+                      imageUrl: musicPlayer.currentImageUrl!,
+                      musicFileUrl: musicPlayer.currentMusicFileUrl!,
+                      audioPlayer: musicPlayer.audioPlayer,
+                    );
+                  }
+                  return const SizedBox.shrink();
+                },
+              ),
+        
+        ],
       ),
     );
   }
@@ -309,9 +338,7 @@ class GamesSelectionScreen extends StatelessWidget {
               },
             ),
             const SizedBox(height: 50),
-            // const Text(
-            //   "More games coming soon...",
-            //   style: TextStyle(color: Colors.white38, fontSize: 14),
+            
             // )
           ],
         ),
