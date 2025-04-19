@@ -6,7 +6,10 @@ import 'package:websonix/pages/antakshari_waiting_room.dart';
 
 class JoinRoomScreen extends StatefulWidget {
   final String accessType;
-  const JoinRoomScreen({Key? key, required this.accessType}) : super(key: key);
+  final int selectedAvatarIndex;
+  const JoinRoomScreen(
+      {Key? key, required this.accessType, required this.selectedAvatarIndex})
+      : super(key: key);
 
   @override
   _JoinRoomScreenState createState() => _JoinRoomScreenState();
@@ -27,7 +30,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
       return '${difference.inMinutes}m ago';
     } else {
       return 'just now';
-    } 
+    }
   }
 
   /// Generates simple participant avatars.
@@ -253,7 +256,9 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                                           {
                                             'uid': user.uid,
                                             'name':
-                                                user.displayName ?? 'Anonymous'
+                                                user.displayName ?? 'Anonymous',
+                                            'avatarIndex':
+                                                widget.selectedAvatarIndex
                                           }
                                         ]),
                                       });
@@ -266,6 +271,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                                             roomId: roomId,
                                             roomName:
                                                 room['name'] ?? 'Antakshari',
+                                            accessType: widget.accessType,
                                           ),
                                         ),
                                       );

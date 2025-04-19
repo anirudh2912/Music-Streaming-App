@@ -19,12 +19,12 @@ import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_analytics/observer.dart';
 import 'package:websonix/pages/blend/join_blend_screen.dart';
 import 'package:websonix/services/notification_service.dart';
+import 'package:websonix/join_audio_room_loading.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:websonix/pages/jam/jam_centra.dart';
 import 'package:websonix/pages/shared_profile_view.dart';
 import 'package:websonix/providers/playlist_manager.dart';
 import 'package:websonix/globals.dart';
-
 
 // Custom token service
 Future<void> main() async {
@@ -84,25 +84,36 @@ void setupDeepLinkHandling() {
 
 class MusicPlayerWrapper extends StatelessWidget {
   final Widget child;
-  
+
   const MusicPlayerWrapper({super.key, required this.child});
-  
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: Stack(
         children: [
           child, // Your main screen content
-          
         ],
       ),
     );
   }
 }
 
+void navigateToAudioRoomView(String roomId) {
+  final user = firebase_auth.FirebaseAuth.instance.currentUser;
+  if (user != null) {
+    navigatorKey.currentState?.push(
+      MaterialPageRoute(
+        builder: (context) => JoinAudioRoomLoadingScreen(roomId: roomId),
+      ),
+    );
+  } else {
+    prefs.setString('pendingAudioRoomIdForView', roomId);
+  }
+}
+
 // Handle deep links
 void handleDeepLink(Uri uri) {
-  // Prevent multiple simultaneous handling of the same link
   if (_isHandlingDeepLink) return;
   _isHandlingDeepLink = true;
 
@@ -112,6 +123,13 @@ void handleDeepLink(Uri uri) {
       final roomId = uri.queryParameters['roomId'];
       if (roomId != null) {
         navigateToAudioRoom(roomId);
+      }
+    }
+    // Handle 'websonix://antakshari' scheme
+    else if (uri.scheme == 'websonix' && uri.host == 'antakshari') {
+      final roomId = uri.queryParameters['roomId'];
+      if (roomId != null) {
+        navigateToAudioRoomView(roomId);
       }
     }
     // Handle 'websonix://joinblend' scheme
@@ -130,11 +148,16 @@ void handleDeepLink(Uri uri) {
     }
     // Handle http/https links
     else if ((uri.scheme == 'http' || uri.scheme == 'https') &&
-        uri.host == 'https://websonix.world/') {
+        uri.host == 'websonix.world') {
       if (uri.path.startsWith('/joinaudio')) {
         final roomId = uri.queryParameters['roomId'];
         if (roomId != null) {
           navigateToAudioRoom(roomId);
+        }
+      } else if (uri.path.startsWith('/antakshari')) {
+        final roomId = uri.queryParameters['roomId'];
+        if (roomId != null) {
+          navigateToAudioRoomView(roomId);
         }
       } else if (uri.path.startsWith('/joinblend')) {
         final username = uri.queryParameters['username'];
@@ -149,7 +172,6 @@ void handleDeepLink(Uri uri) {
       }
     }
   } finally {
-    // Reset flag after a delay to prevent issues with rapid clicks
     Future.delayed(Duration(milliseconds: 500), () {
       _isHandlingDeepLink = false;
     });
@@ -158,56 +180,45 @@ void handleDeepLink(Uri uri) {
 
 // Navigate to audio room
 void navigateToAudioRoom(String roomId) {
-  // Check if user is logged in
+  print("Navigating to audio room with ID: $roomId");
   final user = firebase_auth.FirebaseAuth.instance.currentUser;
   if (user != null) {
-    // User is logged in, navigate to audio room
-    navigatorKey.currentState?.push(
+    navigatorKey.currentState?.pushReplacement(
       MaterialPageRoute(
         builder: (context) => AudioRoomScreen(initialRoomId: roomId),
       ),
+      
     );
   } else {
-    // User needs to log in first - will handle the deep link after login
-    // Store the roomId for later use
     prefs.setString('pendingAudioRoomId', roomId);
-    // Navigate to login (handled in _getInitialScreen)
   }
 }
 
 // Add this new function to navigate to blend profile
 void navigateToBlendProfile(String username) {
-  // Check if user is logged in
   final user = firebase_auth.FirebaseAuth.instance.currentUser;
   if (user != null) {
-    // User is logged in, navigate to shared profile
-    navigatorKey.currentState?.push(
+    navigatorKey.currentState?.pushReplacement(
       MaterialPageRoute(
         builder: (context) => SharedProfileView(username: username),
       ),
     );
   } else {
-    // User needs to log in first
     prefs.setString('pendingBlendUsername', username);
-    // Will navigate after login
   }
 }
 
 // Add a new function to navigate to user profile
 void navigateToUserProfile(String username) {
-  // Check if user is logged in
   final user = firebase_auth.FirebaseAuth.instance.currentUser;
   if (user != null) {
-    // User is logged in, navigate to shared profile
-    navigatorKey.currentState?.push(
+    navigatorKey.currentState?.pushReplacement(
       MaterialPageRoute(
         builder: (context) => SharedProfileView(username: username),
       ),
     );
   } else {
-    // User needs to log in first
     prefs.setString('pendingProfileUsername', username);
-    // Will navigate after login
   }
 }
 
@@ -217,6 +228,7 @@ class SimplePreferences {
   static String? _pendingAudioRoomId;
   static String? _pendingBlendUsername;
   static String? _pendingProfileUsername;
+  static String? _pendingAudioRoomIdForView; // New field for joinaudioroom
 
   String? getString(String key) {
     switch (key) {
@@ -226,6 +238,8 @@ class SimplePreferences {
         return _pendingBlendUsername;
       case 'pendingProfileUsername':
         return _pendingProfileUsername;
+      case 'pendingAudioRoomIdForView':
+        return _pendingAudioRoomIdForView;
       default:
         return null;
     }
@@ -242,6 +256,9 @@ class SimplePreferences {
       case 'pendingProfileUsername':
         _pendingProfileUsername = value;
         break;
+      case 'pendingAudioRoomIdForView':
+        _pendingAudioRoomIdForView = value;
+        break;
     }
   }
 
@@ -256,14 +273,17 @@ class SimplePreferences {
       case 'pendingProfileUsername':
         _pendingProfileUsername = null;
         break;
+      case 'pendingAudioRoomIdForView':
+        _pendingAudioRoomIdForView = null;
+        break;
     }
   }
 
-  // Check if any pending deep link exists
   bool hasAnyPendingDeepLink() {
     return _pendingAudioRoomId != null ||
         _pendingBlendUsername != null ||
-        _pendingProfileUsername != null;
+        _pendingProfileUsername != null ||
+        _pendingAudioRoomIdForView != null;
   }
 }
 
@@ -301,7 +321,6 @@ class MyApp extends StatelessWidget {
           body: Stack(
             children: [
               child ?? const SizedBox.shrink(),
-             
             ],
           ),
         );
@@ -315,10 +334,12 @@ class MyApp extends StatelessWidget {
           } else if (snapshot.hasError) {
             return const Center(child: Text('Error loading screen'));
           } else {
-            return snapshot.data!; // Return the widget from the future
+            return snapshot.data!;
           }
         },
       ),
+      // Add onGenerateRoute to handle dynamic routes
+
     );
   }
 
@@ -327,6 +348,11 @@ class MyApp extends StatelessWidget {
       final roomId = uri.queryParameters['roomId'];
       if (roomId != null) {
         prefs.setString('pendingAudioRoomId', roomId);
+      }
+    } else if (uri.scheme == 'websonix' && uri.host == 'antakshari') {
+      final roomId = uri.queryParameters['roomId'];
+      if (roomId != null) {
+        prefs.setString('pendingAudioRoomIdForView', roomId);
       }
     } else if (uri.scheme == 'websonix' && uri.host == 'joinblend') {
       final username = uri.queryParameters['username'];
@@ -345,7 +371,6 @@ class MyApp extends StatelessWidget {
     final user = firebase_auth.FirebaseAuth.instance.currentUser;
 
     if (user == null) {
-      // Handle initial deep link for non-logged-in users by storing it
       final initialLink = await appLinks.getInitialLink();
       if (initialLink != null) {
         handleDeepLinkForNonLoggedIn(initialLink);
@@ -354,17 +379,20 @@ class MyApp extends StatelessWidget {
     } else {
       await _authenticateWithStream(user);
 
-      // Check for initial deep link
       final initialLink = await appLinks.getInitialLink();
       if (initialLink != null) {
-        // Directly return the screen based on the deep link
         return _getScreenFromLink(initialLink);
       } else {
-        // Check for pending deep links stored in preferences
         final pendingRoomId = prefs.getString('pendingAudioRoomId');
         if (pendingRoomId != null) {
           prefs.remove('pendingAudioRoomId');
           return AudioRoomScreen(initialRoomId: pendingRoomId);
+        }
+        final pendingRoomIdForView =
+            prefs.getString('pendingAudioRoomIdForView');
+        if (pendingRoomIdForView != null) {
+          prefs.remove('pendingAudioRoomIdForView');
+          return JoinAudioRoomLoadingScreen(roomId: pendingRoomIdForView);
         }
         final pendingBlendUsername = prefs.getString('pendingBlendUsername');
         if (pendingBlendUsername != null) {
@@ -377,27 +405,28 @@ class MyApp extends StatelessWidget {
           prefs.remove('pendingProfileUsername');
           return SharedProfileView(username: pendingProfileUsername);
         }
-        // No pending or initial deep links, show splash screen
         return SplashScreenForUser();
       }
     }
   }
 
 // Helper function to map URI to the corresponding screen
-Widget _getScreenFromLink(Uri uri) {
-  if (uri.scheme == 'websonix' && uri.host == 'joinaudio') {
-    final roomId = uri.queryParameters['roomId'];
-    return AudioRoomScreen(initialRoomId: roomId!); // Use '!' to assert non-null
-  } else if (uri.scheme == 'websonix' && uri.host == 'joinblend') {
-    final username = uri.queryParameters['username'];
-    return JoinBlendScreen(username: username!); // Use '!' to assert non-null
-  } else if (uri.scheme == 'websonix' && uri.host == 'profile') {
-    final username = uri.queryParameters['username'];
-    return SharedProfileView(username: username!); // Use '!' to assert non-null
+  Widget _getScreenFromLink(Uri uri) {
+    if (uri.scheme == 'websonix' && uri.host == 'joinaudio') {
+      final roomId = uri.queryParameters['roomId'];
+      return AudioRoomScreen(initialRoomId: roomId!);
+    } else if (uri.scheme == 'websonix' && uri.host == 'antakshari') {
+      final roomId = uri.queryParameters['roomId'];
+      return JoinAudioRoomLoadingScreen(roomId: roomId!);
+    } else if (uri.scheme == 'websonix' && uri.host == 'joinblend') {
+      final username = uri.queryParameters['username'];
+      return JoinBlendScreen(username: username!);
+    } else if (uri.scheme == 'websonix' && uri.host == 'profile') {
+      final username = uri.queryParameters['username'];
+      return SharedProfileView(username: username!);
+    }
+    return TabsScreen();
   }
-  // Add other cases as needed, default to home
-  return TabsScreen();
-}
 
   Future<void> _authenticateWithStream(firebase_auth.User user) async {
     String userId = user.uid;

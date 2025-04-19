@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video; // Your VoiceChatView screen // Your VoiceChatRoom screen
+import 'package:stream_video_flutter/stream_video_flutter.dart'
+    as stream_video; // Your VoiceChatView screen // Your VoiceChatRoom screen
 import 'package:websonix/pages/voicechat.dart';
 
 class CreateRoomScreen extends StatefulWidget {
   final String accessType;
+  final int selectedAvatarIndex;
 
-  const CreateRoomScreen({super.key, required this.accessType});
+  const CreateRoomScreen(
+      {super.key, required this.accessType, required this.selectedAvatarIndex});
 
   @override
   _CreateRoomScreenState createState() => _CreateRoomScreenState();
@@ -31,12 +34,14 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) throw Exception("User not logged in");
 
-      // Create room document in Firestore.
+      // Create room document in Firestore with accessType
       final roomRef =
           await FirebaseFirestore.instance.collection('voice_chat_rooms').add({
         'name': _roomController.text.trim(),
         'creatorName': user.displayName ?? 'Anonymous',
         'creatorId': user.uid,
+        'creatorAvatarIndex':
+            widget.selectedAvatarIndex, // optional, for quick access
         'isActive': true,
         'participantCount': 1, // Creator is the first participant
         'createdAt': FieldValue.serverTimestamp(),
@@ -45,6 +50,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
           {
             'uid': user.uid,
             'name': user.displayName ?? 'Anonymous',
+            'avatarIndex': widget.selectedAvatarIndex,
           }
         ],
         'gameStarted': false,
@@ -55,7 +61,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         'accessType': widget.accessType,
       });
 
-      // Navigate to VoiceChatView as the host
+      // Create Stream client and call instance
       final client = stream_video.StreamVideo.instance;
       final call = client.makeCall(
         callType: stream_video.StreamCallType.audioRoom(),
@@ -72,6 +78,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       // Join the call
       final joinResult = await call.join();
       if (joinResult.isSuccess) {
+        // Navigate to VoiceChatView as the host
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
@@ -79,7 +86,8 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
               call: call,
               roomId: roomRef.id,
               roomName: _roomController.text.trim(),
-              isCreator: true,
+              isCreator: true, // Indicate that the user is the creator
+              accessType: widget.accessType, // Pass the accessType
             ),
           ),
         );

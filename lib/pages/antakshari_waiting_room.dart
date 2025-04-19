@@ -7,8 +7,14 @@ import 'package:websonix/pages/voicechat.dart';
 class WaitingScreen extends StatefulWidget {
   final String roomId;
   final String roomName; // can be used for display purposes
-  const WaitingScreen({Key? key, required this.roomId, required this.roomName})
-      : super(key: key);
+  final String accessType;
+
+  const WaitingScreen({
+    Key? key,
+    required this.roomId,
+    required this.roomName,
+    required this.accessType,
+  }) : super(key: key);
 
   @override
   State<WaitingScreen> createState() => _WaitingScreenState();
@@ -95,6 +101,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
                         roomId: widget.roomId,
                         roomName: widget.roomName,
                         isCreator: false,
+                        accessType: widget.accessType,
                       ),
                     ),
                   );
@@ -185,10 +192,11 @@ class _WaitingScreenState extends State<WaitingScreen> {
         .doc(widget.roomId);
     try {
       // Update Firestore to remove from waiting and add to joined
+      debugPrint("Participant : $participant");
       await roomRef.update({
         'waitingParticipants': FieldValue.arrayRemove([participant]),
-        'joinedParticipants': FieldValue.arrayUnion([participant['uid']]),
-        'participants': FieldValue.arrayUnion([participant['uid']]),
+        'joinedParticipants': FieldValue.arrayUnion([participant]),
+        'participants': FieldValue.arrayUnion([participant]),
         'participantCount': FieldValue.increment(1),
       });
 
@@ -218,6 +226,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
               roomId: widget.roomId,
               roomName: widget.roomName,
               isCreator: false,
+              accessType: widget.accessType,
             ),
           ),
         );

@@ -69,7 +69,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
 
   // Process the incoming link
   void _handleAppLink(Uri uri) {
-    // Handle 'websonix://joinaudio' scheme
+    // Handle 'websonix:/joinaudio' scheme
     if (uri.scheme == 'websonix' && uri.host == 'joinaudio') {
       // Extract room ID from the path or query parameters
       final roomId = uri.queryParameters['roomId'];
@@ -1936,7 +1936,7 @@ void _handleSyncEvent(Map data) {
   }
 
   void _shareRoomLink() {
-    final roomLink = 'websonix://joinaudio?roomId=${widget.roomId}';
+    final roomLink = 'websonix:/joinaudio?roomId=${widget.roomId}';
     final webLink = 'https://www.wbs.com/joinaudio?roomId=${widget.roomId}';
 
     // Add a "Copy" option to the Share plus dialog

@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import 'dart:async';
 import 'dart:math';
+import 'package:share_plus/share_plus.dart';
 
 class VoiceChatRoomScreen extends StatefulWidget {
   final String roomId;
@@ -191,22 +192,23 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
 
       // Join the call for the approved participant
       final joinResult = await call.join();
-if (joinResult.isSuccess) {
-  if (!call.hasPermission(stream_video.CallPermission.sendAudio)) {
-    await call.requestPermissions([stream_video.CallPermission.sendAudio]);
-    debugPrint('Requested sendAudio permission');
-    await Future.delayed(Duration(milliseconds: 500)); // Wait for grant
-    if (!call.hasPermission(stream_video.CallPermission.sendAudio)) {
-      debugPrint('sendAudio permission not granted');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to get sendAudio permission')),
-      );
-    } else {
-      debugPrint('sendAudio permission granted');
-    }
-  }
-  await call.setMicrophoneEnabled(enabled: true);
-} else {
+      if (joinResult.isSuccess) {
+        if (!call.hasPermission(stream_video.CallPermission.sendAudio)) {
+          await call
+              .requestPermissions([stream_video.CallPermission.sendAudio]);
+          debugPrint('Requested sendAudio permission');
+          await Future.delayed(Duration(milliseconds: 500)); // Wait for grant
+          if (!call.hasPermission(stream_video.CallPermission.sendAudio)) {
+            debugPrint('sendAudio permission not granted');
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Failed to get sendAudio permission')),
+            );
+          } else {
+            debugPrint('sendAudio permission granted');
+          }
+        }
+        await call.setMicrophoneEnabled(enabled: true);
+      } else {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content:
                 Text('Failed to join the call: ${joinResult.toString()}')));
@@ -234,9 +236,22 @@ if (joinResult.isSuccess) {
     }
   }
 
+  // Generate the deep link for the voice chat room
+
+String _generateRoomLink() {
+    return 'https://websonix.world/antakshari?roomId=${widget.roomId}';
+}
+
+  // Share the voice chat room link
+  Future<void> _shareLink() async {
+    final link = _generateRoomLink();
+    await Share.share(link);
+  }
+
   // This Shows the initial antakshari rooms
   @override
   Widget build(BuildContext context) {
+    print("Access Type: ${widget.accessType}"); // Debugging line
     // Calculate responsive values based on screen size
     final double screenWidth = MediaQuery.of(context).size.width;
     final bool isSmallScreen = screenWidth < 360;
@@ -259,9 +274,18 @@ if (joinResult.isSuccess) {
             onPressed: () => setState(() {}),
             tooltip: 'Refresh',
           ),
+          if (widget.accessType == 'public' &&
+              widget.isCreator) // Show only to the host in public rooms
+            IconButton(
+              icon: const Icon(Icons.people), // People icon
+              tooltip: 'Show Participants',
+              onPressed: _showWaitingParticipants, // Show waiting participants
+            ),
+          // Share button for all users
           IconButton(
-            icon: const Icon(Icons.people),
-            onPressed: _showWaitingParticipants, // Show waiting participants
+            icon: const Icon(Icons.share),
+            tooltip: 'Share Room Link',
+            onPressed: _shareLink, // Share the room link
           ),
         ],
       ),
@@ -723,6 +747,8 @@ if (joinResult.isSuccess) {
                                                             isCreator: room[
                                                                     'creatorId'] ==
                                                                 user.uid,
+                                                            accessType: room[
+                                                                'accessType'],
                                                           ),
                                                         ),
                                                       );
@@ -915,6 +941,7 @@ class VoiceChatView extends StatefulWidget {
   final String roomId;
   final String roomName;
   final bool isCreator;
+  final String accessType;
 
   const VoiceChatView({
     Key? key,
@@ -922,6 +949,7 @@ class VoiceChatView extends StatefulWidget {
     required this.roomId,
     required this.roomName,
     required this.isCreator,
+    required this.accessType,
   }) : super(key: key);
 
   @override
@@ -955,54 +983,55 @@ class _VoiceChatViewState extends State<VoiceChatView> {
   int remainingGameSeconds = 5 * 60; // 5 minutes in seconds
   int remainingRoundSeconds = 40; // 40 seconds for each round
 
-@override
-void initState() {
-  super.initState();
+  @override
+  void initState() {
+    super.initState();
 
-  // Initialize microphone as unmuted (based on the reset logic below)
-  isMicMuted = false;
+    // Initialize microphone as unmuted (based on the reset logic below)
+    isMicMuted = false;
 
-  // Listen to call state changes
-  _callStateSubscription = widget.call.state.valueStream.listen((callState) {
-    _onCallStateChanged();
-  });
+    // Listen to call state changes
+    _callStateSubscription = widget.call.state.valueStream.listen((callState) {
+      _onCallStateChanged();
+    });
 
-  // Listen to room state changes
-  _roomStateSubscription = FirebaseFirestore.instance
-      .collection('voice_chat_rooms')
-      .doc(widget.roomId)
-      .snapshots()
-      .listen(_onRoomStateChanged);
+    // Listen to room state changes
+    _roomStateSubscription = FirebaseFirestore.instance
+        .collection('voice_chat_rooms')
+        .doc(widget.roomId)
+        .snapshots()
+        .listen(_onRoomStateChanged);
 
-  // Reset microphone with delays and set initial state
-  WidgetsBinding.instance.addPostFrameCallback((_) async {
-    try {
-      await widget.call.setMicrophoneEnabled(enabled: false);
-      await Future.delayed(const Duration(milliseconds: 500));
-      await widget.call.setMicrophoneEnabled(enabled: true);
-      setState(() {
-        isMicMuted = false; // Microphone is enabled after reset
-      });
-    } catch (e) {
-      debugPrint('Error resetting microphone: $e');
-      setState(() {
-        isMicMuted = true; // Assume muted if reset fails
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error initializing microphone: $e')),
+    // Reset microphone with delays and set initial state
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        await widget.call.setMicrophoneEnabled(enabled: false);
+        await Future.delayed(const Duration(milliseconds: 500));
+        await widget.call.setMicrophoneEnabled(enabled: true);
+        setState(() {
+          isMicMuted = false; // Microphone is enabled after reset
+        });
+      } catch (e) {
+        debugPrint('Error resetting microphone: $e');
+        setState(() {
+          isMicMuted = true; // Assume muted if reset fails
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error initializing microphone: $e')),
+        );
+      }
+    });
+
+    // Automatically grant requested permissions
+    widget.call.onPermissionRequest = (permissionRequest) {
+      debugPrint(
+          'Permission requested by ${permissionRequest.user.id}: ${permissionRequest.permissions}');
+      widget.call.grantPermissions(
+        userId: permissionRequest.user.id,
+        permissions: permissionRequest.permissions.toList(),
       );
-    }
-  });
-
-  // Automatically grant requested permissions
-  widget.call.onPermissionRequest = (permissionRequest) {
-    debugPrint('Permission requested by ${permissionRequest.user.id}: ${permissionRequest.permissions}');
-    widget.call.grantPermissions(
-      userId: permissionRequest.user.id,
-      permissions: permissionRequest.permissions.toList(),
-    );
-  };
-}
+    };
+  }
 
   DateTime? currentRoundStartTime;
   Timer? roundCountdownTimer;
@@ -1083,24 +1112,24 @@ void initState() {
     });
   }
 
-void _onCallStateChanged() {
-  if (mounted) {
-    setState(() {
-      // Get active user's name
-      if (isGameStarted && activeUserId.isNotEmpty) {
-        final participants = widget.call.state.value.callParticipants;
-        for (final participant in participants) {
-          if (participant.userId == activeUserId) {
-            activeUserName = participant.name.isNotEmpty
-                ? participant.name
-                : 'User ${participant.userId.substring(0, 4)}';
-            break;
+  void _onCallStateChanged() {
+    if (mounted) {
+      setState(() {
+        // Get active user's name
+        if (isGameStarted && activeUserId.isNotEmpty) {
+          final participants = widget.call.state.value.callParticipants;
+          for (final participant in participants) {
+            if (participant.userId == activeUserId) {
+              activeUserName = participant.name.isNotEmpty
+                  ? participant.name
+                  : 'User ${participant.userId.substring(0, 4)}';
+              break;
+            }
           }
         }
-      }
-    });
+      });
+    }
   }
-}
 
   @override
   void dispose() {
@@ -1580,46 +1609,59 @@ void _onCallStateChanged() {
     );
   }
 
-Future<void> _toggleMicrophone() async {
-  try {
-    // Determine the desired muted state
-    final desiredMuted = !isMicMuted;
-    final desiredEnabled = !desiredMuted;
+  Future<void> _toggleMicrophone() async {
+    try {
+      // Determine the desired muted state
+      final desiredMuted = !isMicMuted;
+      final desiredEnabled = !desiredMuted;
 
-    debugPrint('Toggling microphone: desiredMuted=$desiredMuted, desiredEnabled=$desiredEnabled');
+      debugPrint(
+          'Toggling microphone: desiredMuted=$desiredMuted, desiredEnabled=$desiredEnabled');
 
-    if (desiredEnabled) {
-      // Request permissions when enabling
-      debugPrint('Requesting audio permissions');
-      try {
-        await widget.call.requestPermissions([stream_video.CallPermission.sendAudio]);
-        debugPrint('Audio permissions granted');
-      } catch (e) {
-        debugPrint('Error requesting permissions: $e');
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to request microphone permission')),
-        );
-        return;
+      if (desiredEnabled) {
+        // Request permissions when enabling
+        debugPrint('Requesting audio permissions');
+        try {
+          await widget.call
+              .requestPermissions([stream_video.CallPermission.sendAudio]);
+          debugPrint('Audio permissions granted');
+        } catch (e) {
+          debugPrint('Error requesting permissions: $e');
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+                content: Text('Failed to request microphone permission')),
+          );
+          return;
+        }
       }
+
+      // Set microphone state
+      debugPrint('Setting microphone enabled: $desiredEnabled');
+      await widget.call.setMicrophoneEnabled(enabled: desiredEnabled);
+      debugPrint(desiredEnabled ? 'Microphone enabled' : 'Microphone disabled');
+
+      // Update UI
+      setState(() {
+        isMicMuted = desiredMuted;
+        debugPrint('UI updated: isMicMuted=$isMicMuted');
+      });
+    } catch (e) {
+      debugPrint('Error toggling microphone: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error toggling microphone: $e')),
+      );
     }
-
-    // Set microphone state
-    debugPrint('Setting microphone enabled: $desiredEnabled');
-    await widget.call.setMicrophoneEnabled(enabled: desiredEnabled);
-    debugPrint(desiredEnabled ? 'Microphone enabled' : 'Microphone disabled');
-
-    // Update UI
-    setState(() {
-      isMicMuted = desiredMuted;
-      debugPrint('UI updated: isMicMuted=$isMicMuted');
-    });
-  } catch (e) {
-    debugPrint('Error toggling microphone: $e');
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Error toggling microphone: $e')),
-    );
   }
+
+String _generateRoomLink() {
+    return 'https://websonix.world/antakshari?roomId=${widget.roomId}';
 }
+
+// Share the voice chat room link
+  Future<void> _shareLink() async {
+    final link = _generateRoomLink();
+    await Share.share(link);
+  }
 
   String _formatTime(int seconds) {
     final minutes = seconds ~/ 60;
@@ -1643,17 +1685,18 @@ Future<void> _toggleMicrophone() async {
         backgroundColor: const Color(0xFF2A1B3D),
         elevation: 0,
         actions: [
+          if (widget.accessType == 'public' &&
+              widget.isCreator) // Show only to the host in public rooms
+            IconButton(
+              icon: const Icon(Icons.people), // People icon
+              tooltip: 'Show Participants',
+              onPressed: _showWaitingParticipants, // Show waiting participants
+            ),
+          // Share button for all users
           IconButton(
-            icon: const Icon(Icons.exit_to_app, color: Colors.white),
-            tooltip: 'Leave Room',
-            onPressed: () {
-              _leaveRoom();
-              Navigator.of(context).pop();
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.people),
-            onPressed: _showWaitingParticipants, // Show waiting participants
+            icon: const Icon(Icons.share),
+            tooltip: 'Share Room Link',
+            onPressed: _shareLink, // Share the room link
           ),
         ],
       ),
@@ -2575,43 +2618,43 @@ Future<void> _toggleMicrophone() async {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-InkWell(
-  onTap: _toggleMicrophone,
-  borderRadius: BorderRadius.circular(50),
-  child: Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: isMicMuted ? Colors.red : Colors.green,
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.3),
-              blurRadius: 6,
-              spreadRadius: 2,
-            ),
-          ],
-        ),
-        child: Icon(
-          isMicMuted ? Icons.mic_off : Icons.mic,
-          color: Colors.white,
-          size: 30,
-        ),
-      ),
-      const SizedBox(height: 8),
-      Text(
-        isMicMuted ? "Unmute" : "Mute",
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 16,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-    ],
-  ),
-),
+                    InkWell(
+                      onTap: _toggleMicrophone,
+                      borderRadius: BorderRadius.circular(50),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: isMicMuted ? Colors.red : Colors.green,
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(0.3),
+                                  blurRadius: 6,
+                                  spreadRadius: 2,
+                                ),
+                              ],
+                            ),
+                            child: Icon(
+                              isMicMuted ? Icons.mic_off : Icons.mic,
+                              color: Colors.white,
+                              size: 30,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            isMicMuted ? "Unmute" : "Mute",
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     InkWell(
                       onTap: () {
                         _leaveRoom();

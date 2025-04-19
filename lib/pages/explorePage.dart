@@ -6,6 +6,7 @@ import 'package:websonix/pages/live_rooms/liverooms.dart';
 import 'package:websonix/pages/reel_feature/preview_item.dart';
 import 'package:websonix/pages/reel_feature/reel_model.dart';
 import 'package:websonix/pages/reel_feature/reels_page.dart';
+import 'package:websonix/pages/antakshari_intro_screen.dart';
 import 'package:websonix/pages/antakshari_home_screen.dart';
 import 'package:websonix/providers/music_player_provider.dart';
 import '../pages/game/quiz.dart';
@@ -333,7 +334,7 @@ class GamesSelectionScreen extends StatelessWidget {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                      builder: (context) => AntakshariScreen()),
+                      builder: (context) => AntakshariIntroScreen()),
                 );
               },
             ),

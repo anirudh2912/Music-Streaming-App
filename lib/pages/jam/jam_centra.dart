@@ -8,6 +8,7 @@ import 'roulette_service.dart';
 import 'package:flutter/services.dart';
 import 'package:app_links/app_links.dart';
 import 'package:share_plus/share_plus.dart';
+import 'dart:async';
 
 class AudioRoomScreen extends StatefulWidget {
   final String? initialRoomId;
@@ -25,6 +26,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
   String? joinRoomId;
   bool _isJoiningRoom = false;
   bool _isJoiningAudioRoom = false;
+  
 
   Future<List<Map<String, dynamic>>> _fetchSongs() async {
     try {
@@ -96,7 +98,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
     }
     // Handle http/https links
     else if ((uri.scheme == 'http' || uri.scheme == 'https') &&
-        uri.host == 'https://websonix.world/' &&
+        uri.host == 'https://websonix.world' &&
         uri.path.startsWith('/joinaudio')) {
       final roomId = uri.queryParameters['roomId'];
       if (roomId != null) {
@@ -461,6 +463,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
   String? _currentDJName;
   void Function(Map<String, dynamic>)? _rouletteListener;
   String _currentAudioUrl = '';
+  Timer? _syncTimer;
 
   @override
   void initState() {
@@ -552,7 +555,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
         // Check if this is a share link for the current room
         if ((uri.scheme == 'websonix' && uri.host == 'joinaudio') ||
             ((uri.scheme == 'http' || uri.scheme == 'https') &&
-                uri.host == 'https://websonix.world/' &&
+                uri.host == 'https://websonix.world' &&
                 uri.path.startsWith('/joinaudio'))) {
           final roomId = uri.queryParameters['roomId'];
           if (roomId != null && roomId == widget.roomId) {
@@ -804,6 +807,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
       });
     }
   }
+  
 
   void _setupAudioPlayer() {
     _audioPlayer.onPlayerStateChanged.listen((state) {
@@ -812,7 +816,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
           _isPlaying = state == PlayerState.playing;
         });
         if (_hasRouletteControl) {
-          _emitAudioState();
+          _debounceSyncAudioState();
         }
       }
     });
@@ -851,6 +855,13 @@ class _AudioStreamViewState extends State<AudioStreamView> {
           _emitAudioState();
         }
       }
+    });
+  }
+
+    void _debounceSyncAudioState() {
+    if (_syncTimer?.isActive ?? false) _syncTimer!.cancel();
+    _syncTimer = Timer(const Duration(seconds: 2), () {
+      _emitAudioState(); // Send sync event after 2 seconds of inactivity
     });
   }
 
@@ -1059,6 +1070,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
         }
       });
     }
+    _syncTimer?.cancel();
 
     super.dispose();
   }
@@ -2019,7 +2031,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
   }
 
   void _shareRoomLink() {
-    final roomLink = 'websonix://joinaudio?roomId=${widget.roomId}';
+    final roomLink = 'websonix:/joinaudio?roomId=${widget.roomId}';
     final webLink = 'https://websonix.world/joinaudio?roomId=${widget.roomId}';
 
     // Add a "Copy" option to the Share plus dialog

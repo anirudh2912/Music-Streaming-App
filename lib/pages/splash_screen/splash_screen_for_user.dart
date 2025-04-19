@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-// import 'package:shared_preferences/shared_preferences.dart';
+import 'package:websonix/join_audio_room_loading.dart';
 import 'package:websonix/pages/tabs2.dart';
 import 'package:websonix/pages/jam/jam_centra.dart';
 import 'package:websonix/pages/blend/join_blend_screen.dart';
@@ -22,7 +22,6 @@ class _SplashScreenForUserState extends State<SplashScreenForUser>
   @override
   void initState() {
     super.initState();
-
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 2),
@@ -51,6 +50,7 @@ class _SplashScreenForUserState extends State<SplashScreenForUser>
 
   void _navigateToNextScreen() {
     final pendingRoomId = prefs.getString('pendingAudioRoomId');
+    final pendingRoomIdForView = prefs.getString('pendingAudioRoomIdForView');
     final pendingBlendUsername = prefs.getString('pendingBlendUsername');
     final pendingProfileUsername = prefs.getString('pendingProfileUsername');
 
@@ -60,6 +60,15 @@ class _SplashScreenForUserState extends State<SplashScreenForUser>
         context,
         MaterialPageRoute(
           builder: (context) => AudioRoomScreen(initialRoomId: pendingRoomId),
+        ),
+      );
+    } else if (pendingRoomIdForView != null) {
+      prefs.remove('pendingAudioRoomIdForView');
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) =>
+              JoinAudioRoomLoadingScreen(roomId: pendingRoomIdForView),
         ),
       );
     } else if (pendingBlendUsername != null) {

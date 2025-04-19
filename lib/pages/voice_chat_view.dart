@@ -233,7 +233,7 @@ class _VoiceChatViewState extends State<VoiceChatView> {
 
       await roomRef.update({
         'waitingParticipants': updatedWaiting,
-        'joinedParticipants': FieldValue.arrayUnion([participant['uid']]),
+        'joinedParticipants': FieldValue.arrayUnion([participant]),
       });
 
       ScaffoldMessenger.of(context).showSnackBar(

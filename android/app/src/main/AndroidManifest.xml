@@ -92,7 +92,7 @@
     <category android:name="android.intent.category.BROWSABLE" />
     <data android:scheme="http" />
     <data android:scheme="https" />
-    <data android:host="https://websonix.world/" />
+    <data android:host="websonix.world" />
     <data android:pathPrefix="/joinaudio" />
 </intent-filter>
             <intent-filter android:autoVerify="true">
@@ -115,7 +115,7 @@
                  <data android:scheme="https" />
                 <data android:scheme="http"
 
-                      android:host="https://websonix.world/"
+                      android:host="websonix.world"
                       android:pathPrefix="/joinblend" />
             </intent-filter>
 
@@ -145,8 +145,31 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="http" />
                 <data android:scheme="https" />
-                <data android:host="https://websonix.world/" />
+                <data android:host="websonix.world" />
                 <data android:pathPrefix="/profile" />
+            </intent-filter>
+
+            <intent-filter>
+    <action android:name="android.intent.action.VIEW"/>
+    <category android:name="android.intent.category.DEFAULT"/>
+    <category android:name="android.intent.category.BROWSABLE"/>
+    <data android:scheme="websonix" android:host="/antakshari"/>
+</intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="websonix" android:host="joinroom"/>
+            </intent-filter>
+
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="websonix.world" />
+                <data android:pathPrefix="/antakshari" />
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
