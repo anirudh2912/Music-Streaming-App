@@ -32,6 +32,7 @@ class MusicPlayerProvider extends ChangeNotifier {
   AudioPlayer get audioPlayer => _audioHandler.player;
 
   String? currentSongName;
+   String? _currentSongId;
   String? currentArtistName;
   String? currentImageUrl;
   String? currentMusicFileUrl;
@@ -57,6 +58,7 @@ class MusicPlayerProvider extends ChangeNotifier {
   bool get autoPlayEnabled => _autoPlayEnabled;
   bool get repeatMode => _repeatMode;
   bool get hasUserPlayedSong => _hasUserPlayedSong;
+   String? get currentSongId => _currentSongId;
 
   set autoPlayEnabled(bool value) {
     _autoPlayEnabled = value;
@@ -84,7 +86,7 @@ class MusicPlayerProvider extends ChangeNotifier {
 
         // Get lyrics from metadata and provide a default value if it's null
         String songLyrics = metadata['lyrics'] ?? 'No lyrics available';
-        
+         String nftId = doc.id;
         debugPrint("Loaded lyrics for ${metadata['name']}: ${songLyrics.substring(0, min(50, songLyrics.length))}...");
 
         return {
@@ -93,6 +95,7 @@ class MusicPlayerProvider extends ChangeNotifier {
           'imageUrl': imageUrl,
           'musicFileUrl': data['musicFileUrl'] ?? '',
           'lyrics': songLyrics,
+          'id': nftId,
         };
       }).toList();
 
@@ -152,8 +155,7 @@ class MusicPlayerProvider extends ChangeNotifier {
         artistName: randomSong['artistName'],
         imageUrl: randomSong['imageUrl'],
         musicFileUrl: randomSong['musicFileUrl'],
-        songId: '${randomSong['artistName']}_${randomSong['songName']}'
-            .replaceAll(' ', '_'),
+        songId: randomSong['id'],
         autoPlay: true,
       );
 
@@ -184,7 +186,7 @@ class MusicPlayerProvider extends ChangeNotifier {
         artistName: currentArtistName ?? 'Unknown Artist',
         imageUrl: currentImageUrl ?? '',
         musicFileUrl: currentMusicFileUrl!,
-        songId: '${currentArtistName}_${currentSongName}'.replaceAll(' ', '_'),
+        songId:  _currentSongId!,
         autoPlay: true,
       );
 
@@ -247,13 +249,14 @@ class MusicPlayerProvider extends ChangeNotifier {
   Duration get duration => _duration;
 
   Future<void> playSong(
-    String songName,
-    String artistName,
-    String imageUrl,
-    String musicFileUrl, {
-    String? providedLyrics,
-    bool autoPlay = true,
-  }) async {
+  String songName,
+  String artistName,
+  String imageUrl,
+  String musicFileUrl, {
+  String? providedLyrics,
+  bool autoPlay = true,
+  String? songId, // Add this parameter
+}) async {
     try {
       // Set flag that user has played a song
       _hasUserPlayedSong = true;
@@ -265,9 +268,10 @@ class MusicPlayerProvider extends ChangeNotifier {
 
       // Update state in provider BEFORE playing the new song
       currentSongName = songName;
-      currentArtistName = artistName;
-      currentImageUrl = imageUrl;
-      currentMusicFileUrl = musicFileUrl;
+    currentArtistName = artistName;
+    currentImageUrl = imageUrl;
+    currentMusicFileUrl = musicFileUrl;
+    _currentSongId = songId;
       
       // Set lyrics with the provided value or try to find it in available songs
       if (providedLyrics != null) {
@@ -292,7 +296,7 @@ class MusicPlayerProvider extends ChangeNotifier {
         artistName: artistName,
         imageUrl: imageUrl,
         musicFileUrl: musicFileUrl,
-        songId: '${artistName}_${songName}'.replaceAll(' ', '_'),
+        songId: songId! ,
         autoPlay: autoPlay,
       );
 

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../providers/music_player_provider.dart';
 import './full_music_player.dart';
 import '../globals.dart'; // Import globals.dart to access navigatorKey
+import '../services/like_song_service.dart'; // Import the like service
 
 class MusicPlayerBar extends StatefulWidget {
   final String songName;
@@ -23,7 +24,7 @@ class MusicPlayerBar extends StatefulWidget {
     required this.imageUrl,
     required this.musicFileUrl,
     required this.audioPlayer,
-    this.songId,
+    required this.songId,
   });
 
   @override
@@ -39,12 +40,15 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
   late AnimationController _textScrollController;
   ListeningTracker? _listeningTracker;
   String? _currentTrackingId;
+  final LikeSongService _likeSongService = LikeSongService(); // Initialize the like service
+  bool _isLikeLoading = false; // Track like/unlike operation status
 
   @override
   void initState() {
     super.initState();
 
     _setupTrackerForCurrentSong();
+    _checkIfSongIsLiked(); // Check if the current song is liked
 
     widget.audioPlayer.playerStateStream.listen((state) {
       if (mounted) {
@@ -84,6 +88,73 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
       duration: const Duration(seconds: 5),
       vsync: this,
     )..repeat(reverse: true);
+  }
+
+  // Check if the current song is liked by the user
+  Future<void> _checkIfSongIsLiked() async {
+    if (widget.songId == null) return;
+    
+    try {
+      final liked = await _likeSongService.isSongLiked(widget.songId!);
+      if (mounted) {
+        setState(() {
+          isLiked = liked;
+        });
+      }
+    } catch (e) {
+      print('Error checking if song is liked: $e');
+    }
+  }
+
+  // Handle like/unlike action
+  Future<void> _toggleLike() async {
+    if (widget.songId == null) {
+      print('Cannot like/unlike: Song ID is null');
+      // Show a message to the user
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Cannot like this song - missing song ID')),
+      );
+      return;
+    }
+    
+    if (_isLikeLoading) return; // Prevent multiple rapid taps
+    
+    setState(() {
+      _isLikeLoading = true;
+    });
+    
+    try {
+      final newLikeStatus = await _likeSongService.toggleLike(widget.songId!);
+      if (mounted) {
+        setState(() {
+          isLiked = newLikeStatus;
+          _isLikeLoading = false;
+        });
+        
+        // Show success message
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              newLikeStatus 
+                ? 'Added to your liked songs'
+                : 'Removed from your liked songs'
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      print('Error toggling like: $e');
+      // Show error message to user
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to ${isLiked ? 'unlike' : 'like'} the song. Please try again.')),
+        );
+        setState(() {
+          _isLikeLoading = false;
+        });
+      }
+    }
   }
 
   String _generateSongId() {
@@ -131,8 +202,10 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
     super.didUpdateWidget(oldWidget);
 
     if (oldWidget.songName != widget.songName ||
-        oldWidget.artistName != widget.artistName) {
+        oldWidget.artistName != widget.artistName ||
+        oldWidget.songId != widget.songId) {
       _setupTrackerForCurrentSong();
+      _checkIfSongIsLiked(); // Recheck like status when song changes
     }
   }
 
@@ -151,7 +224,6 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
     
     return GestureDetector(
       onTap: () {
-        print("Tap detected on music bar");
         navigatorKey.currentState!.push(
           MaterialPageRoute(
             builder: (context) => FullMusicPlayer(
@@ -161,6 +233,7 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
               imageUrl: widget.imageUrl,
               musicFileUrl: widget.musicFileUrl,
               audioPlayer: widget.audioPlayer,
+              songId: widget.songId,
             ),
           ),
         );
@@ -255,19 +328,29 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
                     ),
                   ),
                   
-                  // Like button
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          isLiked = !isLiked;
-                        });
-                      },
-                      child: Icon(
-                        isLiked ? Icons.favorite : Icons.favorite_border,
-                        color: isLiked ? Colors.red : Colors.white,
-                        size: 22,
+                  // Like button with Firebase integration
+                  Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: _isLikeLoading ? null : _toggleLike,
+                      borderRadius: BorderRadius.circular(20),
+                      splashColor: Colors.white24,
+                      child: Padding(
+                        padding: const EdgeInsets.all(10.0),
+                        child: _isLikeLoading
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                ),
+                              )
+                            : Icon(
+                                isLiked ? Icons.favorite : Icons.favorite_border,
+                                color: isLiked ? Colors.red : Colors.white,
+                                size: 22,
+                              ),
                       ),
                     ),
                   ),

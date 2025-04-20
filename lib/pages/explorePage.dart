@@ -90,6 +90,7 @@ class _ExplorePageState extends State<ExplorePage> {
                       imageUrl: musicPlayer.currentImageUrl!,
                       musicFileUrl: musicPlayer.currentMusicFileUrl!,
                       audioPlayer: musicPlayer.audioPlayer,
+                      songId: musicPlayer.currentSongId,
                     );
                   }
                   return const SizedBox.shrink();
