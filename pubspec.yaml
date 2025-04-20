@@ -114,6 +114,7 @@ flutter:
     - lib/assets/videos/
     - lib/assets/interact/
     - lib/assets/coin.png
+    - lib/assets/coin2.png
     - lib/assets/nft/
 
   # An image asset can refer to one or more resolution-specific "variants", see

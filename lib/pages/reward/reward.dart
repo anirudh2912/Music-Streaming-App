@@ -86,11 +86,12 @@ class _RewardPageState extends State<RewardPage> {
                   //   width: 20,
                   //   height: 20,
                   // ),
-                  Icon(
-                    Icons.monetization_on,
-                    color: Colors.deepOrange,
-                    size: 20,
-                  ),
+                  // Icon(
+                  //   Icons.monetization_on,
+                  //   color: Colors.deepOrange,
+                  //   size: 20,
+                  // ),
+                  Image.asset('lib/assest/coin2.png', height: 20,),
                   SizedBox(width: 4),
                   // Fetching the user's document to get the uid
 StreamBuilder<DocumentSnapshot>(
