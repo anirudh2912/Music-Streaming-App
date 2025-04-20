@@ -133,45 +133,105 @@ class _CustomdrawerState extends State<Customdrawer> {
                     ));
               },
             ),
-            ListTile(
-              title: const Text("Super Fan",
+            // ListTile(
+            //   title: const Text("Super Fan",
+            //       style: TextStyle(
+            //           color: Colors.white,
+            //           fontSize: 25,
+            //           fontWeight: FontWeight.w700)),
+            // ),
+            // ListTile(
+            //   title: Text("Become a Super Fan",
+            //       style: TextStyle(
+            //           color: Colors.white.withOpacity(0.8),
+            //           decoration: TextDecoration.underline,
+            //           decorationColor: Colors.white,
+            //           fontSize: 18,
+            //           fontWeight: FontWeight.w500)),
+            //   onTap: () {
+            //     Navigator.push(
+            //         context,
+            //         MaterialPageRoute(
+            //           builder: (context) => BecomesuperfanPage(),
+            //         ));
+            //   },
+            // ),
+            // ListTile(
+            //   title: Text("Your Super Artists",
+            //       style: TextStyle(
+            //           color: Colors.white.withOpacity(0.8),
+            //           decoration: TextDecoration.underline,
+            //           decorationColor: Colors.white,
+            //           fontSize: 18,
+            //           fontWeight: FontWeight.w500)),
+            //   onTap: () {
+            //     Navigator.push(
+            //         context,
+            //         MaterialPageRoute(
+            //           builder: (context) => Yourartist(),
+            //         ));
+            //   },
+            // ),
+            Theme(
+              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                title: const Text(
+                  "Super Fan",
                   style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 25,
-                      fontWeight: FontWeight.w700)),
+                    color: Colors.white,
+                    fontSize: 25,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                children: [
+                  ListTile(
+                    title: Text(
+                      "Become a Super Fan",
+                      style: TextStyle(
+                        color: Colors.white.withOpacity(0.8),
+                        decoration: TextDecoration.underline,
+                        decorationColor: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+              builder: (context) => BecomesuperfanPage(),
+                        ),
+                      );
+                    },
+                  ),
+                  ListTile(
+                    title: Text(
+                      "Your Super Artists",
+                      style: TextStyle(
+                        color: Colors.white.withOpacity(0.8),
+                        decoration: TextDecoration.underline,
+                        decorationColor: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+              builder: (context) => Yourartist(),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+                iconColor: Colors.white,
+                collapsedIconColor: Colors.white,
+                tilePadding: EdgeInsets.symmetric(horizontal: 16.0),
+                childrenPadding: EdgeInsets.only(left: 24.0),
+              ),
             ),
-            ListTile(
-              title: Text("Become a Super Fan",
-                  style: TextStyle(
-                      color: Colors.white.withOpacity(0.8),
-                      decoration: TextDecoration.underline,
-                      decorationColor: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w500)),
-              onTap: () {
-                Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => BecomesuperfanPage(),
-                    ));
-              },
-            ),
-            ListTile(
-              title: Text("Your Super Artists",
-                  style: TextStyle(
-                      color: Colors.white.withOpacity(0.8),
-                      decoration: TextDecoration.underline,
-                      decorationColor: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w500)),
-              onTap: () {
-                Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => Yourartist(),
-                    ));
-              },
-            ),
+
             ListTile(
               title: const Text("Rewards",
                   style: TextStyle(

@@ -91,7 +91,7 @@ class _RewardPageState extends State<RewardPage> {
                   //   color: Colors.deepOrange,
                   //   size: 20,
                   // ),
-                  Image.asset('lib/assest/coin2.png', height: 20,),
+                  Image.asset('lib/assets/coin2.png', height: 20,),
                   SizedBox(width: 4),
                   // Fetching the user's document to get the uid
 StreamBuilder<DocumentSnapshot>(
