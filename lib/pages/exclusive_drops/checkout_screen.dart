@@ -280,7 +280,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 ),
                                 const SizedBox(height: 6),
                                 const Text(
-                                  'Pay securely using UPI app',
+                                  'Pay through your UPI app',
                                   style: TextStyle(
                                     color: Colors.black,
                                     fontSize: 12,

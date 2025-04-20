@@ -174,10 +174,10 @@ class _NftPaymentScreenState extends State<NftPaymentScreen> {
                 ),
                 SizedBox(width: screenWidth * 0.03),
                 _paymentMethodCard(
-                  'Bank Transfer',
+                  'UPI',
                   Icons.account_balance,
-                  selectedPaymentMethod == 'Bank Transfer',
-                  'Pay securely using your credit or debit card',
+                  selectedPaymentMethod == 'UPI',
+                  'Pay through any UPI app',
                   screenWidth,
                   screenHeight,
                 ),
