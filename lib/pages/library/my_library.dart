@@ -111,6 +111,7 @@ class _MyLibraryState extends State<MyLibrary> {
                       imageUrl: musicPlayer.currentImageUrl!,
                       musicFileUrl: musicPlayer.currentMusicFileUrl!,
                       audioPlayer: musicPlayer.audioPlayer,
+                      songId: musicPlayer.currentSongId,
                     );
                   }
                   return const SizedBox.shrink();

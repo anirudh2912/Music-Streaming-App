@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../components/playlist_card.dart';
+import 'package:websonix/pages/liked_songs_screen.dart';
 import '../pages/artist_details.dart';
 import 'package:provider/provider.dart';
 import '../providers/music_player_provider.dart';
@@ -23,9 +23,7 @@ class _HomepageState extends State<Homepage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Grid Section
-                Container(
-                  child: GridView.builder(
+                 GridView.builder(
                     shrinkWrap: true,
                     physics: NeverScrollableScrollPhysics(),
                     gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -36,62 +34,68 @@ class _HomepageState extends State<Homepage> {
                     ),
                     itemCount: musicItems.length,
                     itemBuilder: (context, index) {
-                      return Container(
-                        decoration: BoxDecoration(
-                          color: Color(0xFF2D1E5E),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          children: [
-                            // Square image container on the left
-                            Container(
-                              width: 60,
-                              height: 60,
-                              child: Image.asset(
-                                musicItems[index].imageAsset,
-                                fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) {
-                                  // Fallback for missing images
-                                  return Container(
-                                    child: Icon(
-                                      Icons.music_note,
-                                      color: Colors.white,
-                                      size: 30,
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                            
-                            // Text section
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.only(left: 10),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Text(
-                                      musicItems[index].title,
-                                      style: const TextStyle(
+                      return GestureDetector(
+                        onTap: () {
+                          if(index==0)
+                          {
+                            Navigator.push(context,MaterialPageRoute(builder: (context)=> const LikedSongsScreen()));
+                          }
+                        },
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Color(0xFF2D1E5E),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            children: [
+                              // Square image container on the left
+                              SizedBox(
+                                width: 60,
+                                height: 60,
+                                child: Image.asset(
+                                  musicItems[index].imageAsset,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (context, error, stackTrace) {
+                                    // Fallback for missing images
+                                    return  Icon(
+                                        Icons.music_note,
                                         color: Colors.white,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    
-                                  ],
+                                        size: 30,
+                                      );
+                                  },
                                 ),
                               ),
-                            ),
-                          ],
+                              
+                              // Text section
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(left: 10),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        musicItems[index].title,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       );
                     },
                   ),
-                ),
+                
 
                 const SizedBox(height: 20),
 
@@ -280,14 +284,17 @@ class _HomepageState extends State<Homepage> {
     final data = doc.data() as Map<String, dynamic>;
     final metadata = data['metadata'] as Map<String, dynamic>;
 
+
+    String nftId = doc.id;
     String imageUrl = metadata['image'] ?? '';
     String musicFileUrl = data['musicFileUrl'] ?? '';
     String songName = metadata['name'] ?? 'Unknown';
     String artistName = data['artist'] ?? 'Unknown Artist';
 
-    if (imageUrl.startsWith('ipfs://')) {
+     if (imageUrl.startsWith('ipfs://')) {
       imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
     }
+
 
     return GestureDetector(
       onTap: () {
@@ -297,6 +304,7 @@ class _HomepageState extends State<Homepage> {
               artistName,
               imageUrl,
               musicFileUrl,
+              songId: nftId, 
             );
       },
       child: Container(

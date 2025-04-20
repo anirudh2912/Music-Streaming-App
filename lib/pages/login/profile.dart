@@ -38,6 +38,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
 
+    // Age validation - check if user is at least 13 years old
+    final DateTime now = DateTime.now();
+    final int age = now.year - dob!.year - ((now.month > dob!.month || (now.month == dob!.month && now.day >= dob!.day)) ? 0 : 1);
+    
+    if (age < 13) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("You must be 13 years or older to use this app"),
+          backgroundColor: Colors.red,
+          duration: Duration(seconds: 3),
+        ),
+      );
+      return;
+    }
+
     if (selectedGender == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("Please select your gender")),
