@@ -106,8 +106,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
                 _paymentMethodCard(
                     'Card', Icons.credit_card, selectedPaymentMethod == 'Card'),
                 SizedBox(width: screenWidth * 0.03), // 3% of screen width
-                _paymentMethodCard('Bank Transfer', Icons.account_balance,
-                    selectedPaymentMethod == 'Bank Transfer'),
+                _paymentMethodCard('UPI', Icons.account_balance,
+                    selectedPaymentMethod == 'UPI'),
               ],
             ),
             if (selectedPaymentMethod == 'Card') ...[
