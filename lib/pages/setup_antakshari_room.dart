@@ -173,7 +173,7 @@ class _SetupRoomScreenState extends State<SetupRoomScreen> {
                       ),
                     ),
                     child: const Text(
-                      "Create Room",
+                      "Enter Room",
                       style: TextStyle(fontSize: 16, color: Colors.white),
                     ),
                   ),

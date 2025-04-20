@@ -690,7 +690,7 @@ void _startPreview() async {
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
                         Expanded(
-                          flex: 2, // 2 parts of available space
+                          flex: 10, // 2 parts of available space
                           child: ElevatedButton(
                             onPressed: _startPreview,
                             child: const Text('Preview',
@@ -705,10 +705,10 @@ void _startPreview() async {
                         ),
                         const SizedBox(width: 4),
                         Expanded(
-                          flex: 1, // 1 part of available space
+                          flex: 7, // 1 part of available space
                           child: ElevatedButton(
                             onPressed: widget.onBuy,
-                            child: const Text('Buy',
+                            child: const Text('Stream',
                                 style: TextStyle(fontSize: 12)),
                             style: ElevatedButton.styleFrom(
                               padding: EdgeInsets.symmetric(horizontal: 0),
