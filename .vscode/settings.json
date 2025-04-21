@@ -1,3 +1,4 @@
 {
-    "cmake.sourceDirectory": "C:/Users/varun/Downloads/Websonix_flutter/linux"
+    "cmake.sourceDirectory": "C:/Users/varun/Downloads/Websonix_flutter/linux",
+    "java.configuration.updateBuildConfiguration": "interactive"
 }

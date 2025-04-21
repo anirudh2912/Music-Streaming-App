@@ -272,6 +272,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                                             roomName:
                                                 room['name'] ?? 'Antakshari',
                                             accessType: widget.accessType,
+                                            avatarIndex: widget.selectedAvatarIndex
                                           ),
                                         ),
                                       );

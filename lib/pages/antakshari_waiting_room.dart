@@ -8,13 +8,15 @@ class WaitingScreen extends StatefulWidget {
   final String roomId;
   final String roomName; // can be used for display purposes
   final String accessType;
+  final int avatarIndex;
 
-  const WaitingScreen({
-    Key? key,
-    required this.roomId,
-    required this.roomName,
-    required this.accessType,
-  }) : super(key: key);
+  const WaitingScreen(
+      {Key? key,
+      required this.roomId,
+      required this.roomName,
+      required this.accessType,
+      required this.avatarIndex})
+      : super(key: key);
 
   @override
   State<WaitingScreen> createState() => _WaitingScreenState();
@@ -60,8 +62,6 @@ class _WaitingScreenState extends State<WaitingScreen> {
               data?['waitingParticipants'] as List<dynamic>? ?? [];
           final List<dynamic> joinedParticipants =
               data?['joinedParticipants'] as List<dynamic>? ?? [];
-          debugPrint("Joined participants: $joinedParticipants");
-          debugPrint("Current user UID: ${currentUser?.uid}");
 
           // Check if the current user is approved
           bool isApproved = joinedParticipants.any((participant) {
@@ -91,20 +91,40 @@ class _WaitingScreenState extends State<WaitingScreen> {
               );
 
               // Join the call and navigate to VoiceChatView
-              call.join().then((result) {
+              call.join().then((result) async {
                 if (result.isSuccess) {
-                  Navigator.pushReplacement(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => VoiceChatView(
-                        call: call,
-                        roomId: widget.roomId,
-                        roomName: widget.roomName,
-                        isCreator: false,
-                        accessType: widget.accessType,
+                  try {
+                    final doc = await FirebaseFirestore.instance
+                                .collection('voice_chat_rooms')
+                                .doc(widget.roomId)
+                                .get();                         
+
+                    List<Map<String, dynamic>> joinedParticipants = [];
+
+                    if (doc.exists && doc.data()?['joinedParticipants'] != null) {
+                      joinedParticipants = List<Map<String, dynamic>>.from(
+                        doc.data()!['joinedParticipants'],
+                      );
+                    }
+                    // Navigate with the fetched participants
+                    Navigator.pushReplacement(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => VoiceChatView(
+                          call: call,
+                          roomId: widget.roomId,
+                          roomName: widget.roomName,
+                          isCreator: false,
+                          accessType: widget.accessType,
+                          joinedParticipants: joinedParticipants,
+                        ),
                       ),
-                    ),
-                  );
+                    );
+                  } catch (e) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Error fetching participants: $e')),
+                    );    
+                  }                  
                 } else {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
@@ -168,6 +188,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
   void _cancelJoinRequest() async {
     if (currentUser == null) return;
     try {
+      debugPrint("Cancelled joining request");
       await FirebaseFirestore.instance
           .collection('voice_chat_rooms')
           .doc(widget.roomId)
@@ -176,6 +197,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
           {
             'uid': currentUser!.uid,
             'name': currentUser!.displayName ?? 'Anonymous',
+            'avatarIndex': widget.avatarIndex
           }
         ]),
       });
@@ -199,6 +221,11 @@ class _WaitingScreenState extends State<WaitingScreen> {
         'participants': FieldValue.arrayUnion([participant]),
         'participantCount': FieldValue.increment(1),
       });
+
+      final roomSnapshot = await roomRef.get();
+      final joinedParticipants = List<Map<String, dynamic>>.from(
+        roomSnapshot.data()?['joinedParticipants'] ?? [],
+      );
 
       // Create a call instance for the approved participant
       final client = StreamVideo.instance;
@@ -227,7 +254,8 @@ class _WaitingScreenState extends State<WaitingScreen> {
               roomName: widget.roomName,
               isCreator: false,
               accessType: widget.accessType,
-            ),
+              joinedParticipants: joinedParticipants
+            )
           ),
         );
         ScaffoldMessenger.of(context).showSnackBar(

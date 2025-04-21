@@ -50,6 +50,11 @@ class _JoinAudioRoomLoadingScreenState extends State<JoinAudioRoomLoadingScreen>
       final roomName = roomData['name'] ?? 'Antakshari';
       final accessType = roomData['accessType'] ?? 'public';
 
+      final joinedParticipants = List<Map<String, dynamic>>.from(
+        roomData['joinedParticipants'] ?? [],
+      );
+
+
       // Create a call instance
       final client = stream_video.StreamVideo.instance;
       final call = client.makeCall(
@@ -88,6 +93,7 @@ class _JoinAudioRoomLoadingScreenState extends State<JoinAudioRoomLoadingScreen>
                 roomName: roomName,
                 isCreator: roomData['creatorId'] == user.uid,
                 accessType: accessType,
+                joinedParticipants: joinedParticipants,
               ),
             ),
           );

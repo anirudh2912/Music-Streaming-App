@@ -88,6 +88,13 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
               roomName: _roomController.text.trim(),
               isCreator: true, // Indicate that the user is the creator
               accessType: widget.accessType, // Pass the accessType
+              joinedParticipants: [
+                {
+                  'uid': user.uid,
+                  'name': user.displayName ?? 'Anonymous',
+                  'avatarIndex': widget.selectedAvatarIndex,
+                }
+              ],
             ),
           ),
         );

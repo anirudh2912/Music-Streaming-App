@@ -1,0 +1,2 @@
+D:/Web Dev/Projects/Websonix/Websonix_flutter/android/app/.cxx/Debug/2v613367/x86_64/CMakeFiles/edit_cache.dir
+D:/Web Dev/Projects/Websonix/Websonix_flutter/android/app/.cxx/Debug/2v613367/x86_64/CMakeFiles/rebuild_cache.dir

@@ -10,15 +10,15 @@ class VoiceChatRoomScreen extends StatefulWidget {
   final String roomId;
   final String roomName;
   final bool isCreator;
-  final String accessType; // Add this line
+  final String accessType;
 
-  const VoiceChatRoomScreen({
-    Key? key,
-    required this.roomId,
-    required this.roomName,
-    required this.isCreator,
-    required this.accessType, // Add this line
-  }) : super(key: key);
+  const VoiceChatRoomScreen(
+      {Key? key,
+      required this.roomId,
+      required this.roomName,
+      required this.isCreator,
+      required this.accessType})
+      : super(key: key);
 
   @override
   State<VoiceChatRoomScreen> createState() => _VoiceChatRoomScreenState();
@@ -238,9 +238,9 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
 
   // Generate the deep link for the voice chat room
 
-String _generateRoomLink() {
+  String _generateRoomLink() {
     return 'https://websonix.world/antakshari?roomId=${widget.roomId}';
-}
+  }
 
   // Share the voice chat room link
   Future<void> _shareLink() async {
@@ -729,6 +729,15 @@ String _generateRoomLink() {
                                                           0, // Initialize player score
                                                     });
 
+                                                    final roomSnapshot = await FirebaseFirestore.instance
+                                                        .collection('voice_chat_rooms')
+                                                        .doc(roomId)
+                                                        .get();
+
+                                                    final joinedParticipants = List<Map<String, dynamic>>.from(
+                                                      roomSnapshot.data()?['joinedParticipants'] ?? [],
+                                                    );
+
                                                     setState(() {
                                                       _joiningRoomId = null;
                                                     });
@@ -749,6 +758,7 @@ String _generateRoomLink() {
                                                                 user.uid,
                                                             accessType: room[
                                                                 'accessType'],
+                                                                joinedParticipants: joinedParticipants,
                                                           ),
                                                         ),
                                                       );
@@ -942,6 +952,8 @@ class VoiceChatView extends StatefulWidget {
   final String roomName;
   final bool isCreator;
   final String accessType;
+  final List<Map<String, dynamic>> joinedParticipants;
+
 
   const VoiceChatView({
     Key? key,
@@ -949,7 +961,8 @@ class VoiceChatView extends StatefulWidget {
     required this.roomId,
     required this.roomName,
     required this.isCreator,
-    required this.accessType,
+    required this.accessType,    
+    required this.joinedParticipants
   }) : super(key: key);
 
   @override
@@ -1526,10 +1539,11 @@ class _VoiceChatViewState extends State<VoiceChatView> {
         .doc(widget.roomId);
     try {
       // Update Firestore to remove from waiting and add to joined
+      debugPrint("Participant : $participant");
       await roomRef.update({
         'waitingParticipants': FieldValue.arrayRemove([participant]),
-        'joinedParticipants': FieldValue.arrayUnion([participant['uid']]),
-        'participants': FieldValue.arrayUnion([participant['uid']]),
+        'joinedParticipants': FieldValue.arrayUnion([participant]),
+        'participants': FieldValue.arrayUnion([participant]),
         'participantCount': FieldValue.increment(1),
         'playerScores.${participant['uid']}': 0, // Initialize score
       });
@@ -1653,9 +1667,9 @@ class _VoiceChatViewState extends State<VoiceChatView> {
     }
   }
 
-String _generateRoomLink() {
+  String _generateRoomLink() {
     return 'https://websonix.world/antakshari?roomId=${widget.roomId}';
-}
+  }
 
 // Share the voice chat room link
   Future<void> _shareLink() async {
@@ -2368,15 +2382,15 @@ String _generateRoomLink() {
                                           ? Colors.amber.withOpacity(0.8)
                                           : Colors.deepPurple.withOpacity(0.8),
                                       radius: 24,
-                                      child: Text(
-                                        (participant.name.isNotEmpty
-                                            ? participant.name[0].toUpperCase()
-                                            : participant.userId[0]
-                                                .toUpperCase()),
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 18,
+                                      child: ClipOval(
+                                        child: Image.asset(
+                                          'lib/assets/avatar${(widget.joinedParticipants.firstWhere(
+                                            (p) => p['uid'] == participant.userId,
+                                            orElse: () => {'avatarIndex': 0},
+                                          )['avatarIndex'] + 1)}.png',
+                                          fit: BoxFit.cover,
+                                          width: 48,
+                                          height: 48,
                                         ),
                                       ),
                                     ),
