@@ -1,5 +1,5 @@
 import 'dart:async';
-
+import 'package:websonix/pages/login/algorand_account_service.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:google_sign_in/google_sign_in.dart';
@@ -136,6 +136,8 @@ class _SignupPageState extends State<SignupPage> {
         'name': '',
         'coins': 0,
       });
+
+      await generateAndStoreAlgorandAccount(userId);
 
       // Show verification message
       ScaffoldMessenger.of(context).showSnackBar(
@@ -304,6 +306,7 @@ class _SignupPageState extends State<SignupPage> {
           'name': user.displayName ?? '',
           'coins': 0,
         });
+        await generateAndStoreAlgorandAccount(userId);
       }
 
       // Authenticate with Stream Video
