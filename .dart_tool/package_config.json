@@ -10,7 +10,6 @@
     {
       "name": "adaptive_number",
       "rootUri": "file:///C:/Users/varun/AppData/Local/Pub/Cache/hosted/pub.dev/adaptive_number-1.0.0",
-<<<<<<< Updated upstream
       "packageUri": "lib/",
       "languageVersion": "2.12"
     },
@@ -23,8 +22,6 @@
     {
       "name": "algorand_kmd",
       "rootUri": "file:///C:/Users/varun/AppData/Local/Pub/Cache/hosted/pub.dev/algorand_kmd-1.0.0",
-=======
->>>>>>> Stashed changes
       "packageUri": "lib/",
       "languageVersion": "2.12"
     },
@@ -1397,11 +1394,7 @@
       "languageVersion": "3.6"
     }
   ],
-<<<<<<< Updated upstream
-  "generated": "2025-04-22T07:59:53.284581Z",
-=======
-  "generated": "2025-04-19T10:14:41.019241Z",
->>>>>>> Stashed changes
+  "generated": "2025-04-22T08:19:05.786879Z",
   "generator": "pub",
   "generatorVersion": "3.7.0",
   "flutterRoot": "file:///C:/src/flutter",
