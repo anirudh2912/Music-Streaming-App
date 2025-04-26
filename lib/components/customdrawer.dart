@@ -199,7 +199,7 @@ class _CustomdrawerState extends State<Customdrawer> {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-              builder: (context) => BecomesuperfanPage(),
+                          builder: (context) => BecomesuperfanPage(),
                         ),
                       );
                     },
@@ -219,7 +219,7 @@ class _CustomdrawerState extends State<Customdrawer> {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-              builder: (context) => Yourartist(),
+                          builder: (context) => Yourartist(),
                         ),
                       );
                     },

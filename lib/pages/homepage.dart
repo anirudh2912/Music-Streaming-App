@@ -23,79 +23,80 @@ class _HomepageState extends State<Homepage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                 GridView.builder(
-                    shrinkWrap: true,
-                    physics: NeverScrollableScrollPhysics(),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      childAspectRatio: 3.0,
-                      mainAxisSpacing: 10,
-                      crossAxisSpacing: 10,
-                    ),
-                    itemCount: musicItems.length,
-                    itemBuilder: (context, index) {
-                      return GestureDetector(
-                        onTap: () {
-                          if(index==0)
-                          {
-                            Navigator.push(context,MaterialPageRoute(builder: (context)=> const LikedSongsScreen()));
-                          }
-                        },
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Color(0xFF2D1E5E),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Row(
-                            children: [
-                              // Square image container on the left
-                              SizedBox(
-                                width: 60,
-                                height: 60,
-                                child: Image.asset(
-                                  musicItems[index].imageAsset,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (context, error, stackTrace) {
-                                    // Fallback for missing images
-                                    return  Icon(
-                                        Icons.music_note,
-                                        color: Colors.white,
-                                        size: 30,
-                                      );
-                                  },
-                                ),
-                              ),
-                              
-                              // Text section
-                              Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.only(left: 10),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        musicItems[index].title,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: NeverScrollableScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    childAspectRatio: 3.0,
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
                   ),
-                
+                  itemCount: musicItems.length,
+                  itemBuilder: (context, index) {
+                    return GestureDetector(
+                      onTap: () {
+                        if (index == 0) {
+                          Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (context) =>
+                                      const LikedSongsScreen()));
+                        }
+                      },
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Color(0xFF2D1E5E),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          children: [
+                            // Square image container on the left
+                            SizedBox(
+                              width: 60,
+                              height: 60,
+                              child: Image.asset(
+                                musicItems[index].imageAsset,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) {
+                                  // Fallback for missing images
+                                  return Icon(
+                                    Icons.music_note,
+                                    color: Colors.white,
+                                    size: 30,
+                                  );
+                                },
+                              ),
+                            ),
+
+                            // Text section
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: 10),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      musicItems[index].title,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
 
                 const SizedBox(height: 20),
 
@@ -200,77 +201,80 @@ class _HomepageState extends State<Homepage> {
                 ),
 
                 SizedBox(height: 10),
-                
+
                 // Using our new reusable component for all horizontal sections
                 const HorizontalMusicSection(title: 'Happy'),
-                
+
                 const HorizontalMusicSection(title: 'Party'),
-                
+
                 const HorizontalMusicSection(title: 'Recents'),
-                
+
                 const HorizontalMusicSection(title: 'Your Top Mixes'),
-                
+
                 const HorizontalMusicSection(title: 'Today\'s biggest hits'),
-                
+
                 const HorizontalMusicSection(title: 'Throwback'),
-                
-                const HorizontalMusicSection(title: 'Based on recent listening'),
-                
-                const HorizontalMusicSection(title: 'Recommended station'), 
+
+                const HorizontalMusicSection(
+                    title: 'Based on recent listening'),
+
+                const HorizontalMusicSection(title: 'Recommended station'),
 
                 Stack(
-  children: [
-    // Background color and silhouette image
-    Container(
-      width: double.infinity,
-      height: MediaQuery.of(context).size.width, // Square aspect ratio
-      color: Colors.teal,
-      child: Image.asset(
-        'lib/assets/random_image.png',
-        fit: BoxFit.cover,
-      ),
-    ),
-    
-    // ListTile for album info
-    Positioned(
-      top: 20,
-      left: 20,
-      right: 20,
-      child: ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: Image.asset(
-            'lib/assets/taylor.png',
-            width: 70,
-            height: 70,
-            fit: BoxFit.cover,
-          ),
-        ),
-        title: Text(
-          'Bollywood Sundowner',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
-            color: Colors.black,
-          ),
-        ),
-        subtitle: Text(
-          'Playlist WebSonix',
-          style: TextStyle(
-            fontSize: 10,
-            color: Colors.black87,
-          ),
-        ),
-        trailing: Icon(
-          Icons.add_circle_outline,
-          color: Colors.black,
-          size: 32,
-        ),
-      ),
-    ),
-  ],
-),
+                  children: [
+                    // Background color and silhouette image
+                    Container(
+                      width: double.infinity,
+                      height: MediaQuery.of(context)
+                          .size
+                          .width, // Square aspect ratio
+                      color: Colors.teal,
+                      child: Image.asset(
+                        'lib/assets/random_image.png',
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+
+                    // ListTile for album info
+                    Positioned(
+                      top: 20,
+                      left: 20,
+                      right: 20,
+                      child: ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: Image.asset(
+                            'lib/assets/taylor.png',
+                            width: 70,
+                            height: 70,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        title: Text(
+                          'Bollywood Sundowner',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Playlist WebSonix',
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: Colors.black87,
+                          ),
+                        ),
+                        trailing: Icon(
+                          Icons.add_circle_outline,
+                          color: Colors.black,
+                          size: 32,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -284,17 +288,15 @@ class _HomepageState extends State<Homepage> {
     final data = doc.data() as Map<String, dynamic>;
     final metadata = data['metadata'] as Map<String, dynamic>;
 
-
     String nftId = doc.id;
     String imageUrl = metadata['image'] ?? '';
     String musicFileUrl = data['musicFileUrl'] ?? '';
     String songName = metadata['name'] ?? 'Unknown';
     String artistName = data['artist'] ?? 'Unknown Artist';
 
-     if (imageUrl.startsWith('ipfs://')) {
+    if (imageUrl.startsWith('ipfs://')) {
       imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
     }
-
 
     return GestureDetector(
       onTap: () {
@@ -304,7 +306,7 @@ class _HomepageState extends State<Homepage> {
               artistName,
               imageUrl,
               musicFileUrl,
-              songId: nftId, 
+              songId: nftId,
             );
       },
       child: Container(
@@ -372,15 +374,18 @@ class _HomepageState extends State<Homepage> {
                             .get();
 
                         if (artistQuery.docs.isNotEmpty) {
-                          final artistData = artistQuery.docs.first.data() as Map<String, dynamic>;
-                          final artistImage = artistData['profilePicture'] ?? 'default_image_url';
+                          final artistData = artistQuery.docs.first.data()
+                              as Map<String, dynamic>;
+                          final artistImage = artistData['profilePicture'] ??
+                              'default_image_url';
 
                           // Navigate to the artist details page
                           Navigator.push(
                             context,
                             MaterialPageRoute(
                               builder: (context) => ArtistDetails(
-                                artistName: artistData['stageName'] ?? 'Unknown Artist',
+                                artistName:
+                                    artistData['stageName'] ?? 'Unknown Artist',
                                 artistImage: artistImage,
                                 artistData: artistData,
                               ),
@@ -397,7 +402,8 @@ class _HomepageState extends State<Homepage> {
                       } catch (e) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Error navigating to artist details: $e'),
+                            content:
+                                Text('Error navigating to artist details: $e'),
                             backgroundColor: Colors.red,
                           ),
                         );
@@ -470,7 +476,7 @@ class HorizontalMusicSection extends StatelessWidget {
               }
 
               final docs = snapshot.data?.docs ?? [];
-              
+
               return ListView.builder(
                 scrollDirection: Axis.horizontal,
                 itemCount: docs.length,
@@ -572,7 +578,8 @@ class HorizontalMusicSection extends StatelessWidget {
     );
   }
 
-  Widget _buildArtistName(BuildContext context, String artistName, Map<String, dynamic> data) {
+  Widget _buildArtistName(
+      BuildContext context, String artistName, Map<String, dynamic> data) {
     return GestureDetector(
       onTap: () async {
         try {
@@ -583,8 +590,10 @@ class HorizontalMusicSection extends StatelessWidget {
               .get();
 
           if (artistQuery.docs.isNotEmpty) {
-            final artistData = artistQuery.docs.first.data() as Map<String, dynamic>;
-            final artistImage = artistData['profilePicture'] ?? 'default_image_url';
+            final artistData =
+                artistQuery.docs.first.data() as Map<String, dynamic>;
+            final artistImage =
+                artistData['profilePicture'] ?? 'default_image_url';
 
             // Navigate to the artist details page
             Navigator.pushNamed(

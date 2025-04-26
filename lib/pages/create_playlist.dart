@@ -60,7 +60,9 @@ class CreatePlaylist extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     OutlinedButton(
-                      onPressed: () {},
+                      onPressed: () {
+                        Navigator.pop(context);
+                      },
                       style: OutlinedButton.styleFrom(
                         side: BorderSide(
                             color: Colors.white, width: 2), // White border
@@ -84,7 +86,7 @@ class CreatePlaylist extends StatelessWidget {
                       ),
                       onPressed: () {
                         // Navigate to the PlaylistDetail screen with the playlist name
-                        Navigator.push(
+                        Navigator.pushReplacement(
                           context,
                           MaterialPageRoute(
                             builder: (context) => PlaylistDetail(

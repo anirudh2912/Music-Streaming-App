@@ -24,6 +24,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:websonix/pages/jam/jam_centra.dart';
 import 'package:websonix/pages/shared_profile_view.dart';
 import 'package:websonix/providers/playlist_manager.dart';
+import 'package:websonix/pages/playlist_detail.dart';
 import 'package:websonix/globals.dart';
 
 // Custom token service
@@ -146,6 +147,13 @@ void handleDeepLink(Uri uri) {
         navigateToUserProfile(username);
       }
     }
+    // Handle 'websonix://playlist' scheme
+    else if (uri.scheme == 'websonix' && uri.host == 'playlist') {
+      final playlistId = uri.queryParameters['playlistId'];
+      if (playlistId != null) {
+        navigateToPlaylist(playlistId); 
+      }
+    }
     // Handle http/https links
     else if ((uri.scheme == 'http' || uri.scheme == 'https') &&
         uri.host == 'websonix.world') {
@@ -187,7 +195,6 @@ void navigateToAudioRoom(String roomId) {
       MaterialPageRoute(
         builder: (context) => AudioRoomScreen(initialRoomId: roomId),
       ),
-      
     );
   } else {
     prefs.setString('pendingAudioRoomId', roomId);
@@ -220,6 +227,14 @@ void navigateToUserProfile(String username) {
   } else {
     prefs.setString('pendingProfileUsername', username);
   }
+}
+
+void navigateToPlaylist(String playlistId) {
+  navigatorKey.currentState?.push(
+    MaterialPageRoute(
+      builder: (context) => PlaylistDetail(playlistId: playlistId),
+    ),
+  );
 }
 
 // Simplified preferences for storing pending deep link
@@ -339,7 +354,6 @@ class MyApp extends StatelessWidget {
         },
       ),
       // Add onGenerateRoute to handle dynamic routes
-
     );
   }
 

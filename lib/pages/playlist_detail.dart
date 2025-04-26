@@ -4,17 +4,21 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 import '../components/premium_button_appbar.dart';
 import '../providers/music_player_provider.dart';
+import 'package:share_plus/share_plus.dart';
+
 
 class PlaylistDetail extends StatefulWidget {
   final String? playlistName; // For newly created playlists
+  final String? playlistId; //For deep linking
   final Map<String, dynamic>? playlist; // For existing playlists
-  
+
   const PlaylistDetail({
-    Key? key, 
+    Key? key,
     this.playlistName,
     this.playlist,
-  }) : assert(playlistName != null || playlist != null),
-       super(key: key);
+    this.playlistId,
+  })  : assert(playlistName != null || playlist != null || playlistId != null),
+        super(key: key);
 
   @override
   State<PlaylistDetail> createState() => _PlaylistDetailState();
@@ -26,13 +30,13 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
   List<DocumentSnapshot> _songs = [];
   bool _isLoading = true;
   String? _coverImageUrl;
-  
+
   @override
   void initState() {
     super.initState();
     _initializePlaylist();
   }
-  
+
   Future<void> _initializePlaylist() async {
     // Determine if we're working with a new or existing playlist
     if (widget.playlist != null) {
@@ -40,29 +44,45 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
       _playlistName = widget.playlist!['name'];
       _playlistId = widget.playlist!['id'];
       await _fetchSongs(widget.playlist!['songs'] ?? []);
+    } else if (widget.playlistId != null) {
+    // Case 2: Only playlistId is passed (deep link)
+    final docSnapshot = await FirebaseFirestore.instance
+        .collection('playlists')
+        .doc(widget.playlistId)
+        .get();
+
+    if (docSnapshot.exists) {
+      final playlistData = docSnapshot.data();
+      _playlistName = playlistData?['name'] ?? 'Playlist';
+      _playlistId = widget.playlistId;
+      await _fetchSongs(playlistData?['songs'] ?? []);
     } else {
+      debugPrint('Playlist not found');
+    }
+  } else {
       // New playlist from CreatePlaylist
       _playlistName = widget.playlistName!;
       await _createNewPlaylist();
     }
-    
+
     setState(() {
       _isLoading = false;
     });
   }
-  
+
   Future<void> _createNewPlaylist() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
       try {
         // Create a new playlist document
-        final docRef = await FirebaseFirestore.instance.collection('playlists').add({
+        final docRef =
+            await FirebaseFirestore.instance.collection('playlists').add({
           'name': _playlistName,
           'createdBy': user.email,
           'createdAt': FieldValue.serverTimestamp(),
           'songs': [], // Empty songs array initially
         });
-        
+
         setState(() {
           _playlistId = docRef.id;
         });
@@ -72,7 +92,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
       }
     }
   }
-  
+
   Future<void> _fetchSongs(List<dynamic> songIds) async {
     if (songIds.isEmpty) {
       setState(() {
@@ -84,34 +104,35 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
 
     try {
       List<DocumentSnapshot> allDocs = [];
-      
+
       // Firebase 'whereIn' supports a max of 10 items, so we batch requests
       for (int i = 0; i < songIds.length; i += 10) {
-        final batchIds =
-            songIds.sublist(i, i + 10 > songIds.length ? songIds.length : i + 10);
+        final batchIds = songIds.sublist(
+            i, i + 10 > songIds.length ? songIds.length : i + 10);
         final querySnapshot = await FirebaseFirestore.instance
             .collection('nfts')
-            .where(FieldPath.documentId, whereIn: batchIds.map((id) => id.toString()).toList())
+            .where(FieldPath.documentId,
+                whereIn: batchIds.map((id) => id.toString()).toList())
             .get();
 
         allDocs.addAll(querySnapshot.docs);
       }
-      
+
       // Set cover image if we have songs
       if (allDocs.isNotEmpty) {
         final firstSongData = allDocs.first.data() as Map<String, dynamic>;
         final metadata = firstSongData['metadata'] as Map<String, dynamic>?;
-        
+
         String imageUrl = metadata?['image'] ?? '';
         if (imageUrl.startsWith('ipfs://')) {
           imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
         }
-        
+
         setState(() {
           _coverImageUrl = imageUrl;
         });
       }
-      
+
       setState(() {
         _songs = allDocs;
         _isLoading = false;
@@ -123,31 +144,31 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
       });
     }
   }
-  
+
   Future<void> _addSongToPlaylist(Map<String, dynamic> song) async {
     if (_playlistId == null) return;
-    
+
     try {
       // Get current playlist
       final docSnapshot = await FirebaseFirestore.instance
           .collection('playlists')
           .doc(_playlistId)
           .get();
-      
+
       if (!docSnapshot.exists) return;
-      
+
       List<dynamic> currentSongs = docSnapshot.data()?['songs'] ?? [];
-      
+
       // Add song ID if not already in the playlist
       if (!currentSongs.contains(song['id'])) {
         currentSongs.add(song['id']);
-        
+
         // Update playlist document
         await FirebaseFirestore.instance
             .collection('playlists')
             .doc(_playlistId)
             .update({'songs': currentSongs});
-            
+
         // Refresh song list
         await _fetchSongs(currentSongs);
       }
@@ -155,43 +176,73 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
       print("Error adding song to playlist: $e");
     }
   }
-  
+
+  void _sharePlaylistLink() {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(
+                  'Error: You need to be logged in to share your profile')),
+        );
+        return;
+      }
+
+      // Get playlist information (assuming you have playlistId and playlistName)
+      final String playlistId = widget.playlistId ?? ''; // Use null-aware operator
+    final String playlistName = widget.playlistName ?? 'Playlist'; // Provide default value
+    
+      // Create deep link URL with the playlist ID
+      final deepLink = 'websonix://playlist?id=$playlistId';
+      final webLink = 'https://websonix.world/playlist?id=$playlistId';
+      
+      // Share the link
+      final String message = 'Check out this playlist "$playlistName" on WebSoniX! $webLink';
+      Share.share(message, subject: 'WebSoniX Playlist');
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error sharing playlist: $e')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-          leadingWidth: 150,
-          toolbarHeight: 70,
-          backgroundColor: Color(0xFF140A20),
-          leading: Padding(
-            padding: const EdgeInsets.only(top: 8, bottom: 8, left: 8),
-            child: Row(
-              children: [
-                Image.asset(
-                  'lib/assets/logo.png',
-                  fit: BoxFit.fitHeight,
-                  // height: 30,
-                ),
-                Image.asset(
-                  'lib/assets/websonix.png',
-                  fit: BoxFit.contain,
-                  height: 14,
-                ),
-              ],
+        leadingWidth: 150,
+        toolbarHeight: 70,
+        backgroundColor: Color(0xFF140A20),
+        leading: Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 8, left: 8),
+          child: Row(
+            children: [
+              Image.asset(
+                'lib/assets/logo.png',
+                fit: BoxFit.fitHeight,
+                // height: 30,
+              ),
+              Image.asset(
+                'lib/assets/websonix.png',
+                fit: BoxFit.contain,
+                height: 14,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          PremiumButton(),
+          Padding(
+            padding: const EdgeInsets.all(8.0),
+            child: Icon(
+              Icons.person,
+              color: Colors.white,
+              size: 32,
             ),
           ),
-          actions: [
-            PremiumButton(),
-            Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: Icon(
-                Icons.person,
-                color: Colors.white,
-                size: 32,
-              ),
-            ),
-          ],
-        ),
+        ],
+      ),
       body: _isLoading
           ? Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
@@ -210,34 +261,41 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                         prefixIcon: Icon(Icons.search, color: Colors.white),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(30),
-                          borderSide: BorderSide(color: Colors.white, width: 1.5),
+                          borderSide:
+                              BorderSide(color: Colors.white, width: 1.5),
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(30),
-                          borderSide: BorderSide(color: Colors.white, width: 1.5),
+                          borderSide:
+                              BorderSide(color: Colors.white, width: 1.5),
                         ),
-                        contentPadding: EdgeInsets.symmetric(vertical: 15, horizontal: 20),
+                        contentPadding:
+                            EdgeInsets.symmetric(vertical: 15, horizontal: 20),
                       ),
                       style: TextStyle(color: Colors.white),
                       cursorColor: Colors.white,
                     ),
                     Divider(color: Colors.transparent),
-                    
+
                     // Cover Image
                     GestureDetector(
                       onTap: () {
                         // Play first song if available
                         if (_songs.isNotEmpty) {
-                          final data = _songs.first.data() as Map<String, dynamic>;
-                          final metadata = data['metadata'] as Map<String, dynamic>?;
-                          
+                          final data =
+                              _songs.first.data() as Map<String, dynamic>;
+                          final metadata =
+                              data['metadata'] as Map<String, dynamic>?;
+
                           final songTitle = metadata?['name'] ?? 'Unknown Song';
                           final artist = data['artist'] ?? 'Unknown Artist';
                           final musicFileUrl = data['musicFileUrl'] ?? '';
-                          
+
                           String imageUrl = _coverImageUrl ?? '';
-                          
-                          Provider.of<MusicPlayerProvider>(context, listen: false).playSong(
+
+                          Provider.of<MusicPlayerProvider>(context,
+                                  listen: false)
+                              .playSong(
                             songTitle,
                             artist,
                             imageUrl,
@@ -248,34 +306,40 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                       child: Container(
                         height: 250,
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(30),
-                          boxShadow: [
-                            BoxShadow(color: Colors.blueAccent, blurRadius: 10,),
-                          ]
-                        ),
+                            borderRadius: BorderRadius.circular(30),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.blueAccent,
+                                blurRadius: 10,
+                              ),
+                            ]),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(30),
-                          child: _coverImageUrl != null && _coverImageUrl!.isNotEmpty
+                          child: _coverImageUrl != null &&
+                                  _coverImageUrl!.isNotEmpty
                               ? Image.network(
                                   _coverImageUrl!,
                                   fit: BoxFit.cover,
                                   errorBuilder: (context, error, stackTrace) {
-                                    return Image.asset('lib/assets/tame.jpg', fit: BoxFit.cover);
+                                    return Image.asset('lib/assets/tame.jpg',
+                                        fit: BoxFit.cover);
                                   },
                                 )
-                              : Image.asset('lib/assets/tame.jpg', fit: BoxFit.cover),
+                              : Image.asset('lib/assets/tame.jpg',
+                                  fit: BoxFit.cover),
                         ),
                       ),
                     ),
-                    
+
                     SizedBox(height: 20),
-                    
+
                     // Playback Controls
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         IconButton(
-                          icon: Icon(Icons.skip_previous, color: Colors.white, size: 40),
+                          icon: Icon(Icons.skip_previous,
+                              color: Colors.white, size: 40),
                           onPressed: () {
                             // Handle previous action
                           },
@@ -294,20 +358,27 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                             ],
                           ),
                           child: IconButton(
-                            icon: Icon(Icons.play_arrow, color: Colors.blue, size: 50),
+                            icon: Icon(Icons.play_arrow,
+                                color: Colors.blue, size: 50),
                             onPressed: () {
                               // Play first song if available
                               if (_songs.isNotEmpty) {
-                                final data = _songs.first.data() as Map<String, dynamic>;
-                                final metadata = data['metadata'] as Map<String, dynamic>?;
-                                
-                                final songTitle = metadata?['name'] ?? 'Unknown Song';
-                                final artist = data['artist'] ?? 'Unknown Artist';
+                                final data =
+                                    _songs.first.data() as Map<String, dynamic>;
+                                final metadata =
+                                    data['metadata'] as Map<String, dynamic>?;
+
+                                final songTitle =
+                                    metadata?['name'] ?? 'Unknown Song';
+                                final artist =
+                                    data['artist'] ?? 'Unknown Artist';
                                 final musicFileUrl = data['musicFileUrl'] ?? '';
-                                
+
                                 String imageUrl = _coverImageUrl ?? '';
-                                
-                                Provider.of<MusicPlayerProvider>(context, listen: false).playSong(
+
+                                Provider.of<MusicPlayerProvider>(context,
+                                        listen: false)
+                                    .playSong(
                                   songTitle,
                                   artist,
                                   imageUrl,
@@ -319,17 +390,19 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                         ),
                         SizedBox(width: 20),
                         IconButton(
-                          icon: Icon(Icons.skip_next, color: Colors.white, size: 40),
+                          icon: Icon(Icons.skip_next,
+                              color: Colors.white, size: 40),
                           onPressed: () {
                             // Handle next action
                           },
                         ),
                       ],
                     ),
-                    
+
                     // Username row
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 4),
                       child: Row(
                         children: [
                           CircleAvatar(
@@ -339,15 +412,19 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                               future: FirebaseAuth.instance.currentUser != null
                                   ? FirebaseFirestore.instance
                                       .collection('users')
-                                      .doc(FirebaseAuth.instance.currentUser!.uid)
+                                      .doc(FirebaseAuth
+                                          .instance.currentUser!.uid)
                                       .get()
                                   : null,
                               builder: (context, snapshot) {
                                 String initial = 'A';
                                 if (snapshot.hasData && snapshot.data != null) {
-                                  final userData = snapshot.data!.data() as Map<String, dynamic>?;
+                                  final userData = snapshot.data!.data()
+                                      as Map<String, dynamic>?;
                                   final username = userData?['username'] ?? '';
-                                  initial = username.isNotEmpty ? username[0].toUpperCase() : 'A';
+                                  initial = username.isNotEmpty
+                                      ? username[0].toUpperCase()
+                                      : 'A';
                                 }
                                 return Text(
                                   initial,
@@ -371,8 +448,12 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                             builder: (context, snapshot) {
                               String username = 'User';
                               if (snapshot.hasData && snapshot.data != null) {
-                                final userData = snapshot.data!.data() as Map<String, dynamic>?;
-                                username = userData?['username'] ?? FirebaseAuth.instance.currentUser?.displayName ?? 'User';
+                                final userData = snapshot.data!.data()
+                                    as Map<String, dynamic>?;
+                                username = userData?['username'] ??
+                                    FirebaseAuth
+                                        .instance.currentUser?.displayName ??
+                                    'User';
                               }
                               return Text(
                                 username,
@@ -387,7 +468,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                         ],
                       ),
                     ),
-                    
+
                     // Playlist Name Header
                     Row(
                       children: [
@@ -403,7 +484,13 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                           ),
                         ),
                         Spacer(),
-                        Icon(Icons.share, color: Colors.white,)
+                        IconButton(
+                          icon: Icon(
+                            Icons.share,
+                            color: Colors.white,
+                          ),
+                          onPressed: () => _sharePlaylistLink(),
+                        )
                       ],
                     ),
                     Row(
@@ -421,7 +508,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                       ],
                     ),
                     SizedBox(height: 10),
-                    
+
                     // Add a song button
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16.0),
@@ -442,7 +529,8 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                 color: Colors.grey[800],
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: Icon(Icons.add, color: Colors.white, size: 30),
+                              child: Icon(Icons.add,
+                                  color: Colors.white, size: 30),
                             ),
                             SizedBox(width: 12),
                             Text(
@@ -457,7 +545,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                       ),
                     ),
                     SizedBox(height: 20),
-                    
+
                     // Songs List
                     _songs.isEmpty
                         ? Padding(
@@ -465,7 +553,8 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                             child: Center(
                               child: Text(
                                 'No songs in this playlist yet. Add some songs!',
-                                style: TextStyle(color: Colors.white, fontSize: 16),
+                                style: TextStyle(
+                                    color: Colors.white, fontSize: 16),
                                 textAlign: TextAlign.center,
                               ),
                             ),
@@ -475,20 +564,24 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                             physics: NeverScrollableScrollPhysics(),
                             itemCount: _songs.length,
                             itemBuilder: (context, index) {
-                              final data = _songs[index].data() as Map<String, dynamic>;
-                              final metadata = data['metadata'] as Map<String, dynamic>?;
-                              
+                              final data =
+                                  _songs[index].data() as Map<String, dynamic>;
+                              final metadata =
+                                  data['metadata'] as Map<String, dynamic>?;
+
                               // Extract song details
-                              final songTitle = metadata?['name'] ?? 'Unknown Song';
+                              final songTitle =
+                                  metadata?['name'] ?? 'Unknown Song';
                               final artist = data['artist'] ?? 'Unknown Artist';
                               final musicFileUrl = data['musicFileUrl'] ?? '';
-                              
+
                               // Get image URL
                               String imageUrl = metadata?['image'] ?? '';
                               if (imageUrl.startsWith('ipfs://')) {
-                                imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+                                imageUrl = imageUrl.replaceFirst(
+                                    'ipfs://', 'https://ipfs.io/ipfs/');
                               }
-                              
+
                               return ListTile(
                                 leading: ClipRRect(
                                   borderRadius: BorderRadius.circular(8),
@@ -498,12 +591,14 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                           width: 50,
                                           height: 50,
                                           fit: BoxFit.cover,
-                                          errorBuilder: (context, error, stackTrace) {
+                                          errorBuilder:
+                                              (context, error, stackTrace) {
                                             return Container(
                                               width: 50,
                                               height: 50,
                                               color: Colors.grey[800],
-                                              child: Icon(Icons.music_note, color: Colors.white),
+                                              child: Icon(Icons.music_note,
+                                                  color: Colors.white),
                                             );
                                           },
                                         )
@@ -511,37 +606,46 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                           width: 50,
                                           height: 50,
                                           color: Colors.grey[800],
-                                          child: Icon(Icons.music_note, color: Colors.white),
+                                          child: Icon(Icons.music_note,
+                                              color: Colors.white),
                                         ),
                                 ),
                                 title: Text(
                                   songTitle,
-                                  style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.white),
                                 ),
                                 subtitle: Text(
                                   artist,
                                   style: TextStyle(color: Colors.grey[400]),
                                 ),
                                 trailing: IconButton(
-                                  icon: Icon(Icons.play_arrow, color: Colors.blue, size: 30),
+                                  icon: Icon(Icons.play_arrow,
+                                      color: Colors.blue, size: 30),
                                   onPressed: () {
                                     // Play the song
-                                    Provider.of<MusicPlayerProvider>(context, listen: false).playSong(
-                                      songTitle,
-                                      artist,
-                                      imageUrl,
-                                      musicFileUrl,
-                                    );
+
+                                    final generatedId = DateTime.now()
+                                        .millisecondsSinceEpoch
+                                        .toString();
+
+                                    Provider.of<MusicPlayerProvider>(context,
+                                            listen: false)
+                                        .playSong(songTitle, artist, imageUrl,
+                                            musicFileUrl,
+                                            songId: generatedId);
                                   },
                                 ),
                               );
                             },
                           ),
-                    
+
                     // Suggested Songs Header (only show if we have songs in the playlist)
                     if (_songs.isNotEmpty) ...[
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16.0, vertical: 10),
                         child: Text(
                           'Suggested Songs',
                           style: TextStyle(
@@ -551,7 +655,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                           ),
                         ),
                       ),
-                      
+
                       // Suggested Songs from Firebase
                       FutureBuilder<QuerySnapshot>(
                         future: FirebaseFirestore.instance
@@ -560,24 +664,32 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                             .get(),
                         builder: (context, snapshot) {
                           if (!snapshot.hasData) {
-                            return SizedBox(height: 100, child: Center(child: CircularProgressIndicator()));
+                            return SizedBox(
+                                height: 100,
+                                child:
+                                    Center(child: CircularProgressIndicator()));
                           }
-                          
+
                           final suggestedSongs = snapshot.data!.docs;
-                          
+
                           return Column(
-                            children: List.generate(suggestedSongs.length, (index) {
-                              final data = suggestedSongs[index].data() as Map<String, dynamic>;
-                              final metadata = data['metadata'] as Map<String, dynamic>?;
-                              
-                              final songTitle = metadata?['name'] ?? 'Unknown Song';
+                            children:
+                                List.generate(suggestedSongs.length, (index) {
+                              final data = suggestedSongs[index].data()
+                                  as Map<String, dynamic>;
+                              final metadata =
+                                  data['metadata'] as Map<String, dynamic>?;
+
+                              final songTitle =
+                                  metadata?['name'] ?? 'Unknown Song';
                               final artist = data['artist'] ?? 'Unknown Artist';
-                              
+
                               String imageUrl = metadata?['image'] ?? '';
                               if (imageUrl.startsWith('ipfs://')) {
-                                imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+                                imageUrl = imageUrl.replaceFirst(
+                                    'ipfs://', 'https://ipfs.io/ipfs/');
                               }
-                              
+
                               return ListTile(
                                 leading: ClipRRect(
                                   borderRadius: BorderRadius.circular(8),
@@ -587,7 +699,8 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                           width: 50,
                                           height: 50,
                                           fit: BoxFit.cover,
-                                          errorBuilder: (context, error, stackTrace) {
+                                          errorBuilder:
+                                              (context, error, stackTrace) {
                                             return Image.asset(
                                               'lib/assets/am.jpg',
                                               width: 50,
@@ -605,7 +718,9 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                 ),
                                 title: Text(
                                   songTitle,
-                                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold),
                                 ),
                                 subtitle: Text(
                                   artist,
@@ -635,11 +750,12 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
             ),
     );
   }
-  
+
   // Helper method to show song browser (simplified for this example)
-  Future<List<Map<String, dynamic>>?> _showSongBrowser(BuildContext context) async {
+  Future<List<Map<String, dynamic>>?> _showSongBrowser(
+      BuildContext context) async {
     List<Map<String, dynamic>>? selectedSongs;
-    
+
     await showModalBottomSheet(
       context: context,
       backgroundColor: Colors.grey[900],
@@ -665,32 +781,40 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
               SizedBox(height: 16),
               Expanded(
                 child: FutureBuilder<QuerySnapshot>(
-                  future: FirebaseFirestore.instance.collection('nfts').limit(15).get(),
+                  future: FirebaseFirestore.instance
+                      .collection('nfts')
+                      .limit(15)
+                      .get(),
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
                       return Center(child: CircularProgressIndicator());
                     }
-                    
+
                     if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                      return Center(child: Text("No songs found", style: TextStyle(color: Colors.white)));
+                      return Center(
+                          child: Text("No songs found",
+                              style: TextStyle(color: Colors.white)));
                     }
-                    
+
                     final songs = snapshot.data!.docs;
-                    
+
                     return ListView.builder(
                       itemCount: songs.length,
                       itemBuilder: (context, index) {
-                        final data = songs[index].data() as Map<String, dynamic>;
-                        final metadata = data['metadata'] as Map<String, dynamic>?;
-                        
+                        final data =
+                            songs[index].data() as Map<String, dynamic>;
+                        final metadata =
+                            data['metadata'] as Map<String, dynamic>?;
+
                         final songTitle = metadata?['name'] ?? 'Unknown Song';
                         final artist = data['artist'] ?? 'Unknown Artist';
-                        
+
                         String imageUrl = metadata?['image'] ?? '';
                         if (imageUrl.startsWith('ipfs://')) {
-                          imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+                          imageUrl = imageUrl.replaceFirst(
+                              'ipfs://', 'https://ipfs.io/ipfs/');
                         }
-                        
+
                         return ListTile(
                           leading: ClipRRect(
                             borderRadius: BorderRadius.circular(8),
@@ -705,7 +829,8 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                         width: 50,
                                         height: 50,
                                         color: Colors.grey[800],
-                                        child: Icon(Icons.music_note, color: Colors.white),
+                                        child: Icon(Icons.music_note,
+                                            color: Colors.white),
                                       );
                                     },
                                   )
@@ -713,7 +838,8 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                     width: 50,
                                     height: 50,
                                     color: Colors.grey[800],
-                                    child: Icon(Icons.music_note, color: Colors.white),
+                                    child: Icon(Icons.music_note,
+                                        color: Colors.white),
                                   ),
                           ),
                           title: Text(
@@ -726,9 +852,11 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                           ),
                           onTap: () {
                             // Set selected song and close
-                            selectedSongs = [{
-                              'id': songs[index].id,
-                            }];
+                            selectedSongs = [
+                              {
+                                'id': songs[index].id,
+                              }
+                            ];
                             Navigator.pop(context);
                           },
                         );
@@ -742,7 +870,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
         );
       },
     );
-    
+
     return selectedSongs;
   }
 }
