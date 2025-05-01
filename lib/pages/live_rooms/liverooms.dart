@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:websonix/pages/live_rooms/live_stream_screen.dart';
 
 class InteractiveRoomsScreen extends StatefulWidget {
   const InteractiveRoomsScreen({super.key});
@@ -17,70 +18,75 @@ class _InteractiveRoomsScreenState extends State<InteractiveRoomsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF1E102A),
-      body: SingleChildScrollView(
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Header
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      "Interactive Rooms",
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Header
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    "Interactive Rooms",
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.close, color: Colors.white),
-                      onPressed: () {
-                        Navigator.pop(context);
-                      },
-                    )
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white),
+                    onPressed: () {
+                      Navigator.pop(context);
+                    },
+                  )
+                ],
+              ),
+      
+              const SizedBox(height: 16),
+      
+              // Tabs
+              Row(
+                children: [
+                  GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        isUpcomingSelected = true;
+                      });
+                    },
+                    child: _buildTabButton("Upcoming", isUpcomingSelected),
+                  ),
+                  const SizedBox(width: 10),
+                  GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        isUpcomingSelected = false;
+                      });
+                    },
+                    child: _buildTabButton("Ongoing", !isUpcomingSelected),
+                  ),
+                ],
+              ),
+      
+              const SizedBox(height: 24),
+              
+              // Content in Expanded to make it scrollable and sized properly
+              Expanded(
+                child: ListView(
+                  children: [
+                    // Artists
+                    _buildSection("Artists", roomList),
+                    
+                    const SizedBox(height: 24),
+                    
+                    // SuperFans
+                    _buildSection("SuperFans", roomList),
                   ],
                 ),
-        
-                const SizedBox(height: 16),
-        
-                // Tabs
-                Row(
-                  children: [
-                    GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          isUpcomingSelected = true;
-                        });
-                      },
-                      child: _buildTabButton("Upcoming", isUpcomingSelected),
-                    ),
-                    const SizedBox(width: 10),
-                    GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          isUpcomingSelected = false;
-                        });
-                      },
-                      child: _buildTabButton("Ongoing", !isUpcomingSelected),
-                    ),
-                  ],
-                ),
-        
-                const SizedBox(height: 24),
-        
-                // Artists
-                _buildSection("Artists", roomList),
-        
-                const SizedBox(height: 24),
-        
-                // SuperFans
-                _buildSection("SuperFans", roomList),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -98,41 +104,40 @@ class _InteractiveRoomsScreenState extends State<InteractiveRoomsScreen> {
       ),
       child: Text(
         title,
-        style: TextStyle(
+        style: const TextStyle(
           color: Colors.white,
           fontWeight: FontWeight.bold,
         ),
       ),
     );
   }
-Widget _buildSection(String title, List<String> items) {
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      // Title Row
-      Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-          const Text(
-            "View all",
-            style: TextStyle(color: Colors.white70),
-          ),
-        ],
-      ),
-      const SizedBox(height: 12),
 
-      // Fixed height Grid
-      SizedBox(
-        height: 440, // Adjust based on tile size
-        child: GridView.builder(
+  Widget _buildSection(String title, List<String> items) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Title Row
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+            const Text(
+              "View all",
+              style: TextStyle(color: Colors.white70),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        // Responsive Grid layout
+        GridView.builder(
           physics: const NeverScrollableScrollPhysics(),
           shrinkWrap: true,
           itemCount: items.length,
@@ -146,10 +151,9 @@ Widget _buildSection(String title, List<String> items) {
             return _buildRoomCard(items[index]);
           },
         ),
-      ),
-    ],
-  );
-}
+      ],
+    );
+  }
 
   Widget _buildRoomCard(String name) {
     return Container(
@@ -159,27 +163,29 @@ Widget _buildSection(String title, List<String> items) {
       ),
       child: Column(
         children: [
-          Stack(
-            children: [
-              ClipRRect(
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(16)),
-                child: Image.asset(
-                  'lib/assets/interact/rooms.jpeg', // Replace with your image
-                  height: 100,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
+          Expanded(
+            flex: 3,
+            child: Stack(
+              children: [
+                ClipRRect(
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(16)),
+                  child: Image.asset(
+                    'lib/assets/interact/rooms.jpeg',
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                  ),
                 ),
-              ),
-              const Positioned(
-                top: 8,
-                right: 8,
-                child: Text(
-                  "35min ago",
-                  style: TextStyle(color: Colors.white, fontSize: 10),
+                const Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Text(
+                    "35min ago",
+                    style: TextStyle(color: Colors.white, fontSize: 10),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           Text(
@@ -187,17 +193,28 @@ Widget _buildSection(String title, List<String> items) {
             style: const TextStyle(color: Colors.white, fontSize: 14),
           ),
           const SizedBox(height: 4),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF7A45E5),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8.0),
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF7A45E5),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                minimumSize: const Size(80, 30),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const LiveStreamScreen(),
+                  ),
+                );
+              },
+              child: const Text("Join"),
             ),
-            onPressed: () {},
-            child: const Text("Join"),
           ),
         ],
       ),

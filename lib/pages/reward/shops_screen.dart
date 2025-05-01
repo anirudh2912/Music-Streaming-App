@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 class ShopsScreen extends StatefulWidget {
@@ -10,14 +12,183 @@ class ShopsScreen extends StatefulWidget {
 class _ShopsScreenState extends State<ShopsScreen> {
   @override
   Widget build(BuildContext context) {
-    // We need to constrain the GridView with a fixed height
     return SizedBox(
-      height: MediaQuery.of(context).size.height - 230, // Adjust this value based on your UI
+      height: MediaQuery.of(context).size.height - 230,
       child: Padding(
         padding: const EdgeInsets.all(8.0),
         child: ProductGrid(products: dummyProducts),
       ),
     );
+  }
+}
+
+class CouponUtil {
+  static Future<void> handleCouponRedeem(BuildContext context, ProductModel product) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please log in to redeem coupons'))
+      );
+      return;
+    }
+
+    // Show enhanced dialog with coupon details
+    bool confirm = await showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.black,
+        title: Text(
+          '${product.brandName} Coupon',
+          style: const TextStyle(color: Colors.white),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Do you want to redeem the ${product.name} coupon for ${product.bitcoinCost} coins?',
+                style: const TextStyle(color: Colors.white),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'Coupon Details:',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade900,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.grey.shade700),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Your Coupon Code:',
+                      style: TextStyle(color: Colors.white70),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.black,
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: Colors.grey.shade600),
+                      ),
+                      child: SelectableText(
+                        product.couponCode,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                          letterSpacing: 1.5,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Valid until: 31/12/2025',
+                      style: TextStyle(color: Colors.white70),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Redeem this coupon on the official ${product.brandName} website or at any of their retail stores.',
+                style: const TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel', style: TextStyle(color: Colors.white)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Redeem Now', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    ) ?? false;
+
+    if (!confirm) return;
+
+    try {
+      // Get user's current coins
+      final userDoc = await FirebaseFirestore.instance
+        .collection('coins')
+        .doc(user.email)
+        .get();
+
+      if (!userDoc.exists) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('User account not found'))
+        );
+        return;
+      }
+
+      int currentCoins = userDoc.get('coins') ?? 0;
+
+      // Check if user has enough coins
+      if (currentCoins < product.bitcoinCost) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Not enough coins to redeem this coupon'))
+        );
+        return;
+      }
+
+      // Deduct coins and update Firebase
+      await FirebaseFirestore.instance
+        .collection('coins')
+        .doc(user.email)
+        .update({
+          'coins': currentCoins - product.bitcoinCost
+        });
+
+      // Store coupon details in the user's coupons subcollection
+      await FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.email)
+        .collection('coupons')
+        .add({
+          'brandName': product.brandName,
+          'couponName': product.name,
+          'cost': product.bitcoinCost,
+          'couponCode': product.couponCode,
+          'redeemDate': FieldValue.serverTimestamp(),
+          'expiryDate': '31/12/2025',
+          'isUsed': false,
+        });
+
+      // Also keep the redemption in the main coupons collection (optional)
+      await FirebaseFirestore.instance
+        .collection('couponRedemptions')
+        .add({
+          'userId': user.email,
+          'brandName': product.brandName,
+          'couponName': product.name,
+          'couponCode': product.couponCode,
+          'cost': product.bitcoinCost,
+          'redeemDate': FieldValue.serverTimestamp(),
+        });
+
+      // Show success message
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Successfully redeemed ${product.brandName} coupon! Check your coupons section.'))
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: ${e.toString()}'))
+      );
+    }
   }
 }
 
@@ -51,7 +222,6 @@ class ProductGrid extends StatelessWidget {
   }
 }
 
-// Reusable Product Card Component
 class ProductCard extends StatelessWidget {
   final ProductModel product;
   
@@ -104,7 +274,7 @@ class ProductCard extends StatelessWidget {
                 // Discount Label
                 Positioned(
                   left: 0,
-                  top: 8, // Fixed position
+                  top: 8,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
@@ -134,8 +304,18 @@ class ProductCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Add brand name display
                 Text(
-                  product.name, // Use dynamic product name
+                  product.brandName,
+                  style: const TextStyle(
+                    color: Colors.grey,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  product.name,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 14,
@@ -143,30 +323,32 @@ class ProductCard extends StatelessWidget {
                 ),
                 
                 const SizedBox(height: 8),
-                // Bitcoin Cost Button
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  decoration: BoxDecoration(
-                    color: Colors.black,
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(color: Colors.grey.shade700),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      // Use placeholder icon instead of asset to avoid errors
-                      Image.asset('lib/assets/coin_logo.png', width: 20, height: 20),
-                      const SizedBox(width: 4),
-                      Text(
-                        product.bitcoinCost.toString(),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600, 
-                          fontSize: 15, 
-                          color: Colors.white
+                // Coupon Cost Button
+                InkWell(
+                  onTap: () => CouponUtil.handleCouponRedeem(context, product),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.black,
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(color: Colors.grey.shade700),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Image.asset('lib/assets/coin_logo.png', width: 20, height: 20),
+                        const SizedBox(width: 4),
+                        Text(
+                          product.bitcoinCost.toString(),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600, 
+                            fontSize: 15, 
+                            color: Colors.white
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -178,57 +360,73 @@ class ProductCard extends StatelessWidget {
   }
 }
 
-// Updated Product Model with name field
+// Updated Product Model with brand name and coupon code
 class ProductModel {
   final String name;
+  final String brandName;
   final String imageUrl;
   final int discountPercentage;
   final int bitcoinCost;
+  final String couponCode;
 
   ProductModel({
     required this.name,
+    required this.brandName,
     required this.imageUrl,
     required this.discountPercentage,
     required this.bitcoinCost,
+    required this.couponCode,
   });
 }
 
-// Updated Dummy Product Data with names
+// Updated Dummy Product Data with hardcoded brand names and coupon codes
 final List<ProductModel> dummyProducts = [
   ProductModel(
     name: 'Classic T-Shirt',
-    imageUrl: 'lib/assets/tshirt1.png', // Changed back to original path
+    brandName: 'Nike',
+    imageUrl: 'lib/assets/tshirt1.png', 
     discountPercentage: 20,
     bitcoinCost: 10,
+    couponCode: 'NIKE-20OFF2025',
   ),
   ProductModel(
     name: 'Graphic T-Shirt',
+    brandName: 'Adidas',
     imageUrl: 'lib/assets/tshirt2.png',
     discountPercentage: 15,
     bitcoinCost: 12,
+    couponCode: 'ADIDAS-15DEAL',
   ),
   ProductModel(
     name: 'V-Neck T-Shirt',
+    brandName: 'Puma',
     imageUrl: 'lib/assets/tshirt3.png',
     discountPercentage: 25,
     bitcoinCost: 8,
+    couponCode: 'PUMA-SAVE25',
   ),
   ProductModel(
     name: 'Polo Shirt',
+    brandName: 'Lacoste',
     imageUrl: 'lib/assets/tshirt1.png',
     discountPercentage: 10,
     bitcoinCost: 15,
+    couponCode: 'LACOSTE-POLO10',
   ),
   ProductModel(
     name: 'Long Sleeve',
+    brandName: 'Under Armour',
     imageUrl: 'lib/assets/tshirt2.png',
     discountPercentage: 30,
     bitcoinCost: 9,
+    couponCode: 'UA-SLEEVE30',
   ),
   ProductModel(
     name: 'Casual Shirt',
+    brandName: 'H&M',
     imageUrl: 'lib/assets/tshirt3.png',
     discountPercentage: 20,
     bitcoinCost: 11,
+    couponCode: 'HM-CASUAL20',
   ),
 ];
