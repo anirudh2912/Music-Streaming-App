@@ -1,4 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:websonix/pages/live_rooms/gifts_screen.dart';
+import 'package:websonix/pages/live_rooms/superchat_screen.dart';
+
+// Gift model
+class SentGift {
+  final String senderName;
+  final String icon;
+  final int coins;
+  final String avatarText;
+  final Color avatarColor;
+
+  SentGift({
+    required this.senderName,
+    required this.icon,
+    required this.coins,
+    required this.avatarText,
+    required this.avatarColor,
+  });
+}
 
 // Chat message model
 class ChatMessage {
@@ -52,14 +71,19 @@ class LiveStreamScreen extends StatefulWidget {
 class _LiveStreamScreenState extends State<LiveStreamScreen> {
   // Current view - main, chat, or gift
   String _currentView = 'main';
-  
+
   // Text controller for chat
   final TextEditingController _chatController = TextEditingController();
-  
+
   // List of chat messages
   final List<ChatMessage> _chatMessages = [];
 
+  final List<SentGift> _activeSentGifts = [];
+
   final List<Superchat> _activeSuperchats = [];
+
+  // User's coin balance
+  int _coinBalance = 200;
 
   // List of available gifts
   final List<Gift> _gifts = [
@@ -79,7 +103,8 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
 
   // Superchat controller
   final TextEditingController _superchatController = TextEditingController();
-  final TextEditingController _superchatAmountController = TextEditingController();
+  final TextEditingController _superchatAmountController =
+      TextEditingController();
 
   @override
   void dispose() {
@@ -89,12 +114,38 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
     super.dispose();
   }
 
+  void _openSuperchatList() {
+  Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (context) => SuperchatScreen(
+        superchats: _activeSuperchats,
+        onAddSuperchat: _showSuperchatDialog,
+      ),
+    ),
+  );
+}
+
+void _openGiftsList() {
+  Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (context) => GiftsScreen(
+        gifts: _activeSentGifts,
+        onSendGift: () {
+          Navigator.pop(context);
+          setState(() {
+            _currentView = 'gift';
+          });
+        },
+      ),
+    ),
+  );
+}
+
   @override
   Widget build(BuildContext context) {
     // Get screen width to calculate desired video height
     final screenWidth = MediaQuery.of(context).size.width;
-    // Set video height to be slightly less than width for rectangular aspect ratio
-    final videoHeight = screenWidth * 0.75; // 3:4 aspect ratio
+    final videoHeight = screenWidth * 0.75;
 
     return SafeArea(
       child: Scaffold(
@@ -115,13 +166,14 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
                     'lib/assets/arijit.png',
                     fit: BoxFit.cover,
                   ),
-                  
+
                   // Overlay elements on top of video
                   Positioned(
                     top: 12,
                     left: 12,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
                         color: Colors.pink,
                         borderRadius: BorderRadius.circular(4),
@@ -136,7 +188,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
                       ),
                     ),
                   ),
-                  
+
                   // Play button overlay
                   Center(
                     child: Container(
@@ -153,7 +205,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
                       ),
                     ),
                   ),
-                  
+
                   // Video controls at bottom-right
                   const Positioned(
                     right: 12,
@@ -175,350 +227,485 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
                       children: [
                         Icon(Icons.visibility, color: Colors.white, size: 16),
                         SizedBox(width: 4),
-                        Text('14k view', style: TextStyle(color: Colors.white, fontSize: 12)),
+                        Text('14k view',
+                            style:
+                                TextStyle(color: Colors.white, fontSize: 12)),
                       ],
                     ),
                   ),
                 ],
               ),
             ),
-            
+
             // Chat overlay or gift overlay shown below video
-            if (_currentView == 'chat')
-              Expanded(child: _buildChatOverlay()),
-              
+            if (_currentView == 'chat') Expanded(child: _buildChatOverlay()),
+
             // Show gift overlay if in gift view
-            if (_currentView == 'gift')
-              Expanded(child: _buildGiftOverlay()),
-              
+            if (_currentView == 'gift') Expanded(child: _buildGiftOverlay()),
+
             // Show stream info only in main view or when enough space is available
-            if (_currentView == 'main')
-              _buildStreamInfoSection(),
+            if (_currentView == 'main') _buildStreamInfoSection(),
           ],
         ),
       ),
     );
   }
-  
+
   // Stream info section with chat input
   Widget _buildStreamInfoSection() {
-  return Expanded(
-    child: Column(
-      children: [
-        // Stream info container with stream details
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Arijit Singh',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 18,
-                    ),
-                  ),
-                  ElevatedButton(
-                    onPressed: () {},
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.black,
-                      side: const BorderSide(color: Colors.white),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
+    return Expanded(
+      child: Column(
+        children: [
+          // Stream info container with stream details
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Arijit Singh',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
                       ),
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     ),
-                    child: const Text('Share', style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Join Arijit Singh for an unforgettable live session filled with soulful melodies, personal stories ...',
-                style: TextStyle(color: Colors.grey, fontSize: 12),
-              ),
-              
-              const SizedBox(height: 12),
-              
-              // Interaction buttons
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _buildInteractionButton(
-                    image: 'lib/assets/super_chat.png',
-                    text: 'Superchat',
-                    onTap: () => _showSuperchatDialog(),
-                  ),
-                  _buildInteractionButton(
-                    image: 'lib/assets/chat.png',
-                    text: 'Chat',
-                    onTap: () {
-                      setState(() {
-                        _currentView = _currentView == 'chat' ? 'main' : 'chat';
-                      });
-                    },
-                  ),
-                  _buildInteractionButton(
-                    image: 'lib/assets/gift.png',
-                    text: 'Gift',
-                    onTap: () {
-                      setState(() {
-                        _currentView = _currentView == 'gift' ? 'main' : 'gift';
-                      });
-                    },
-                  ),
-                ],
-              ),
-            ],
+                    ElevatedButton(
+                      onPressed: () {},
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.black,
+                        side: const BorderSide(color: Colors.white),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                      ),
+                      child: const Text(
+                        'Share',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Join Arijit Singh for an unforgettable live session filled with soulful melodies, personal stories ...',
+                  style: TextStyle(color: Colors.grey, fontSize: 12),
+                ),
+
+                const SizedBox(height: 12),
+
+                // Interaction buttons
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    _buildInteractionButton(
+                      image: 'lib/assets/super_chat.png',
+                      text: 'Superchat',
+                      onTap: () => _openSuperchatList(),
+                    ),
+                    _buildInteractionButton(
+                      image: 'lib/assets/chat.png',
+                      text: 'Chat',
+                      onTap: () {
+                        setState(() {
+                          _currentView =
+                              _currentView == 'chat' ? 'main' : 'chat';
+                        });
+                      },
+                    ),
+                    _buildInteractionButton(
+                      image: 'lib/assets/gift.png',
+                      text: 'Gift',
+                      onTap: () => _openGiftsList(),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
-        
-        const Spacer(),
-        
-        // Chat input field - fixed at the bottom
-        Container(
-          padding: const EdgeInsets.all(16),
-          color: Colors.black,
-          child: Row(
-            children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  height: 45,
-                  decoration: BoxDecoration(
-                    color: Colors.grey[900],
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _chatController,
-                          style: const TextStyle(color: Colors.white),
-                          decoration: const InputDecoration(
-                            hintText: 'Chat here',
-                            hintStyle: TextStyle(color: Colors.grey),
-                            border: InputBorder.none,
+
+          const Spacer(),
+
+          // Chat input field - fixed at the bottom
+          Container(
+            padding: const EdgeInsets.all(16),
+            color: Colors.black,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    height: 45,
+                    decoration: BoxDecoration(
+                      color: Colors.grey[900],
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _chatController,
+                            style: const TextStyle(color: Colors.white),
+                            decoration: const InputDecoration(
+                              hintText: 'Chat here',
+                              hintStyle: TextStyle(color: Colors.grey),
+                              border: InputBorder.none,
+                            ),
                           ),
                         ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.arrow_upward, color: Colors.grey),
-                        onPressed: _sendChatMessage,
-                      ),
-                      const SizedBox(width: 4),
-                      GestureDetector(
-                        onTap: () {
-                           
-                          },
-                        child: Image.asset(
-                          'lib/assets/smiley_sc.png',
-                          width: 24,
-                          height: 24,
+                        IconButton(
+                          icon: const Icon(Icons.arrow_upward,
+                              color: Colors.grey),
+                          onPressed: _sendChatMessage,
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      GestureDetector(
-                        onTap: () {
+                        const SizedBox(width: 4),
+                        GestureDetector(
+                          onTap: () {},
+                          child: Image.asset(
+                            'lib/assets/smiley_sc.png',
+                            width: 24,
+                            height: 24,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        GestureDetector(
+                          onTap: () {
                             setState(() {
-                              _currentView = _currentView == 'gift' ? 'main' : 'gift';
+                              _currentView =
+                                  _currentView == 'gift' ? 'main' : 'gift';
                             });
                           },
-                        child: Image.asset(
-                          'lib/assets/gift.png',
-                          width: 24,
-                          height: 24,
+                          child: Image.asset(
+                            'lib/assets/gift.png',
+                            width: 24,
+                            height: 24,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-
-  // Build Chat Overlay
-  Widget _buildChatOverlay() {
-  return Container(
-    color: Colors.white,
-    child: Column(
-      children: [
-        // Chat header
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          color: Colors.white,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Live Chat',
-                style: TextStyle(
-                  color: Colors.black,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.close, color: Colors.black),
-                onPressed: () {
-                  setState(() {
-                    _currentView = 'main';
-                  });
-                },
-              ),
-            ],
-          ),
-        ),
-        
-        // Dynamic Superchat banner
-        Container(
-          height: _activeSuperchats.isEmpty ? 0 : 60, // Hide if empty
-          color: Colors.white,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.start, 
-              children: [
-                // Map through active superchats - start from left
-                ..._activeSuperchats.map((superchat) => Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: _buildSuperchatBubble(
-                    CircleAvatar(
-                      backgroundColor: superchat.avatarColor,
-                      child: Text(superchat.avatarText),
+                        const SizedBox(width: 8),
+                      ],
                     ),
-                    superchat.amount.toStringAsFixed(2),
-                  ),
-                )),
-                
-                // Add superchat button
-                GestureDetector(
-                  onTap: _showSuperchatDialog,
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.grey),
-                    ),
-                    child: const Icon(Icons.add, color: Colors.grey, size: 20),
                   ),
                 ),
               ],
             ),
           ),
-        ),
+        ],
+      ),
+    );
+  }
 
-        Divider(color: Colors.grey[300]),
-        
-        // Chat messages
-        Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.all(8),
-            itemCount: _chatMessages.length,
-            reverse: true, // Show newest at the bottom
-            itemBuilder: (context, index) {
-              final reversedIndex = _chatMessages.length - 1 - index;
-              final message = _chatMessages[reversedIndex];
-              
-              if (message.isSuperchat) {
-                return _buildSuperchatMessage(message);
-              } else {
-                return _buildChatMessage(message);
-              }
-            },
-          ),
-        ),
-        
-        // Fixed chat input at bottom - Updated to match stream info section
-        Container(
-          padding: const EdgeInsets.all(16),
-          color: Colors.black,
-          child: Row(
-            children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  height: 45,
-                  decoration: BoxDecoration(
-                    color: Colors.grey[900],
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _chatController,
-                          style: const TextStyle(color: Colors.white),
-                          decoration: const InputDecoration(
-                            hintText: 'Chat here',
-                            hintStyle: TextStyle(color: Colors.grey),
-                            border: InputBorder.none,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.arrow_upward, color: Colors.grey),
-                        onPressed: _sendChatMessage,
-                      ),
-                      const SizedBox(width: 4),
-                      CircleAvatar(
-                        backgroundColor: Colors.amber,
-                        radius: 16,
-                        child: IconButton(
-                          padding: EdgeInsets.zero,
-                          icon: const Icon(Icons.emoji_emotions, color: Colors.black, size: 16),
-                          onPressed: () {}, // Add emoji selector
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      CircleAvatar(
-                        backgroundColor: Colors.purple,
-                        radius: 16,
-                        child: IconButton(
-                          padding: EdgeInsets.zero,
-                          icon: const Icon(Icons.card_giftcard, color: Colors.white, size: 16),
-                          onPressed: () {
-                            setState(() {
-                              _currentView = _currentView == 'gift' ? 'main' : 'gift';
-                            });
-                          },
-                        ),
-                      ),
-                    ],
+  // Build Chat Overlay
+  Widget _buildChatOverlay() {
+    return Container(
+      color: Colors.white,
+      child: Column(
+        children: [
+          // Chat header
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            color: Colors.white,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Live Chat',
+                  style: TextStyle(
+                    color: Colors.black,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
                   ),
                 ),
-              ),
+                IconButton(
+                  icon: const Icon(Icons.close, color: Colors.black, size: 20),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  onPressed: () {
+                    setState(() {
+                      _currentView = 'main';
+                    });
+                  },
+                ),
+              ],
+            ),
+          ),
+
+          // Compact Superchats section
+          // Compact Superchats section
+Container(
+  height: 32,
+  color: Colors.white,
+  child: Row(
+    children: [
+      // Label
+      Container(
+        padding: const EdgeInsets.only(left: 8),
+        child: const Text(
+          '💰',
+          style: TextStyle(fontSize: 14),
+        ),
+      ),
+      // Scrollable content
+      Expanded(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(
+              vertical: 2, horizontal: 4),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.start,
+            children: [
+              ..._activeSuperchats.map((superchat) => Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: _buildCompactSuperchatBubble(
+                      CircleAvatar(
+                        backgroundColor: superchat.avatarColor,
+                        radius: 10,
+                        child: Text(
+                          superchat.avatarText,
+                          style: const TextStyle(fontSize: 8),
+                        ),
+                      ),
+                      superchat.amount.toStringAsFixed(2),
+                    ),
+                  )),
             ],
           ),
         ),
-      ],
-    ),
-  );
-}
+      ),
+      // Add superchat button
+      GestureDetector(
+        onTap: _showSuperchatDialog,
+        child: Container(
+          margin: const EdgeInsets.only(left: 2),
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.amber),
+          ),
+          child: const Icon(Icons.add,
+              color: Colors.amber, size: 14),
+        ),
+      ),
+      const SizedBox(width: 8),
+    ],
+  ),
+),
+          // Compact Gifts section
+          if (_activeSentGifts.isNotEmpty)
+            Container(
+              // Increased height from 32 to 48 to give more room for gift content
+              height: 48,
+              color: Colors.white,
+              child: Row(
+                children: [
+                  // Label
+                  Container(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: const Text(
+                      '🎁',
+                      style: TextStyle(fontSize: 16), // Slightly larger emoji
+                    ),
+                  ),
+                  // Scrollable content
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      // Added more horizontal padding for better visibility
+                      padding: const EdgeInsets.symmetric(
+                          vertical: 4, horizontal: 6),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.start,
+                        children: () {
+                          final gifts = _activeSentGifts.toList();
+                          gifts.sort((a, b) => a.coins.compareTo(b.coins));
+                          return gifts
+                              .map<Widget>((gift) => Padding(
+                                    // Increased right padding between gift bubbles
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: _buildCompactGiftBubble(
+                                      CircleAvatar(
+                                        backgroundColor: gift.avatarColor,
+                                        // Increased radius for better visibility
+                                        radius: 12,
+                                        child: Text(
+                                          gift.avatarText,
+                                          style: const TextStyle(fontSize: 9),
+                                        ),
+                                      ),
+                                      gift.icon,
+                                      gift.coins.toString(),
+                                    ),
+                                  ))
+                              .toList();
+                        }(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
 
-  // Build Gift Overlay
+          // Only show divider if we have either section visible
+          if (_activeSuperchats.isNotEmpty || _activeSentGifts.isNotEmpty)
+            const Divider(height: 1, thickness: 1),
+
+          // Chat messages
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.all(8),
+              itemCount: _chatMessages.length,
+              reverse: true, // Show newest at the bottom
+              itemBuilder: (context, index) {
+                final reversedIndex = _chatMessages.length - 1 - index;
+                final message = _chatMessages[reversedIndex];
+
+                if (message.isSuperchat) {
+                  return _buildSuperchatMessage(message);
+                } else {
+                  return _buildChatMessage(message);
+                }
+              },
+            ),
+          ),
+
+          // Fixed chat input at bottom
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            color: Colors.black,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: Colors.grey[900],
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _chatController,
+                            style: const TextStyle(color: Colors.white),
+                            decoration: const InputDecoration(
+                              hintText: 'Chat here',
+                              hintStyle: TextStyle(color: Colors.grey),
+                              border: InputBorder.none,
+                              contentPadding: EdgeInsets.symmetric(vertical: 4),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.arrow_upward,
+                              color: Colors.grey, size: 18),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          onPressed: _sendChatMessage,
+                        ),
+                        const SizedBox(width: 4),
+                        CircleAvatar(
+                          backgroundColor: Colors.amber,
+                          radius: 14,
+                          child: IconButton(
+                            padding: EdgeInsets.zero,
+                            icon: const Icon(Icons.emoji_emotions,
+                                color: Colors.black, size: 14),
+                            onPressed: () {}, // Add emoji selector
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        CircleAvatar(
+                          backgroundColor: Colors.purple,
+                          radius: 14,
+                          child: IconButton(
+                            padding: EdgeInsets.zero,
+                            icon: const Icon(Icons.card_giftcard,
+                                color: Colors.white, size: 14),
+                            onPressed: () {
+                              setState(() {
+                                _currentView =
+                                    _currentView == 'gift' ? 'main' : 'gift';
+                              });
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+// Compact bubble builders
+  Widget _buildCompactSuperchatBubble(Widget avatar, String amount) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      decoration: BoxDecoration(
+        color: Colors.amber.shade100,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.amber),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          avatar,
+          const SizedBox(width: 2),
+          Text(
+            '\$$amount',
+            style: const TextStyle(
+              color: Colors.black,
+              fontWeight: FontWeight.bold,
+              fontSize: 10,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCompactGiftBubble(Widget avatar, String icon, String coins) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      decoration: BoxDecoration(
+        color: Colors.purple.shade100,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.purple),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          avatar,
+          const SizedBox(width: 2),
+          Text(
+            icon,
+            style: const TextStyle(
+              fontSize: 32,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildGiftOverlay() {
     return Container(
       color: Colors.white,
       child: Column(
         children: [
-          // Gift header
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             color: Colors.white,
@@ -534,25 +721,54 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
                 ),
                 Row(
                   children: [
-                    ElevatedButton.icon(
-                      onPressed: () {},
-                      icon: const Icon(Icons.currency_exchange, size: 16),
-                      label: const Text('Buy More'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.grey[200],
-                        foregroundColor: Colors.black,
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    // Show coin balance
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.shade100,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          Text(
+                            '$_coinBalance',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Image.asset(
+                            'lib/assets/coin.png',
+                            width: 16,
+                            height: 16,
+                          ),
+                        ],
                       ),
                     ),
-                    
+                    const SizedBox(width: 8),
+                    // Only show "Buy More" button when balance is 0
+                    if (_coinBalance == 0)
+                      ElevatedButton.icon(
+                        onPressed: () {
+                          setState(() {
+                            _coinBalance = 200; 
+                          });
+                        },
+                        icon: const Icon(Icons.currency_exchange, size: 16),
+                        label: const Text('Buy More'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.grey[200],
+                          foregroundColor: Colors.black,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                        ),
+                      ),
                   ],
                 ),
               ],
             ),
           ),
-        
-          
-          // Gift grid
           Expanded(
             child: GridView.builder(
               padding: const EdgeInsets.all(8),
@@ -569,8 +785,6 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
               },
             ),
           ),
-          
-          // Exit button at the bottom
           Padding(
             padding: const EdgeInsets.all(16.0),
             child: ElevatedButton(
@@ -584,10 +798,11 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
               ),
               onPressed: () {
                 setState(() {
-                  _currentView = 'main';
+                  _currentView = 'chat';
                 });
               },
-              child: const Text('CLOSE', style: TextStyle(fontWeight: FontWeight.bold)),
+              child: const Text('CLOSE',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
             ),
           ),
         ],
@@ -595,58 +810,70 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
     );
   }
 
-  // Superchat dialog
   void _showSuperchatDialog() {
     showDialog(
       context: context,
       builder: (context) {
-        return AlertDialog(
-          title: const Text('Send a Superchat'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: _superchatController,
-                decoration: const InputDecoration(
-                  hintText: 'Your special message',
-                  border: OutlineInputBorder(),
-                ),
-                maxLines: 3,
+        return SingleChildScrollView(
+          child: AlertDialog(
+            title:
+                const Text('Send a Superchat', style: TextStyle(fontSize: 16)),
+            contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            insetPadding:
+                const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+            content: SizedBox(
+              width: double.minPositive,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: _superchatController,
+                    decoration: const InputDecoration(
+                      hintText: 'Your special message',
+                      border: OutlineInputBorder(),
+                      contentPadding:
+                          EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    ),
+                    maxLines: 2,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _superchatAmountController,
+                    decoration: const InputDecoration(
+                      hintText: 'Amount (\$)',
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.attach_money),
+                      contentPadding:
+                          EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+                    ),
+                    keyboardType: TextInputType.number,
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _superchatAmountController,
-                decoration: const InputDecoration(
-                  hintText: 'Amount (\$)',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.attach_money),
-                ),
-                keyboardType: TextInputType.number,
+            ),
+            actionsPadding: const EdgeInsets.fromLTRB(0, 8, 8, 8),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  _sendSuperchat();
+                  Navigator.pop(context);
+                },
+                child: const Text('Send'),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                _sendSuperchat();
-                Navigator.pop(context);
-              },
-              child: const Text('Send'),
-            ),
-          ],
         );
       },
     );
   }
 
-  // Send normal chat message
   void _sendChatMessage() {
     if (_chatController.text.trim().isEmpty) return;
-    
+
     setState(() {
       _chatMessages.add(
         ChatMessage(
@@ -659,22 +886,27 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
     });
   }
 
-  // Send superchat
   void _sendSuperchat() {
-    if (_superchatController.text.trim().isEmpty || _superchatAmountController.text.trim().isEmpty) return;
-    
+    if (_superchatController.text.trim().isEmpty ||
+        _superchatAmountController.text.trim().isEmpty) return;
+
     double? amount = double.tryParse(_superchatAmountController.text.trim());
     if (amount == null) return;
-    
-    // Generate a random color for the avatar
+
     final List<Color> avatarColors = [
-      Colors.blue, Colors.red, Colors.green, Colors.purple, 
-      Colors.orange, Colors.teal, Colors.pink, Colors.indigo
+      Colors.blue,
+      Colors.red,
+      Colors.green,
+      Colors.purple,
+      Colors.orange,
+      Colors.teal,
+      Colors.pink,
+      Colors.indigo
     ];
-    final avatarColor = avatarColors[DateTime.now().millisecond % avatarColors.length];
-    
+    final avatarColor =
+        avatarColors[DateTime.now().millisecond % avatarColors.length];
+
     setState(() {
-      // Add to chat messages
       _chatMessages.add(
         ChatMessage(
           username: 'You',
@@ -683,37 +915,32 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
           superchatAmount: amount,
         ),
       );
-      
-      // Add to superchat banner list
+
       _activeSuperchats.add(
         Superchat(
           username: 'You',
           message: _superchatController.text.trim(),
           amount: amount,
-          avatarText: 'Y', // First letter of 'You'
+          avatarText: 'Y',
           avatarColor: avatarColor,
         ),
       );
-      
-      // If list gets too long, remove oldest
+
       if (_activeSuperchats.length > 10) {
         _activeSuperchats.removeAt(0);
       }
-      
+
       _superchatController.clear();
       _superchatAmountController.clear();
-      
-      // Also show chat view to see the superchat
+
       _currentView = 'chat';
     });
   }
 
-  // Build interaction button
-  Widget _buildInteractionButton({
-    required String image,
-    required VoidCallback onTap,
-    required String text
-  }) {
+  Widget _buildInteractionButton(
+      {required String image,
+      required VoidCallback onTap,
+      required String text}) {
     return GestureDetector(
       onTap: onTap,
       child: Column(
@@ -726,9 +953,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
                 image: AssetImage(image),
                 fit: BoxFit.cover,
               ),
-              
             ),
-          
           ),
           const SizedBox(height: 4),
           Text(
@@ -743,7 +968,6 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
     );
   }
 
-  // Build chat message
   Widget _buildChatMessage(ChatMessage message) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -770,7 +994,11 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
                       ),
                     ),
                     if (message.emojis.isNotEmpty) const SizedBox(width: 4),
-                    ...message.emojis.map((emoji) => Text(emoji, style: const TextStyle(fontSize: 16, color: Colors.black))).toList(),
+                    ...message.emojis
+                        .map((emoji) => Text(emoji,
+                            style: const TextStyle(
+                                fontSize: 16, color: Colors.black)))
+                        .toList(),
                   ],
                 ),
                 Text(
@@ -785,7 +1013,6 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
     );
   }
 
-  // Build superchat message
   Widget _buildSuperchatMessage(ChatMessage message) {
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 8),
@@ -815,8 +1042,8 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
               ),
               const Spacer(),
               Text(
-                '\$${message.superchatAmount!.toStringAsFixed(2)}', // Add $ prefix
-                style:  const TextStyle(
+                '\$${message.superchatAmount!.toStringAsFixed(2)}',
+                style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
                 ),
@@ -833,81 +1060,129 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
     );
   }
 
-  // Build superchat bubble for top banner
-   Widget _buildSuperchatBubble(Widget avatar, String amount) {
-    return Tooltip(
-      message: 'Click to view details', 
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: Colors.blue,
-          borderRadius: BorderRadius.circular(30),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.grey.withOpacity(0.3),
-              spreadRadius: 1,
-              blurRadius: 2,
-              offset: const Offset(0, 1),
+  Widget _buildGiftItem(Gift gift) {
+  return InkWell(
+    onTap: () {
+      // Check if user has enough coins
+      if (_coinBalance < gift.coins) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Not enough coins! Buy more to continue.'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+        return;
+      }
+      showDialog(
+        context: context,
+        builder: (context) {
+          return AlertDialog(
+            contentPadding: const EdgeInsets.all(16),
+            backgroundColor: Colors.black,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  gift.icon,
+                  style: const TextStyle(fontSize: 48),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '${gift.coins} coins 🪙',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Send to your Artist',
+                  style: TextStyle(
+                    color: Colors.grey,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.blue,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(120, 36),
+                  ),
+                  onPressed: () {
+                    // Create avatar color
+                    final List<Color> avatarColors = [
+                      Colors.blue,
+                      Colors.red,
+                      Colors.green,
+                      Colors.purple,
+                      Colors.orange,
+                      Colors.teal,
+                      Colors.pink,
+                      Colors.indigo
+                    ];
+                    final avatarColor = avatarColors[
+                        DateTime.now().millisecond % avatarColors.length];
+
+                    // Send gift and deduct coins
+                    setState(() {
+                      _coinBalance -= gift.coins;
+                      
+                      _activeSentGifts.add(
+                        SentGift(
+                          senderName: 'You',
+                          icon: gift.icon,
+                          coins: gift.coins,
+                          avatarText: 'Y',
+                          avatarColor: avatarColor,
+                        ),
+                      );
+
+                      if (_activeSentGifts.length > 10) {
+                        _activeSentGifts.removeAt(0);
+                      }
+                      
+                      // Switch to chat view
+                      _currentView = 'chat';
+                    });
+                    
+                    Navigator.of(context).pop();
+                  },
+                  child: const Text('Send'),
+                ),
+              ],
             ),
-          ],
+          );
+        },
+      );
+    },
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          gift.icon,
+          style: const TextStyle(fontSize: 40),
         ),
-        child: Row(
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            avatar,
-            const SizedBox(width: 4),
             Text(
-              amount,
+              '${gift.coins} coins',
               style: const TextStyle(
-                color: Colors.white,
+                color: Colors.black,
                 fontWeight: FontWeight.bold,
                 fontSize: 12,
               ),
             ),
+            const SizedBox(width: 4),
+            Image.asset(
+              'lib/assets/coin.png',
+              width: 16,
+              height: 16,
+            ),
           ],
         ),
-      ),
-    );
-  }
-  
-  Widget _buildGiftItem(Gift gift) {
-    return InkWell(
-      onTap: () {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Gift sent: ${gift.icon}'),
-            duration: const Duration(seconds: 1),
-          ),
-        );
-      },
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            gift.icon,
-            style: const TextStyle(fontSize: 40),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                '${gift.coins} coins',
-                style: const TextStyle(
-                  color: Colors.black,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
-                ),
-              ),
-              const SizedBox(width: 4),
-               Image.asset(
-                'lib/assets/coin.png',
-                width: 16,
-                height: 16,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+      ],
+    ),
+  );
+}
 }
