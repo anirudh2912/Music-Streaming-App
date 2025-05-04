@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:websonix/pages/live_rooms/highlights.dart';
 import 'package:websonix/pages/live_rooms/live_stream_screen.dart';
 
 class InteractiveRoomsScreen extends StatefulWidget {
@@ -113,6 +114,7 @@ class _InteractiveRoomsScreenState extends State<InteractiveRoomsScreen> {
   }
 
   Widget _buildSection(String title, List<String> items) {
+    final bool live = true;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -148,14 +150,19 @@ class _InteractiveRoomsScreenState extends State<InteractiveRoomsScreen> {
             childAspectRatio: 0.6,
           ),
           itemBuilder: (context, index) {
-            return _buildRoomCard(items[index]);
+            // return _buildRoomCard(items[index], );
+            if(title == "SuperFans"){
+            return _buildRoomCard(items[index], false);
+            }else{
+            return _buildRoomCard(items[index], true);
+            }
           },
         ),
       ],
     );
   }
 
-  Widget _buildRoomCard(String name) {
+  Widget _buildRoomCard(String name, bool livee) {
     return Container(
       decoration: BoxDecoration(
         color: const Color(0xFF30164F),
@@ -209,11 +216,11 @@ class _InteractiveRoomsScreenState extends State<InteractiveRoomsScreen> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => const LiveStreamScreen(),
+                    builder: (context) => livee ? const LiveStreamScreen() : HighlightsScreen(),
                   ),
                 );
               },
-              child: const Text("Join"),
+              child: livee ? const Text("Join") : Text('Highlights'),
             ),
           ),
         ],
