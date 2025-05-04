@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:websonix/components/pollwidget.dart';
 import 'package:websonix/pages/live_rooms/gifts_screen.dart';
+import 'package:websonix/pages/live_rooms/payments_option.dart';
 import 'package:websonix/pages/live_rooms/superchat_screen.dart';
 
 // Gift model
@@ -115,31 +117,31 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
   }
 
   void _openSuperchatList() {
-  Navigator.of(context).push(
-    MaterialPageRoute(
-      builder: (context) => SuperchatScreen(
-        superchats: _activeSuperchats,
-        onAddSuperchat: _showSuperchatDialog,
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => SuperchatScreen(
+          superchats: _activeSuperchats,
+          onAddSuperchat: _showSuperchatDialog,
+        ),
       ),
-    ),
-  );
-}
+    );
+  }
 
-void _openGiftsList() {
-  Navigator.of(context).push(
-    MaterialPageRoute(
-      builder: (context) => GiftsScreen(
-        gifts: _activeSentGifts,
-        onSendGift: () {
-          Navigator.pop(context);
-          setState(() {
-            _currentView = 'gift';
-          });
-        },
+  void _openGiftsList() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => GiftsScreen(
+          gifts: _activeSentGifts,
+          onSendGift: () {
+            Navigator.pop(context);
+            setState(() {
+              _currentView = 'gift';
+            });
+          },
+        ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -245,6 +247,9 @@ void _openGiftsList() {
 
             // Show stream info only in main view or when enough space is available
             if (_currentView == 'main') _buildStreamInfoSection(),
+
+            if (_currentView == 'payment')
+              Expanded(child: _buildPaymentScreen())
           ],
         ),
       ),
@@ -329,11 +334,41 @@ void _openGiftsList() {
                     ),
                   ],
                 ),
+
+                const SizedBox(
+                  height: 10,
+                ),
+
+                Container(
+                  height: 250,
+                  child: SingleChildScrollView(
+                    child: PollWidget(
+                        question: "Which song you like the most?",
+                        options: [
+                          PollOption(
+                              label: "Option 1",
+                              percentage: 0.47,
+                              color: Colors.green),
+                          PollOption(
+                              label: "Option 2",
+                              percentage: 0.63,
+                              color: Colors.cyan),
+                          PollOption(
+                              label: "Option 3",
+                              percentage: 0.48,
+                              color: Colors.blue),
+                          PollOption(
+                              label: "Option 4",
+                              percentage: 0.68,
+                              color: Colors.purple),
+                        ]),
+                  ),
+                )
               ],
             ),
           ),
 
-          const Spacer(),
+          // const Spacer(),
 
           // Chat input field - fixed at the bottom
           Container(
@@ -440,64 +475,63 @@ void _openGiftsList() {
 
           // Compact Superchats section
           // Compact Superchats section
-Container(
-  height: 32,
-  color: Colors.white,
-  child: Row(
-    children: [
-      // Label
-      Container(
-        padding: const EdgeInsets.only(left: 8),
-        child: const Text(
-          '💰',
-          style: TextStyle(fontSize: 14),
-        ),
-      ),
-      // Scrollable content
-      Expanded(
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(
-              vertical: 2, horizontal: 4),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.start,
-            children: [
-              ..._activeSuperchats.map((superchat) => Padding(
-                    padding: const EdgeInsets.only(right: 4),
-                    child: _buildCompactSuperchatBubble(
-                      CircleAvatar(
-                        backgroundColor: superchat.avatarColor,
-                        radius: 10,
-                        child: Text(
-                          superchat.avatarText,
-                          style: const TextStyle(fontSize: 8),
-                        ),
-                      ),
-                      superchat.amount.toStringAsFixed(2),
+          Container(
+            height: 32,
+            color: Colors.white,
+            child: Row(
+              children: [
+                // Label
+                Container(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: const Text(
+                    '💰',
+                    style: TextStyle(fontSize: 14),
+                  ),
+                ),
+                // Scrollable content
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding:
+                        const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.start,
+                      children: [
+                        ..._activeSuperchats.map((superchat) => Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: _buildCompactSuperchatBubble(
+                                CircleAvatar(
+                                  backgroundColor: superchat.avatarColor,
+                                  radius: 10,
+                                  child: Text(
+                                    superchat.avatarText,
+                                    style: const TextStyle(fontSize: 8),
+                                  ),
+                                ),
+                                superchat.amount.toStringAsFixed(2),
+                              ),
+                            )),
+                      ],
                     ),
-                  )),
-            ],
+                  ),
+                ),
+                // Add superchat button
+                GestureDetector(
+                  onTap: _showSuperchatDialog,
+                  child: Container(
+                    margin: const EdgeInsets.only(left: 2),
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.amber),
+                    ),
+                    child: const Icon(Icons.add, color: Colors.amber, size: 14),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+            ),
           ),
-        ),
-      ),
-      // Add superchat button
-      GestureDetector(
-        onTap: _showSuperchatDialog,
-        child: Container(
-          margin: const EdgeInsets.only(left: 2),
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.amber),
-          ),
-          child: const Icon(Icons.add,
-              color: Colors.amber, size: 14),
-        ),
-      ),
-      const SizedBox(width: 8),
-    ],
-  ),
-),
           // Compact Gifts section
           if (_activeSentGifts.isNotEmpty)
             Container(
@@ -752,7 +786,8 @@ Container(
                       ElevatedButton.icon(
                         onPressed: () {
                           setState(() {
-                            _coinBalance = 200; 
+                            //   _coinBalance = 200;
+                            _currentView = 'payment';
                           });
                         },
                         icon: const Icon(Icons.currency_exchange, size: 16),
@@ -1061,128 +1096,287 @@ Container(
   }
 
   Widget _buildGiftItem(Gift gift) {
-  return InkWell(
-    onTap: () {
-      // Check if user has enough coins
-      if (_coinBalance < gift.coins) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Not enough coins! Buy more to continue.'),
-            duration: Duration(seconds: 2),
-          ),
-        );
-        return;
-      }
-      showDialog(
-        context: context,
-        builder: (context) {
-          return AlertDialog(
-            contentPadding: const EdgeInsets.all(16),
-            backgroundColor: Colors.black,
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  gift.icon,
-                  style: const TextStyle(fontSize: 48),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '${gift.coins} coins 🪙',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Send to your Artist',
-                  style: TextStyle(
-                    color: Colors.grey,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.blue,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(120, 36),
-                  ),
-                  onPressed: () {
-                    // Create avatar color
-                    final List<Color> avatarColors = [
-                      Colors.blue,
-                      Colors.red,
-                      Colors.green,
-                      Colors.purple,
-                      Colors.orange,
-                      Colors.teal,
-                      Colors.pink,
-                      Colors.indigo
-                    ];
-                    final avatarColor = avatarColors[
-                        DateTime.now().millisecond % avatarColors.length];
-
-                    // Send gift and deduct coins
-                    setState(() {
-                      _coinBalance -= gift.coins;
-                      
-                      _activeSentGifts.add(
-                        SentGift(
-                          senderName: 'You',
-                          icon: gift.icon,
-                          coins: gift.coins,
-                          avatarText: 'Y',
-                          avatarColor: avatarColor,
-                        ),
-                      );
-
-                      if (_activeSentGifts.length > 10) {
-                        _activeSentGifts.removeAt(0);
-                      }
-                      
-                      // Switch to chat view
-                      _currentView = 'chat';
-                    });
-                    
-                    Navigator.of(context).pop();
-                  },
-                  child: const Text('Send'),
-                ),
-              ],
+    return InkWell(
+      onTap: () {
+        // Check if user has enough coins
+        if (_coinBalance < gift.coins) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Not enough coins! Buy more to continue.'),
+              duration: Duration(seconds: 2),
             ),
           );
-        },
-      );
-    },
-    child: Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Text(
-          gift.icon,
-          style: const TextStyle(fontSize: 40),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+          return;
+        }
+        showDialog(
+          context: context,
+          builder: (context) {
+            return AlertDialog(
+              contentPadding: const EdgeInsets.all(16),
+              backgroundColor: Colors.black,
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    gift.icon,
+                    style: const TextStyle(fontSize: 48),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${gift.coins} coins 🪙',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Send to your Artist',
+                    style: TextStyle(
+                      color: Colors.grey,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.blue,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(120, 36),
+                    ),
+                    onPressed: () {
+                      // Create avatar color
+                      final List<Color> avatarColors = [
+                        Colors.blue,
+                        Colors.red,
+                        Colors.green,
+                        Colors.purple,
+                        Colors.orange,
+                        Colors.teal,
+                        Colors.pink,
+                        Colors.indigo
+                      ];
+                      final avatarColor = avatarColors[
+                          DateTime.now().millisecond % avatarColors.length];
+
+                      // Send gift and deduct coins
+                      setState(() {
+                        _coinBalance -= gift.coins;
+
+                        _activeSentGifts.add(
+                          SentGift(
+                            senderName: 'You',
+                            icon: gift.icon,
+                            coins: gift.coins,
+                            avatarText: 'Y',
+                            avatarColor: avatarColor,
+                          ),
+                        );
+
+                        if (_activeSentGifts.length > 10) {
+                          _activeSentGifts.removeAt(0);
+                        }
+
+                        // Switch to chat view
+                        _currentView = 'chat';
+                      });
+
+                      Navigator.of(context).pop();
+                    },
+                    child: const Text('Send'),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            gift.icon,
+            style: const TextStyle(fontSize: 40),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                '${gift.coins} coins',
+                style: const TextStyle(
+                  color: Colors.black,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Image.asset(
+                'lib/assets/coin.png',
+                width: 16,
+                height: 16,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPaymentScreen() {
+    return Container(
+      decoration: BoxDecoration(color: Colors.white),
+      padding: const EdgeInsets.all(20),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '${gift.coins} coins',
-              style: const TextStyle(
-                color: Colors.black,
+            const Text(
+              "Your Coins Are Not Sufficient To Buy Sticker!",
+              style: TextStyle(color: Colors.grey, fontWeight: FontWeight.w500),
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              "Buy Coins",
+              style: TextStyle(
+                  fontSize: 22, fontWeight: FontWeight.bold, color: Colors.black),
+            ),
+            const SizedBox(height: 16),
+            _buildCoinOfferCard(),
+            const SizedBox(height: 10),
+            const Text(
+              "\$4 Saved",
+              style: TextStyle(
+                color: Colors.pink,
                 fontWeight: FontWeight.bold,
-                fontSize: 12,
+                fontSize: 16,
               ),
             ),
-            const SizedBox(width: 4),
-            Image.asset(
-              'lib/assets/coin.png',
-              width: 16,
-              height: 16,
+            const SizedBox(height: 10),
+            _buildUPIOption(),
+            const SizedBox(height: 10),
+            const Text("UPI ID", style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            TextFormField(
+              style: TextStyle(color: Colors.black),
+              decoration: InputDecoration(
+                hintText: "user@upihandle",
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+              ),
             ),
+            const SizedBox(height: 8),
+            const Text(
+              "A UPI ID consists of your user ID and bank handle in the following format: user@upihandle",
+              style: TextStyle(color: Colors.grey, fontSize: 12),
+            ),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton(
+                onPressed: () {
+                  setState(() {
+                    _currentView = 'gift';
+                    _coinBalance = 200;
+                  });
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.pink,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(30),
+                  ),
+                ),
+                child: const Text(
+                  "Complete Purchase",
+                  style: TextStyle(fontSize: 16, color: Colors.white),
+                ),
+              ),
+            )
           ],
         ),
-      ],
-    ),
-  );
-}
+      ),
+    );
+  }
+
+  Widget _buildCoinOfferCard() {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.black),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          // const Icon(Icons.monetization_on, color: Colors.amber, size: 32),
+          Image.asset(
+            "lib/assets/coin_logo.png",
+            height: 32,
+          ),
+          const SizedBox(width: 8),
+          const Text("15",
+              style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black)),
+          const Spacer(),
+          const Text("\$4",
+              style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black)),
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: const [
+              Text(
+                "\$8",
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Colors.black,
+                  decoration: TextDecoration.lineThrough,
+                ),
+              ),
+              SizedBox(height: 4),
+              Chip(
+                label: Text("50%off", style: TextStyle(color: Colors.white)),
+                backgroundColor: Colors.red,
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          )
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUPIOption() {
+    return Container(
+      // width: 100,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.redAccent),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Image.asset(
+            "lib/assets/upi.png",
+            height: 32,
+          ),
+          const SizedBox(width: 12),
+          const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text("UPI app",
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold, color: Colors.black)),
+              Text("Pay securely using UPI app",
+                  style: TextStyle(color: Colors.grey)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
