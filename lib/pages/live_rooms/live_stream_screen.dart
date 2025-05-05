@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/components/pollwidget.dart';
 import 'package:websonix/pages/live_rooms/gifts_screen.dart';
-import 'package:websonix/pages/live_rooms/payments_option.dart';
 import 'package:websonix/pages/live_rooms/superchat_screen.dart';
+import 'package:flutter/services.dart';
 
 // Gift model
 class SentGift {
@@ -73,7 +73,7 @@ class LiveStreamScreen extends StatefulWidget {
 class _LiveStreamScreenState extends State<LiveStreamScreen> {
   // Current view - main, chat, or gift
   String _currentView = 'main';
-
+  bool _fullscreen = false;
   // Text controller for chat
   final TextEditingController _chatController = TextEditingController();
 
@@ -149,13 +149,45 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
     final screenWidth = MediaQuery.of(context).size.width;
     final videoHeight = screenWidth * 0.75;
 
+//     @override
+// Widget build(BuildContext context) {
+  final screenSize = MediaQuery.of(context).size;
+//   final screenWidth = screenSize.width;
+  // final videoHeight = screenWidth * (9 / 16); // Example aspect ratio
+
+  if (_fullscreen) {
+    final videoWidth = screenSize.width * 0.6;
+    final sidePanelWidth = screenSize.width * 0.4;
+
+  return WillPopScope(
+    onWillPop: () async {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+      ]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersive);
+
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      setState(() {
+        _fullscreen = false;
+        _currentView = 'main';
+      });
+      return false;
+    },
+    child: Scaffold(
+      backgroundColor: Colors.black,
+      body: _currentView == 'fullscreen_only' || _fullscreen
+          ? _buildFullscreenLayout(screenSize)
+          : _buildSplitLayout(screenSize),
+    ),
+  );
+  } else {
+    // PORTRAIT MODE LAYOUT
     return SafeArea(
       child: Scaffold(
         backgroundColor: Colors.black,
         resizeToAvoidBottomInset: false,
         body: Column(
           children: [
-            // Fixed size video container
             Container(
               width: screenWidth,
               height: videoHeight,
@@ -163,35 +195,24 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // Video Player Section with Placeholder Image
-                  Image.asset(
-                    'lib/assets/arijit.png',
-                    fit: BoxFit.cover,
-                  ),
-
-                  // Overlay elements on top of video
+                  Image.asset('lib/assets/arijit.png', fit: BoxFit.cover),
                   Positioned(
                     top: 12,
                     left: 12,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
                         color: Colors.pink,
                         borderRadius: BorderRadius.circular(4),
                       ),
-                      child: const Text(
-                        'Live',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
-                      ),
+                      child: const Text('Live',
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14)),
                     ),
                   ),
-
-                  // Play button overlay
                   Center(
                     child: Container(
                       width: 60,
@@ -200,34 +221,44 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
                         color: Colors.pink.withOpacity(0.7),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(
-                        Icons.play_arrow,
-                        color: Colors.white,
-                        size: 40,
-                      ),
+                      child: const Icon(Icons.play_arrow,
+                          color: Colors.white, size: 40),
                     ),
                   ),
-
-                  // Video controls at bottom-right
-                  const Positioned(
+                  Positioned(
                     right: 12,
                     bottom: 12,
                     child: Row(
                       children: [
-                        Icon(Icons.volume_up, color: Colors.white, size: 20),
-                        SizedBox(width: 12),
-                        Icon(Icons.fullscreen, color: Colors.white, size: 20),
+                        const Icon(Icons.volume_up,
+                            color: Colors.white, size: 20),
+                        const SizedBox(width: 12),
+                        GestureDetector(
+                          onTap: () async {
+                            await SystemChrome.setPreferredOrientations([
+                              DeviceOrientation.landscapeLeft,
+                              DeviceOrientation.landscapeRight,
+                            ]);
+                            await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+
+                            setState(() {
+                              _fullscreen = true;
+                              _currentView = 'chat';
+                            });
+                          },
+                          child: const Icon(Icons.fullscreen,
+                              color: Colors.white, size: 20),
+                        ),
                       ],
                     ),
                   ),
-
-                  // Stream info overlay (views)
                   const Positioned(
                     bottom: 12,
                     left: 12,
                     child: Row(
                       children: [
-                        Icon(Icons.visibility, color: Colors.white, size: 16),
+                        Icon(Icons.visibility,
+                            color: Colors.white, size: 16),
                         SizedBox(width: 4),
                         Text('14k view',
                             style:
@@ -238,26 +269,247 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
                 ],
               ),
             ),
-
-            // Chat overlay or gift overlay shown below video
             if (_currentView == 'chat') Expanded(child: _buildChatOverlay()),
-
-            // Show gift overlay if in gift view
             if (_currentView == 'gift') Expanded(child: _buildGiftOverlay()),
-
-            // Show stream info only in main view or when enough space is available
-            if (_currentView == 'main') _buildStreamInfoSection(),
-
+            if (_currentView == 'main')
+              _buildStreamInfoSection(false),
             if (_currentView == 'payment')
-              Expanded(child: _buildPaymentScreen())
+              Expanded(child: _buildPaymentScreen()),
+
+              
           ],
         ),
       ),
     );
   }
+}
+
+
+
+
+Widget _buildFullscreenLayout(Size screenSize) {
+  final bool isMainView = _currentView == 'main';
+  final videoWidth = isMainView ? screenSize.width : screenSize.width * 0.7;
+  final chatWidth = screenSize.width * 0.3;
+
+  return Stack(
+    children: [
+      Row(
+        children: [
+          // LEFT: Video (expand if no chat/gift)
+          Container(
+            width: videoWidth,
+            height: screenSize.height,
+            color: Colors.black,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.asset('lib/assets/arijit.png', fit: BoxFit.cover),
+                Positioned(
+                  top: 16,
+                  left: 16,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.pink,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const Text('Live',
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14)),
+                  ),
+                ),
+                Positioned(
+                  bottom: 16,
+                  right: 16,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.volume_up, color: Colors.white, size: 20),
+                      const SizedBox(width: 12),
+                      IconButton(
+                        icon: const Icon(Icons.fullscreen_exit,
+                            color: Colors.white, size: 20),
+                        onPressed: () async {
+                          await SystemChrome.setPreferredOrientations([
+                            DeviceOrientation.portraitUp,
+                          ]);
+                          await SystemChrome.setEnabledSystemUIMode(
+                              SystemUiMode.edgeToEdge);
+                          setState(() {
+                            _fullscreen = false;
+                            _currentView = 'main';
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const Positioned(
+                  bottom: 16,
+                  left: 16,
+                  child: Row(
+                    children: [
+                      Icon(Icons.visibility, color: Colors.white, size: 16),
+                      SizedBox(width: 4),
+                      Text('14k view',
+                          style: TextStyle(color: Colors.white, fontSize: 12)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // RIGHT: Chat or Gift
+          if (_currentView == 'chat' || _currentView == 'gift')
+            Container(
+              width: chatWidth,
+              height: screenSize.height,
+              color: Colors.grey[900],
+              child: _currentView == 'chat'
+                  ? _buildChatOverlay(isFullscreen: true)
+                  : _buildGiftOverlay(isFullscreen: true),
+            ),
+        ],
+      ),
+
+      // Floating Chat Button (only when main view is showing)
+      if (_currentView == 'main')
+        Positioned(
+          top: 16,
+          right: 16,
+          child: IconButton(
+            icon: const Icon(Icons.chat_bubble, color: Colors.white, size: 28),
+            onPressed: () {
+              setState(() {
+                _currentView = 'chat';
+              });
+            },
+          ),
+        ),
+    ],
+  );
+}
+
+
+Widget _buildSplitLayout(Size screenSize) {
+  final videoWidth = screenSize.width * 0.6;
+  final sidePanelWidth = screenSize.width * 0.4;
+
+  return Row(
+    children: [
+      // LEFT: Video
+      Container(
+        width: videoWidth,
+        height: double.infinity,
+        color: Colors.black,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.asset('lib/assets/arijit.png', fit: BoxFit.cover),
+            Positioned(
+              top: 16,
+              left: 16,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.pink,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: const Text('Live',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14)),
+              ),
+            ),
+            Positioned(
+              bottom: 16,
+              right: 16,
+              child: Row(
+                children: [
+                  const Icon(Icons.volume_up, color: Colors.white, size: 20),
+                  const SizedBox(width: 12),
+                  IconButton(
+                    icon: const Icon(Icons.fullscreen_exit,
+                        color: Colors.white, size: 20),
+                    onPressed: () async {
+                      await SystemChrome.setPreferredOrientations([
+                        DeviceOrientation.portraitUp,
+                      ]);
+                      await SystemChrome.setEnabledSystemUIMode(
+                          SystemUiMode.edgeToEdge);
+                      setState(() {
+                        _fullscreen = false;
+                        _currentView = 'main';
+                      });
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const Positioned(
+              bottom: 16,
+              left: 16,
+              child: Row(
+                children: [
+                  Icon(Icons.visibility, color: Colors.white, size: 16),
+                  SizedBox(width: 4),
+                  Text('14k view',
+                      style: TextStyle(color: Colors.white, fontSize: 12)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      // RIGHT: Features panel
+      Container(
+        width: sidePanelWidth,
+        height: double.infinity,
+        color: Colors.grey[900],
+        child: Column(
+          children: [
+            const Divider(color: Colors.white24),
+            Expanded(
+              child: Builder(
+                builder: (context) {
+                  // switch (_currentView) {
+                  //   case 'chat':
+                  //     return _buildChatOverlay(isFullscreen: false);
+                  //   case 'gift':
+                  //     return _buildGiftOverlay();
+                  //   case 'payment':
+                  //     return _buildPaymentScreen();
+                  //   default:
+                  //     return _buildStreamInfoSection(true);
+                  // }
+
+                  switch (_currentView) {
+  case 'chat':
+    return _buildChatOverlay(isFullscreen: _fullscreen);
+  case 'gift':
+    return _buildGiftOverlay(isFullscreen: _fullscreen); // if needed
+  case 'payment':
+    // return _buildPaymentScreen(isFullscreen: _fullscreen); // if needed
+  default:
+    return _buildStreamInfoSection(_fullscreen);
+}
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
 
   // Stream info section with chat input
-  Widget _buildStreamInfoSection() {
+  Widget _buildStreamInfoSection(bool full) {
     return Expanded(
       child: Column(
         children: [
@@ -340,7 +592,8 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
                 ),
 
                 Container(
-                  height: 250,
+                  // height: 250,
+                  height: full ? 150 : 250,
                   child: SingleChildScrollView(
                     child: PollWidget(
                         question: "Which song you like the most?",
@@ -439,7 +692,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
   }
 
   // Build Chat Overlay
-  Widget _buildChatOverlay() {
+  Widget _buildChatOverlay({bool isFullscreen = false}) {
     return Container(
       color: Colors.white,
       child: Column(
@@ -464,9 +717,13 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
                   onPressed: () {
-                    setState(() {
-                      _currentView = 'main';
-                    });
+                    // setState(() {
+                    //   _currentView = 'main';
+                    // });
+
+setState(() {
+                    _currentView = 'main';
+                  });
                   },
                 ),
               ],
@@ -667,7 +924,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
                             onPressed: () {
                               setState(() {
                                 _currentView =
-                                    _currentView == 'gift' ? 'main' : 'gift';
+                                    'gift';
                               });
                             },
                           ),
@@ -735,7 +992,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
     );
   }
 
-  Widget _buildGiftOverlay() {
+  Widget _buildGiftOverlay({bool isFullscreen = false}) {
     return Container(
       color: Colors.white,
       child: Column(
@@ -809,7 +1066,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
               padding: const EdgeInsets.all(8),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 3,
-                childAspectRatio: 1.0,
+                childAspectRatio: 0.85,
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
               ),
@@ -844,6 +1101,22 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
       ),
     );
   }
+
+
+// Widget _buildGiftOverlay({bool isFullscreen = false}) {
+//   return Container(
+//     color: isFullscreen ? Colors.blueGrey : Colors.white,
+//     child: Center(
+//       child: Text(
+//         'Gift Overlay (${isFullscreen ? "Fullscreen" : "Normal"})',
+//         style: TextStyle(
+//           color: isFullscreen ? Colors.white : Colors.white,
+//           fontSize: 24,
+//         ),
+//       ),
+//     ),
+//   );
+// }
 
   void _showSuperchatDialog() {
     showDialog(
@@ -1237,7 +1510,9 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
             const Text(
               "Buy Coins",
               style: TextStyle(
-                  fontSize: 22, fontWeight: FontWeight.bold, color: Colors.black),
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black),
             ),
             const SizedBox(height: 16),
             _buildCoinOfferCard(),
