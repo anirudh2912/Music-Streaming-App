@@ -35,8 +35,14 @@ final List<Map<String, String>> moods = [
   }
 ];
 
+final List<String> suggestions = [
+  "Feeling Nostalgic on a rainy evening",
+  "Energize your morning workout",
+  "Relax after a long day",
+];
+
+
 class PromptToPlaylist extends StatefulWidget {
-  
   const PromptToPlaylist({super.key});
 
   @override
@@ -44,7 +50,7 @@ class PromptToPlaylist extends StatefulWidget {
 }
 
 class PromptToPlaylistState extends State<PromptToPlaylist> {
-List<String> _latestSuggestedSongs = [];
+  List<String> _latestSuggestedSongs = [];
   String? selectedMoodText;
   String? selectedMoodResponse;
   String? selectedMoodImage;
@@ -173,7 +179,7 @@ List<String> _latestSuggestedSongs = [];
               _addMessage('Open Playlist', false,
                   isButton: true,
                   songs: suggestedSongs); // Add button to open playlist
-                  _latestSuggestedSongs = suggestedSongs;
+              _latestSuggestedSongs = suggestedSongs;
               print('Messages: $_messages'); // Debugging line
             }
           } else {
@@ -262,12 +268,17 @@ List<String> _latestSuggestedSongs = [];
               fontWeight: FontWeight.w300),
         ),
         SizedBox(height: screenHeight * 0.02),
-        _buildSuggestionContainer(
-            "Feeling Nostalgic on a rainy evening", screenWidth),
-        SizedBox(height: screenHeight * 0.01),
-        _buildSuggestionContainer(
-            "Feeling Nostalgic on a rainy evening", screenWidth),
-        SizedBox(height: screenHeight * 0.02),
+        for (int i = 0; i < suggestions.length; i++) ...[
+          GestureDetector(
+            onTap: () => _handleSubmitted(suggestions[i]),
+            child: _buildSuggestionContainer(suggestions[i], screenWidth),
+          ),
+          SizedBox(
+            height: i == suggestions.length - 1
+                ? screenHeight * 0.02
+                : screenHeight * 0.01,
+          ),
+        ],
         Text(
           "Choose your Mood",
           style: TextStyle(
@@ -522,9 +533,9 @@ List<String> _latestSuggestedSongs = [];
             Navigator.push(
                 context,
                 MaterialPageRoute(
-        builder: (context) => ViewPlaylistFromPrompt(
-          songNames: _latestSuggestedSongs, // Use the stored songs
-        ),
+                  builder: (context) => ViewPlaylistFromPrompt(
+                    songNames: _latestSuggestedSongs, // Use the stored songs
+                  ),
                 ));
           },
           child: Container(
