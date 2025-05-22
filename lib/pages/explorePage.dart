@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:websonix/components/artist_bio.dart';
 import 'package:websonix/components/music_player_bar.dart';
+import 'package:websonix/pages/artist_details.dart';
 import 'package:websonix/pages/live_events/live_event_screen.dart';
 import 'package:websonix/pages/live_rooms/liverooms.dart';
 import 'package:websonix/pages/reel_feature/preview_item.dart';

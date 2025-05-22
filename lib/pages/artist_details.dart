@@ -125,15 +125,21 @@ class _ArtistDetailsState extends State<ArtistDetails> {
                     _buildTab("Bio", 0),
                     const SizedBox(width: 16),
                     _buildTab("Crowdfunding", 1),
+                    const SizedBox(width: 16),
+                    _buildTab("Community", 2),
                   ],
                 ),
                 const SizedBox(height: 10),
 
                 // Content Section
-                selectedIndex == 0
-                    ? ArtistBio(
-                        artistData: widget.artistData) // Pass artistData here
-                    : ArtistCrowdfunding(),
+                if(selectedIndex == 0)
+                    ArtistBio(
+                        artistData: widget.artistData),
+                if(selectedIndex == 1)         // Pass artistData here
+                    ArtistCrowdfunding(),
+                if(selectedIndex == 2)         // Pass artistData here
+                    SongAnnouncementCard(),
+
               ],
             ),
           );
@@ -152,7 +158,7 @@ class _ArtistDetailsState extends State<ArtistDetails> {
       child: Text(
         text,
         style: TextStyle(
-          color: Colors.white,
+          color: Colors.white70,
           fontSize: 20,
           fontWeight: FontWeight.bold,
           decoration: selectedIndex == index
@@ -182,6 +188,227 @@ class _ArtistDetailsState extends State<ArtistDetails> {
             text,
             style: TextStyle(
                 color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+          ),
+        ],
+      ),
+    );
+  }
+
+  
+}
+
+
+
+class SongAnnouncementCard extends StatefulWidget {
+  const SongAnnouncementCard({super.key});
+
+  @override
+  State<SongAnnouncementCard> createState() => _SongAnnouncementCardState();
+}
+
+class _SongAnnouncementCardState extends State<SongAnnouncementCard> {
+  bool _isExpanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      color: const Color(0xFF25114D),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Column(
+        children: [
+          // Header: Title & Time
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: const [
+                Text(
+                  "New Song is releasing Soon",
+                  style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                Text(
+                  "12 hr ago",
+                  style: TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+
+          // Song Image (tappable to expand/collapse)
+          GestureDetector(
+            onTap: () {
+              setState(() {
+                _isExpanded = !_isExpanded;
+              });
+            },
+            child: Image.asset(
+              'lib/assets/dragons.jpg', // replace with your image path
+              fit: BoxFit.cover,
+              height: 200, // 🔧 Change image height here
+              width: double.infinity,
+            ),
+          ),
+
+          // Expanded Section (Comments + Input)
+          AnimatedCrossFade(
+            crossFadeState:
+                _isExpanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
+            duration: const Duration(milliseconds: 300),
+            firstChild: const SizedBox.shrink(),
+            secondChild: Column(
+              children: [
+                // Comments Title
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Row(
+                    children: const [
+                      Text(
+                        'Comments',
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                      ),
+                      SizedBox(width: 8),
+                      Text(
+                        '13.5k | 800 reacts',
+                        style: TextStyle(color: Colors.white54, fontSize: 12),
+                      )
+                    ],
+                  ),
+                ),
+
+                // 🔧 Comment Card - Duplicate this for more comments
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const CircleAvatar(
+                        radius: 20,
+                        backgroundImage: AssetImage('assets/user.jpg'),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Alex Morgan',
+                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                            ),
+                            const Text(
+                              '2m ago',
+                              style: TextStyle(color: Colors.white54, fontSize: 12),
+                            ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Just discovered this amazing track! What do you think?',
+                              style: TextStyle(color: Colors.white),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: const [
+                                Icon(Icons.favorite_border, size: 18, color: Colors.white70),
+                                SizedBox(width: 6),
+                                Text('24', style: TextStyle(color: Colors.white)),
+                                SizedBox(width: 16),
+                                Icon(Icons.mode_comment_outlined, size: 18, color: Colors.white70),
+                                SizedBox(width: 6),
+                                Text('4', style: TextStyle(color: Colors.white)),
+                                SizedBox(width: 16),
+                                Icon(Icons.share, size: 18, color: Colors.white70),
+                              ],
+                            )
+                          ],
+                        ),
+                      )
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const CircleAvatar(
+                        radius: 20,
+                        backgroundImage: AssetImage('assets/user.jpg'),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Alex Morgan',
+                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                            ),
+                            const Text(
+                              '2m ago',
+                              style: TextStyle(color: Colors.white54, fontSize: 12),
+                            ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Just discovered this amazing track! What do you think?',
+                              style: TextStyle(color: Colors.white),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: const [
+                                Icon(Icons.favorite_border, size: 18, color: Colors.white70),
+                                SizedBox(width: 6),
+                                Text('24', style: TextStyle(color: Colors.white)),
+                                SizedBox(width: 16),
+                                Icon(Icons.mode_comment_outlined, size: 18, color: Colors.white70),
+                                SizedBox(width: 6),
+                                Text('4', style: TextStyle(color: Colors.white)),
+                                SizedBox(width: 16),
+                                Icon(Icons.share, size: 18, color: Colors.white70),
+                              ],
+                            )
+                          ],
+                        ),
+                      )
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                // Message Input Field
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(30),
+                    ),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: TextField(
+                            decoration: InputDecoration(
+                              hintText: 'Write your message',
+                              border: InputBorder.none,
+                              hintStyle: TextStyle(color: Colors.purple),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () {},
+                          icon: const Icon(Icons.send, color: Colors.purple),
+                        ),
+                        IconButton(
+                          onPressed: () {},
+                          icon: const Icon(Icons.emoji_emotions_outlined, color: Colors.purple),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+            ),
           ),
         ],
       ),
