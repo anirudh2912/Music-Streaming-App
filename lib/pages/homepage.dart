@@ -4,6 +4,8 @@ import 'package:websonix/pages/liked_songs_screen.dart';
 import '../pages/artist_details.dart';
 import 'package:provider/provider.dart';
 import '../providers/music_player_provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import '../pages/playlist_detail.dart';
 
 class Homepage extends StatefulWidget {
   const Homepage({super.key});
@@ -35,13 +37,85 @@ class _HomepageState extends State<Homepage> {
                   itemCount: musicItems.length,
                   itemBuilder: (context, index) {
                     return GestureDetector(
-                      onTap: () {
+                      onTap: () async {
                         if (index == 0) {
                           Navigator.push(
                               context,
                               MaterialPageRoute(
                                   builder: (context) =>
                                       const LikedSongsScreen()));
+                        } else {
+                          // Check if user has any playlists
+                          final user = FirebaseAuth.instance.currentUser;
+                          if (user != null) {
+                            try {
+                              final userPlaylists = await FirebaseFirestore.instance
+                                  .collection('playlists')
+                                  .where('createdBy', isEqualTo: user.email)
+                                  .get();
+
+                              if (userPlaylists.docs.isEmpty) {
+                                // If user has no playlists, show the Websonix playlist
+                                final websonixPlaylist = await FirebaseFirestore.instance
+                                    .collection('playlists')
+                                    .where('name', isEqualTo: 'Websonix')
+                                    .get()
+                                    .then((snapshot) => snapshot.docs.first);
+
+                                print('Using Websonix playlist: ${websonixPlaylist['name']} (ID: ${websonixPlaylist.id})');
+
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => PlaylistDetail(
+                                      playlist: {
+                                        'id': websonixPlaylist.id,
+                                        'name': websonixPlaylist['name'] ?? 'Websonix Playlist',
+                                        'image': 'lib/assets/chaleya.png',
+                                        'songs': websonixPlaylist['songs'] ?? [],
+                                      },
+                                    ),
+                                  ),
+                                );
+                              } else {
+                                // User has playlists, navigate to their playlist
+                                final playlist = userPlaylists.docs.first;
+                                print('Using user playlist: ${playlist['name']} (ID: ${playlist.id})');
+
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => PlaylistDetail(
+                                      playlist: {
+                                        'id': playlist.id,
+                                        'name': playlist['name'],
+                                        'image': 'lib/assets/chaleya.png',
+                                        'songs': playlist['songs'] ?? [],
+                                      },
+                                    ),
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              // Show error message if something goes wrong
+                              print('Error loading playlist: $e');
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Error loading playlist: $e'),
+                                  backgroundColor: Colors.red,
+                                ),
+                              );
+                            }
+                          } else {
+                            // Show message if user is not logged in
+                            print('User not logged in');
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Please log in to view playlists'),
+                                backgroundColor: Colors.red,
+                              ),
+                            );
+                          }
                         }
                       },
                       child: Container(

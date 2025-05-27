@@ -5,6 +5,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:websonix/pages/playlist_detail.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:websonix/pages/shared_profile_view.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'dart:ui' as ui;
+import 'dart:typed_data';
+import 'package:flutter/rendering.dart';
+import 'package:path_provider/path_provider.dart';
+import 'dart:io';
 
 class MyProfile extends StatefulWidget {
   const MyProfile({super.key});
@@ -19,6 +25,7 @@ class _MyProfileState extends State<MyProfile> {
   List<Map<String, dynamic>> playlists = [];
   bool isLoading = true;
   String profileImageUrl = "";
+  String? _cachedQrData; // Add this line to cache QR data
 
   @override
   void initState() {
@@ -71,16 +78,37 @@ class _MyProfileState extends State<MyProfile> {
             .where('createdBy', isEqualTo: user.email)
             .get();
 
-        setState(() {
-          playlists = snapshot.docs.map((doc) {
-            return {
-              'id': doc.id,
-              'name': doc['name'],
-              'image': 'lib/assets/chaleya.png', // Default image
-              'songs': doc['songs'] ?? [],
-            };
-          }).toList();
-        });
+        if (snapshot.docs.isEmpty) {
+          // If user has no playlists, fetch the Websonix playlist
+          final websonixSnapshot = await FirebaseFirestore.instance
+              .collection('playlists')
+              .where('createdBy', isEqualTo: 'Websonix')
+              .get();
+
+          if (websonixSnapshot.docs.isNotEmpty) {
+            setState(() {
+              playlists = websonixSnapshot.docs.map((doc) {
+                return {
+                  'id': doc.id,
+                  'name': doc['name'] ?? 'Websonix Playlist',
+                  'image': 'lib/assets/chaleya.png',
+                  'songs': doc['songs'] ?? [],
+                };
+              }).toList();
+            });
+          }
+        } else {
+          setState(() {
+            playlists = snapshot.docs.map((doc) {
+              return {
+                'id': doc.id,
+                'name': doc['name'],
+                'image': 'lib/assets/chaleya.png',
+                'songs': doc['songs'] ?? [],
+              };
+            }).toList();
+          });
+        }
       } catch (e) {
         print("Error fetching playlists: $e");
       }
@@ -227,7 +255,7 @@ class _MyProfileState extends State<MyProfile> {
                   ),
                   onTap: () {
                     Navigator.pop(context);
-                    // Implement Spotify code functionality
+                    _shareProfileCode();
                   },
                 ),
               ],
@@ -715,6 +743,129 @@ class _MyProfileState extends State<MyProfile> {
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Error sharing profile: $e')),
+      );
+    }
+  }
+
+  void _shareProfileCode() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(
+                  'Error: You need to be logged in to share your profile')),
+        );
+        return;
+      }
+
+      // Create the QR code data only if not cached
+      if (_cachedQrData == null) {
+        _cachedQrData = 'https://websonix.world/profile?username=$name';
+      }
+      
+      // Show dialog with QR code
+      showDialog(
+        context: context,
+        builder: (BuildContext context) {
+          return Dialog(
+            backgroundColor: Colors.grey[900],
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Container(
+              padding: EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Your Profile QR Code',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  SizedBox(height: 20),
+                  Container(
+                    padding: EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: QrImageView(
+                      data: _cachedQrData!,
+                      version: QrVersions.auto,
+                      size: 200.0,
+                      backgroundColor: Colors.white,
+                    ),
+                  ),
+                  SizedBox(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      TextButton(
+                        onPressed: () {
+                          Navigator.pop(context);
+                        },
+                        child: Text(
+                          'Close',
+                          style: TextStyle(color: Colors.white70),
+                        ),
+                      ),
+                      ElevatedButton(
+                        onPressed: () async {
+                          // Create a temporary directory
+                          final tempDir = await getTemporaryDirectory();
+                          final file = File('${tempDir.path}/profile_qr.png');
+                          
+                          // Create a QR code image
+                          final qrImage = QrPainter(
+                            data: _cachedQrData!,
+                            version: QrVersions.auto,
+                            errorCorrectionLevel: QrErrorCorrectLevel.M,
+                          );
+                          
+                          // Create a picture recorder
+                          final recorder = ui.PictureRecorder();
+                          final canvas = Canvas(recorder);
+                          
+                          // Draw QR code
+                          qrImage.paint(canvas, Size(200, 200));
+                          
+                          // Convert to image
+                          final picture = recorder.endRecording();
+                          final img = await picture.toImage(200, 200);
+                          final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
+                          final pngBytes = byteData!.buffer.asUint8List();
+                          
+                          // Save to file
+                          await file.writeAsBytes(pngBytes);
+                          
+                          // Share the QR code
+                          await Share.shareXFiles(
+                            [XFile(file.path)],
+                            text: 'Check out my WebSoniX profile!',
+                          );
+                          
+                          Navigator.pop(context);
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: topGradientColor,
+                        ),
+                        child: Text('Share QR Code'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error sharing QR code: $e')),
       );
     }
   }
