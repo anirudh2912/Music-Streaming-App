@@ -1,4 +1,4 @@
-package com.example.websonix
+package com.websonix.app
 
 import io.flutter.embedding.android.FlutterFragmentActivity
 

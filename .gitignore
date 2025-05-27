@@ -14,3 +14,5 @@ build/
 .flutter-plugins-dependencies
 .flutter-plugins-dependencies
 .flutter-plugins-dependencies
+android/key.properties
+upload-keystore.jks

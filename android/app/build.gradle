@@ -8,11 +8,18 @@ plugins {
 apply plugin: 'com.google.gms.google-services'
 googleServices.disableVersionCheck = true
 
+// ADD THIS SECTION - Load signing properties
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file('key.properties')
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+
 android {
     
     compileSdkVersion 33
     buildToolsVersion "33.0.2"
-    namespace = "com.example.websonix"
+    namespace = "com.websonix.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -22,15 +29,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_1_8
     }
 
-kotlinOptions {
-    jvmTarget = "1.8"
-}
-
+    kotlinOptions {
+        jvmTarget = "1.8"
+    }
 
     defaultConfig {
         multiDexEnabled true
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.websonix"
+        applicationId = "com.websonix.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 23
@@ -39,18 +45,28 @@ kotlinOptions {
         versionName = flutter.versionName
     }
 
-buildTypes {
-release {
-    signingConfig signingConfigs.debug
-    minifyEnabled false 
-    shrinkResources false
-    lintOptions {
-        checkReleaseBuilds false
-        abortOnError false
+    // ADD THIS SECTION - Signing configurations
+    signingConfigs {
+        release {
+            keyAlias keystoreProperties['keyAlias']
+            keyPassword keystoreProperties['keyPassword']
+            storeFile keystoreProperties['storeFile'] ? file(keystoreProperties['storeFile']) : null
+            storePassword keystoreProperties['storePassword']
+        }
     }
-}
 
-}
+    buildTypes {
+        release {
+            // CHANGE THIS LINE - Use release signing instead of debug
+            signingConfig signingConfigs.release
+            minifyEnabled false 
+            shrinkResources false
+            lintOptions {
+                checkReleaseBuilds false
+                abortOnError false
+            }
+        }
+    }
 }
 
 flutter {

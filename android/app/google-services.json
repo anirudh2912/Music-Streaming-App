@@ -10,10 +10,26 @@
       "client_info": {
         "mobilesdk_app_id": "1:787418417884:android:fca0520133753be2408219",
         "android_client_info": {
-          "package_name": "com.example.websonix"
+          "package_name": "com.websonix.app"
         }
       },
       "oauth_client": [
+        {
+          "client_id": "787418417884-05ugqifnbod32arvkgar96ifbfkekjp4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.websonix.app",
+            "certificate_hash": "314ee27c8f964bb99426f852411797869993d20b"
+          }
+        },
+        {
+          "client_id": "787418417884-jokadd752r28ptsqieav7v30nrrqbp4q.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.websonix.app",
+            "certificate_hash": "4951761c029d49db7bc592146a77bf8c1330a03e"
+          }
+        },
         {
           "client_id": "787418417884-ued46jrgn86jin0m61tgpss8m0fapcg8.apps.googleusercontent.com",
           "client_type": 3
@@ -30,6 +46,13 @@
             {
               "client_id": "787418417884-ued46jrgn86jin0m61tgpss8m0fapcg8.apps.googleusercontent.com",
               "client_type": 3
+            },
+            {
+              "client_id": "787418417884-bi8mbsf3p3kui4uel6gk993i3mkq5te8.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.webs"
+              }
             }
           ]
         }
