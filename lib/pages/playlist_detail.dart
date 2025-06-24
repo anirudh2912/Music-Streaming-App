@@ -6,6 +6,7 @@ import '../components/premium_button_appbar.dart';
 import '../providers/music_player_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../components/music_player_bar.dart';
+import '../services/artist_stats_service.dart';
 
 
 class PlaylistDetail extends StatefulWidget {
@@ -192,8 +193,8 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
 
       // Get playlist information (assuming you have playlistId and playlistName)
       final String playlistId = widget.playlistId ?? ''; // Use null-aware operator
-    final String playlistName = widget.playlistName ?? 'Playlist'; // Provide default value
-    
+      final String playlistName = widget.playlistName ?? 'Playlist'; // Provide default value
+      
       // Create deep link URL with the playlist ID
       final deepLink = 'websonix://playlist?id=$playlistId';
       final webLink = 'https://websonix.world/playlist?id=$playlistId';
@@ -201,6 +202,16 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
       // Share the link
       final String message = 'Check out this playlist "$playlistName" on WebSoniX! $webLink';
       Share.share(message, subject: 'WebSoniX Playlist');
+
+      // Update analytics for share (using the artist of the first song if available)
+      if (_songs.isNotEmpty) {
+        final data = _songs.first.data() as Map<String, dynamic>;
+        final artist = data['artist'] ?? null;
+        if (artist != null) {
+          final artistStatsService = ArtistStatsService();
+          artistStatsService.updateAnalytics(artist, 'shares', delta: 1);
+        }
+      }
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Error sharing playlist: $e')),
