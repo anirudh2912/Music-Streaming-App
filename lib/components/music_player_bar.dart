@@ -41,7 +41,8 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
   late AnimationController _textScrollController;
   ListeningTracker? _listeningTracker;
   String? _currentTrackingId;
-  final LikeSongService _likeSongService = LikeSongService(); // Initialize the like service
+  final LikeSongService _likeSongService =
+      LikeSongService(); // Initialize the like service
   bool _isLikeLoading = false; // Track like/unlike operation status
 
   @override
@@ -94,7 +95,7 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
   // Check if the current song is liked by the user
   Future<void> _checkIfSongIsLiked() async {
     if (widget.songId == null) return;
-    
+
     try {
       final liked = await _likeSongService.isSongLiked(widget.songId!);
       if (mounted) {
@@ -116,19 +117,21 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
     try {
       final artistStatsService = ArtistStatsService();
       if (isLiked) {
-        await _likeSongService.unlikeSong(widget.songId!);
+        await _likeSongService.removeSongFromLikes(widget.songId!);
         setState(() {
           isLiked = false;
         });
         // Decrement saves count for the artist
-        artistStatsService.updateAnalytics(widget.artistName, 'saves', delta: -1);
+        artistStatsService.updateAnalytics(widget.artistName, 'saves',
+            delta: -1);
       } else {
-        await _likeSongService.likeSong(widget.songId!);
+        await _likeSongService.addSongToLikes(widget.songId!);
         setState(() {
           isLiked = true;
         });
         // Increment saves count for the artist
-        artistStatsService.updateAnalytics(widget.artistName, 'saves', delta: 1);
+        artistStatsService.updateAnalytics(widget.artistName, 'saves',
+            delta: 1);
       }
     } catch (e) {
       print('Error toggling like: $e');
@@ -162,7 +165,8 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
 
     // Increment listeners count for the artist
     final artistStatsService = ArtistStatsService();
-    artistStatsService.updateAnalytics(widget.artistName, 'listeners', delta: 1);
+    artistStatsService.updateAnalytics(widget.artistName, 'listeners',
+        delta: 1);
 
     if (widget.audioPlayer.playing) {
       _listeningTracker!.startTracking();
@@ -207,7 +211,7 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
   Widget build(BuildContext context) {
     // Calculate if song name needs scrolling
     bool needsScrolling = widget.songName.length > 15;
-    
+
     return GestureDetector(
       onTap: () {
         navigatorKey.currentState!.push(
@@ -252,14 +256,15 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
                             width: 45,
                             height: 45,
                             color: Colors.grey.shade800,
-                            child: const Icon(Icons.music_note, color: Colors.white70),
+                            child: const Icon(Icons.music_note,
+                                color: Colors.white70),
                           );
                         },
                       ),
                     ),
                   ),
                   const SizedBox(width: 14),
-                  
+
                   // Song and artist info
                   Expanded(
                     flex: 3,
@@ -313,7 +318,7 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
                       ],
                     ),
                   ),
-                  
+
                   // Like button with Firebase integration
                   Material(
                     color: Colors.transparent,
@@ -329,18 +334,21 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
                                 height: 22,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                      Colors.white),
                                 ),
                               )
                             : Icon(
-                                isLiked ? Icons.favorite : Icons.favorite_border,
+                                isLiked
+                                    ? Icons.favorite
+                                    : Icons.favorite_border,
                                 color: isLiked ? Colors.red : Colors.white,
                                 size: 22,
                               ),
                       ),
                     ),
                   ),
-                  
+
                   // Play/pause button
                   Container(
                     width: 42,
@@ -362,14 +370,15 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
                           _listeningTracker?.stopTracking();
                         } else {
                           String songId = _generateSongId();
-                          
+
                           if (_currentTrackingId != songId) {
                             _setupTrackerForCurrentSong();
                           }
 
                           if (widget.audioPlayer.playerState.processingState ==
                               ProcessingState.idle) {
-                            await widget.audioPlayer.setUrl(widget.musicFileUrl);
+                            await widget.audioPlayer
+                                .setUrl(widget.musicFileUrl);
                           }
 
                           await widget.audioPlayer.play();
@@ -382,7 +391,7 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
                 ],
               ),
             ),
-            
+
             // Progress bar
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -391,8 +400,10 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
                 child: SliderTheme(
                   data: SliderThemeData(
                     trackHeight: 2.5,
-                    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4),
-                    overlayShape: const RoundSliderOverlayShape(overlayRadius: 7),
+                    thumbShape:
+                        const RoundSliderThumbShape(enabledThumbRadius: 4),
+                    overlayShape:
+                        const RoundSliderOverlayShape(overlayRadius: 7),
                     activeTrackColor: Colors.white,
                     inactiveTrackColor: Colors.white.withOpacity(0.3),
                     thumbColor: Colors.white,
