@@ -45,27 +45,22 @@ class _AIDJScreenState extends State<AIDJScreen> {
       });
     });
 
-    // Add an initial welcome message
     _addMessage(
         "Hi there! I'm your AI DJ. Tell me your mood or which song you'd like to hear today!",
         false);
 
-    // Automatically send the mood to the AI
     String moodPrompt = "I'm feeling ${widget.initialMood.toLowerCase()}";
     _addMessage(moodPrompt, true);
     _sendToAI(moodPrompt);
 
-    // Configure the sleep timer
     _configureSleepTimer(widget.sleepTime);
   }
 
   void _configureSleepTimer(String sleepTime) {
-    // Get the music player provider
     final musicPlayerProvider =
         Provider.of<MusicPlayerProvider>(context, listen: false);
 
     if (sleepTime == 'End of Track') {
-      // Setup listener for current track completion
       musicPlayerProvider.audioPlayer.playerStateStream.listen((state) {
         if (state.processingState == ProcessingState.completed) {
           musicPlayerProvider.stopSong();
@@ -73,14 +68,10 @@ class _AIDJScreenState extends State<AIDJScreen> {
       });
       return;
     } else if (sleepTime == 'Turn off timer') {
-      // Do nothing, no timer
       return;
     }
 
-    // Extract minutes from the sleep time string
     int minutes = int.parse(sleepTime.split(' ')[0]);
-
-    // Set a timer to pause playback after the specified duration
     Future.delayed(Duration(minutes: minutes), () {
       if (mounted) {
         musicPlayerProvider.stopSong();
@@ -92,29 +83,23 @@ class _AIDJScreenState extends State<AIDJScreen> {
   }
 
   Future<void> _playSongFromFirebase(String songName) async {
-    // If already playing or announcing, prevent multiple clicks
     if (_isPlayingOrAnnouncing) return;
 
     try {
-      // Set the flag to prevent multiple clicks
       setState(() {
         _isPlayingOrAnnouncing = true;
       });
 
-      // Clean up the song name first
       songName = songName.replaceAll('"', '').replaceAll('"', '').trim();
       songName = songName.replaceAll(RegExp(r'[,.!?]$'), '').trim();
 
-      // Map partial names to full names if needed
       Map<String, String> songNameMap = {
         'Karma': 'Karma Police',
         'Video': 'Video Killed the Radio Star',
         'Kabhi': 'Kabhi Kabhi Aditi',
         'Bling': 'Bling Bang Bang Born',
-        // Add other mappings as needed
       };
 
-      // Check if we need to expand a partial song name
       songNameMap.forEach((partial, full) {
         if (songName == partial || songName.startsWith('$partial ')) {
           songName = full;
@@ -123,12 +108,10 @@ class _AIDJScreenState extends State<AIDJScreen> {
 
       print('Searching for song with name: $songName');
 
-      // Show loading indicator
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("Finding and preparing: $songName")),
       );
 
-      // Do the Firestore query early to have data ready
       final QuerySnapshot songQuery = await FirebaseFirestore.instance
           .collection('nfts')
           .where('metadata.name', isEqualTo: songName)
@@ -141,11 +124,9 @@ class _AIDJScreenState extends State<AIDJScreen> {
       if (songQuery.docs.isNotEmpty) {
         songDocument = songQuery.docs.first;
       } else {
-        // Try fuzzy search if exact match not found
         final QuerySnapshot fuzzyQuery =
             await FirebaseFirestore.instance.collection('nfts').get();
 
-        // Manual filtering to find closest match
         for (var doc in fuzzyQuery.docs) {
           final data = doc.data() as Map<String, dynamic>;
           final metadata = data['metadata'] as Map<String, dynamic>;
@@ -170,11 +151,9 @@ class _AIDJScreenState extends State<AIDJScreen> {
         return;
       }
 
-      // First announce the song with TTS and wait for it to complete
       bool announcementComplete =
           await _songAnnouncer.announceSong(context, correctSongName);
 
-      // Only play the song AFTER the announcement is complete
       if (announcementComplete) {
         final data = songDocument.data() as Map<String, dynamic>;
         final metadata = data['metadata'] as Map<String, dynamic>;
@@ -183,12 +162,10 @@ class _AIDJScreenState extends State<AIDJScreen> {
         String musicFileUrl = data['musicFileUrl'] ?? '';
         String artistName = data['artist'] ?? 'WebSoniX';
 
-        // Convert IPFS URL if needed
         if (imageUrl.startsWith('ipfs://')) {
           imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
         }
 
-        // Update the MusicPlayerProvider to play the song
         Provider.of<MusicPlayerProvider>(context, listen: false).playSong(
           correctSongName,
           artistName,
@@ -206,14 +183,12 @@ class _AIDJScreenState extends State<AIDJScreen> {
         SnackBar(content: Text("Error playing song: $e")),
       );
     } finally {
-      // Reset the flag when done, regardless of success or failure
       setState(() {
         _isPlayingOrAnnouncing = false;
       });
     }
   }
 
-  // Add a new message to the chat
   void _addMessage(String text, bool isUser,
       {String? song, bool isButton = false}) {
     setState(() {
@@ -222,29 +197,19 @@ class _AIDJScreenState extends State<AIDJScreen> {
     });
   }
 
-  // Function to clean response of special characters and codes
   String _cleanResponse(String text) {
-    // Clean up unicode escape sequences
     String cleaned = text;
-
-    // Handle explicit unicode escapes like \uXXXX
     RegExp unicodeRegExp = RegExp(r'\\u([0-9a-fA-F]{4})');
     cleaned = cleaned.replaceAllMapped(unicodeRegExp, (Match match) {
       int hexValue = int.parse(match.group(1)!, radix: 16);
       return String.fromCharCode(hexValue);
     });
 
-    // Handle weird encoded text like ud83cudfa7
-    // First remove any 'ud83c' type patterns followed by letters/numbers
     cleaned = cleaned.replaceAll(RegExp(r'ud83c[a-zA-Z0-9]{4}'), '');
-    // Remove any standalone 'ud83' patterns
     cleaned = cleaned.replaceAll(RegExp(r'ud83[a-zA-Z0-9]{0,4}'), '');
-
-    // Remove any other random alphanumeric codes that appear to be encoding artifacts
     cleaned = cleaned.replaceAll(
         RegExp(r'\b[a-zA-Z0-9]{5,7}\b(?!\s*[A-Za-z]{2,})'), '');
 
-    // Clean up the spacing
     while (cleaned.contains('  ')) {
       cleaned = cleaned.replaceAll('  ', ' ');
     }
@@ -252,32 +217,25 @@ class _AIDJScreenState extends State<AIDJScreen> {
     return cleaned.trim();
   }
 
-  // Parse and extract song suggestions from text
-// Update the _extractSongSuggestion method
   Map<String, String> _extractSongSuggestion(String text) {
     String cleanedText = text;
     String songName = '';
 
-    // First look for the [SONG_SUGGESTION: X] format
     final RegExp exactSongRegex = RegExp(r'\[SONG_SUGGESTION: (.*?)\]');
     final exactMatch = exactSongRegex.firstMatch(cleanedText);
 
     if (exactMatch != null && exactMatch.group(1) != null) {
       songName = exactMatch.group(1)!;
-      // Remove the song suggestion tag completely from the text
       cleanedText = cleanedText.replaceAll(exactSongRegex, '').trim();
     } else {
-      // Alternative pattern detection if the exact pattern isn't found
       final RegExp songLabelRegex =
           RegExp(r'SONG_SUGGESTION:\s*([^,\.!?\n]+)', caseSensitive: false);
       final labelMatch = songLabelRegex.firstMatch(cleanedText);
 
       if (labelMatch != null && labelMatch.group(1) != null) {
         songName = labelMatch.group(1)!.trim();
-        // Remove the song suggestion text completely
         cleanedText = cleanedText.replaceAll(songLabelRegex, '').trim();
       } else {
-        // Look for known song names in the text
         List<String> songList = [
           'Millionaire',
           'As it was',
@@ -291,7 +249,6 @@ class _AIDJScreenState extends State<AIDJScreen> {
           'Iluminati'
         ];
 
-        // Check for full song names first
         for (String fullSongName in songList) {
           if (cleanedText.contains(fullSongName)) {
             songName = fullSongName;
@@ -299,17 +256,14 @@ class _AIDJScreenState extends State<AIDJScreen> {
           }
         }
 
-        // If no full song name found, look for partial matches
         if (songName.isEmpty) {
           for (String potentialSong in songList) {
-            // Look for song name followed by a quotation mark or at end of text
             final RegExp songWithQuoteRegex = RegExp(
                 RegExp.escape(potentialSong.split(' ')[0]) + r'[^"]*"',
                 caseSensitive: false);
 
             final quoteMatch = songWithQuoteRegex.firstMatch(cleanedText);
             if (quoteMatch != null) {
-              // Find the full song from our list that starts with this partial match
               for (String fullSong in songList) {
                 if (fullSong
                     .toLowerCase()
@@ -325,134 +279,134 @@ class _AIDJScreenState extends State<AIDJScreen> {
       }
     }
 
-    // Clean up any trailing quotes or punctuation from the song name
     if (songName.isNotEmpty) {
       songName = songName.replaceAll('"', '').replaceAll('"', '').trim();
-      // Remove any trailing punctuation
       songName = songName.replaceAll(RegExp(r'[,.!?]$'), '').trim();
     }
 
     return {'text': cleanedText, 'song': songName};
   }
 
-  Future<void> _sendToAI(String userInput) async {
-    final url = 'https://varunpadha-deepseekchat.hf.space/gradio_api/call/chat';
-    setState(() {
-      _loading = true; // Show loading indicator
-    });
+Future<void> _sendToAI(String userInput) async {
+  // Updated URL for the new Space
+  final url = 'https://naenigga-deepseekchat.hf.space/gradio_api/call/chat';
+  setState(() {
+    _loading = true; // Show loading indicator
+  });
 
-    try {
-      // First POST request to get EVENT_ID
-      final response = await http.post(
-        Uri.parse(url),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer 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',
-        },
+  try {
+    // First POST request to get EVENT_ID
+    final response = await http.post(
+      Uri.parse(url),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer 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', // New token
+      },
         body: json.encode({
           "data": [
-            userInput, // User input
-            "deepseek-ai/DeepSeek-R1-Distill-Qwen-32B", // Model name
+            userInput,
+            "deepseek-ai/DeepSeek-R1-Distill-Qwen-32B",
             "You are DJ SoniX, an AI DJ who specializes in recommending individual songs based on user mood and responding to music-related queries in a conversational way. IMPORTANT: Only recommend songs from this specific list: Millionaire, As it was, All Black, Bling Bang Bang Born, Video Killed the Radio Star, Karma Police, Nissar, Kabhi Kabhi Aditi, Lucky, Iluminati. Most of the time, just have a fun conversation without suggesting songs. ONLY suggest songs when: 1) The user explicitly mentions emotions or contexts (like 'feeling sad' or 'it's raining'), 2) The user directly asks for music recommendations, or 3) The user requests a specific song. When you do suggest a song, format it exactly like this: [SONG_SUGGESTION: Song Name]. Your personality is upbeat and energetic like a real DJ. NEVER include emojis or unicode characters in your responses as they won't display correctly.",
-            600, // Max tokens
-            0.5, // Temperature
-            0.7, // Top-p
+            600,
+            0.5,
+            0.7,
           ],
         }),
       );
 
+      print(
+          'POST response status: ${response.statusCode}, body: ${response.body}');
+
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        String eventId = data['event_id']; // Extract EVENT_ID from response
+        String eventId = data['event_id'];
 
-        // Second GET request to fetch the result
         final resultResponse = await http.get(
           Uri.parse('$url/$eventId'),
           headers: {
-            'Authorization': 'Bearer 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',
+            'Authorization': 'Bearer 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',
           },
         );
 
+        print(
+            'GET response status: ${resultResponse.statusCode}, body: ${resultResponse.body}');
+
         if (resultResponse.statusCode == 200) {
-          // Parse the result response
           final resultData = resultResponse.body.split('\n');
           String aiResponse = '';
 
           for (var line in resultData) {
             if (line.startsWith('data:')) {
-              String responseData =
-                  line.substring(5).trim(); // Remove 'data: ' prefix
-
+              String responseData = line.substring(5).trim();
               try {
-                // Attempt to parse as JSON if possible
                 final jsonData = json.decode(responseData);
                 if (jsonData is String) {
                   aiResponse = jsonData;
                 } else {
-                  aiResponse = responseData; // Fallback to raw string
+                  aiResponse = responseData;
                 }
               } catch (e) {
-                // If not valid JSON, use as raw string
                 aiResponse = responseData;
               }
-
-              // Clean up the AI response
-              aiResponse = aiResponse.replaceAll(
-                  RegExp(r'\\n'), '\n'); // Replace \n with actual new lines
-              aiResponse = aiResponse.replaceAll(
-                  RegExp(r'\[|\]|\\'), ''); // Remove [] and backslashes
+              aiResponse = aiResponse.replaceAll(RegExp(r'\\n'), '\n');
+              aiResponse = aiResponse.replaceAll(RegExp(r'\[|\]|\\'), '');
               break;
             }
           }
 
-          // Process the AI response
           if (aiResponse.isNotEmpty) {
-            // First clean any strange encoding or artifacts
             aiResponse = _cleanResponse(aiResponse);
-
-            // Extract any song suggestions and clean the message text
             Map<String, String> processedResponse =
                 _extractSongSuggestion(aiResponse);
             String cleanedText = processedResponse['text'] ?? '';
             String suggestedSong = processedResponse['song'] ?? '';
 
-            // Add the cleaned AI response message (without song suggestion text)
             if (cleanedText.isNotEmpty) {
               _addMessage(cleanedText, false);
             }
 
-            // Add the song button if a song was suggested
             if (suggestedSong.isNotEmpty) {
               _latestSuggestedSong = suggestedSong;
-
-              // Add a song button message
               _addMessage('', false, isButton: true, song: suggestedSong);
             }
           } else {
             _addMessage('Error: No valid response from AI.', false);
           }
+        } else if (resultResponse.statusCode == 402) {
+          _addMessage(
+              'Error: Payment required to access the AI service. Please check your subscription.',
+              false);
         } else {
-          _addMessage('Error: Unable to get response from result.', false);
+          _addMessage(
+              'Error: Unable to get response from result (Status: ${resultResponse.statusCode}).',
+              false);
         }
+      } else if (response.statusCode == 402) {
+        _addMessage(
+            'Error: Payment required to access the AI service. Please check your subscription.',
+            false);
       } else {
-        _addMessage('Error: Unable to get EVENT_ID.', false);
+        _addMessage(
+            'Error: Unable to get EVENT_ID (Status: ${response.statusCode}).',
+            false);
       }
     } catch (e) {
-      _addMessage('Error: $e', false);
+      print('Error in _sendToAI: $e');
+      _addMessage(
+          'Error: Failed to connect to the AI service. Please try again later.',
+          false);
     } finally {
       setState(() {
-        _loading = false; // Hide loading indicator
+        _loading = false;
       });
     }
   }
 
-  // Handle sending a message
   void _handleSubmitted(String text) {
     if (text.trim().isEmpty) return;
-    // Add user message
     _addMessage(text, true);
     _textController.clear();
-    _sendToAI(text); // Send user input to AI
+    _sendToAI(text);
   }
 
   @override
@@ -468,15 +422,12 @@ class _AIDJScreenState extends State<AIDJScreen> {
       ),
       body: Container(
         decoration: BoxDecoration(
-            gradient:
-                LinearGradient(colors: [Color(0xff36215A), Color(0xff7447C0)])),
+          gradient:
+              LinearGradient(colors: [Color(0xff36215A), Color(0xff7447C0)]),
+        ),
         child: Column(
           children: [
-            // Chat area
-            Expanded(
-              child: _buildChatArea(),
-            ),
-            // Text input area
+            Expanded(child: _buildChatArea()),
             if (_loading)
               const Padding(
                 padding: EdgeInsets.all(8.0),
@@ -504,7 +455,6 @@ class _AIDJScreenState extends State<AIDJScreen> {
             child: Icon(Icons.album, color: Colors.black, size: 40),
           ),
           SizedBox(height: 10),
-          // Chat messages
           Expanded(
             child: ListView.builder(
               itemCount: _messages.length,
@@ -520,7 +470,6 @@ class _AIDJScreenState extends State<AIDJScreen> {
   }
 
   Widget _buildChatBubble(ChatMessage message) {
-    // Handle song button display
     if (message.isButton && message.song != null) {
       return Padding(
         padding: EdgeInsets.symmetric(vertical: 10),
@@ -528,7 +477,6 @@ class _AIDJScreenState extends State<AIDJScreen> {
           alignment: Alignment.centerLeft,
           child: ElevatedButton.icon(
             onPressed: () {
-              // Replace the existing code with this:
               _playSongFromFirebase(message.song!);
             },
             icon: Icon(Icons.play_circle_filled, color: Colors.white),
@@ -552,9 +500,7 @@ class _AIDJScreenState extends State<AIDJScreen> {
         ),
       );
     } else {
-      // Only show the text bubble if there's actually text to show
       if (message.text.isEmpty) return SizedBox.shrink();
-
       return Padding(
         padding: EdgeInsets.symmetric(vertical: 10),
         child: Align(
@@ -588,14 +534,14 @@ class _AIDJScreenState extends State<AIDJScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Suggested moods
           if (_messages.length <= 2) ...[
             Text(
               "Suggested...",
               style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white),
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
             ),
             SizedBox(height: 10),
             Column(
@@ -612,14 +558,17 @@ class _AIDJScreenState extends State<AIDJScreen> {
                               borderRadius: BorderRadius.circular(30),
                             ),
                             padding: EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 12),
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
                           ),
                           child: Text(
                             '"$mood"',
                             style: TextStyle(
-                                color: Colors.white,
-                                fontStyle: FontStyle.italic,
-                                fontSize: 16),
+                              color: Colors.white,
+                              fontStyle: FontStyle.italic,
+                              fontSize: 16,
+                            ),
                           ),
                         ),
                       ))
@@ -627,7 +576,6 @@ class _AIDJScreenState extends State<AIDJScreen> {
             ),
             SizedBox(height: 20),
           ],
-          // Text field
           TextField(
             controller: _textController,
             focusNode: _focusNode,

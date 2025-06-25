@@ -56,6 +56,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            // No signingConfig needed for debug; uses debug.keystore by default
+        }
         release {
             // CHANGE THIS LINE - Use release signing instead of debug
             signingConfig signingConfigs.release

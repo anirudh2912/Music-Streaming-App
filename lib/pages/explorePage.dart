@@ -13,6 +13,7 @@ import 'package:websonix/pages/antakshari_home_screen.dart';
 import 'package:websonix/providers/music_player_provider.dart';
 import '../pages/game/quiz.dart';
 import 'live_room.dart';
+import 'package:websonix/multi.dart';
 
 class ExplorePage extends StatefulWidget {
   @override
@@ -43,62 +44,60 @@ class _ExplorePageState extends State<ExplorePage> {
       ),
       body: Stack(
         alignment: Alignment.bottomCenter,
-        children:[ SingleChildScrollView(
-          
-          child: Padding(
-            padding: EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildSectionsGrid(),
-                SizedBox(height: 20),
-                // Discover section
-                Text(
-                  "Discover Something New",
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold),
-                ),
-                SizedBox(height: 10),
-                _buildHorizontalImageList(),
-                SizedBox(height: 20),
-                // Browse section
-                Text(
-                  "Browse All",
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold),
-                ),
-                SizedBox(height: 10),
-                _buildBrowseGrid(),
-              ],
+        children: [
+          SingleChildScrollView(
+            child: Padding(
+              padding: EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildSectionsGrid(),
+                  SizedBox(height: 20),
+                  // Discover section
+                  Text(
+                    "Discover Something New",
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold),
+                  ),
+                  SizedBox(height: 10),
+                  _buildHorizontalImageList(),
+                  SizedBox(height: 20),
+                  // Browse section
+                  Text(
+                    "Browse All",
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold),
+                  ),
+                  SizedBox(height: 10),
+                  _buildBrowseGrid(),
+                ],
+              ),
             ),
           ),
-        ),
-        
-        Consumer<MusicPlayerProvider>(
-                builder: (context, musicPlayer, _) {
-                  // Only show the player bar if a song is set and properly initialized
-                  if (musicPlayer.currentSongName != null &&
-                      musicPlayer.currentArtistName != null &&
-                      musicPlayer.currentImageUrl != null &&
-                      musicPlayer.currentMusicFileUrl != null) {
-                    return MusicPlayerBar(
-                      lyrics: musicPlayer.lyrics!,
-                      songName: musicPlayer.currentSongName!,
-                      artistName: musicPlayer.currentArtistName!,
-                      imageUrl: musicPlayer.currentImageUrl!,
-                      musicFileUrl: musicPlayer.currentMusicFileUrl!,
-                      audioPlayer: musicPlayer.audioPlayer,
-                      songId: musicPlayer.currentSongId,
-                    );
-                  }
-                  return const SizedBox.shrink();
-                },
-              ),
-        
+          Consumer<MusicPlayerProvider>(
+            builder: (context, musicPlayer, _) {
+              // Only show the player bar if a song is set and properly initialized
+              if (musicPlayer.currentSongName != null &&
+                  musicPlayer.currentArtistName != null &&
+                  musicPlayer.currentImageUrl != null &&
+                  musicPlayer.currentMusicFileUrl != null) {
+                return MusicPlayerBar(
+                  lyrics: musicPlayer.lyrics!,
+                  songName: musicPlayer.currentSongName!,
+                  artistName: musicPlayer.currentArtistName!,
+                  imageUrl: musicPlayer.currentImageUrl!,
+                  musicFileUrl: musicPlayer.currentMusicFileUrl!,
+                  audioPlayer: musicPlayer.audioPlayer,
+                  songId: musicPlayer.currentSongId,
+                );
+              }
+              return const SizedBox.shrink();
+            },
+          ),
         ],
       ),
     );
@@ -268,22 +267,40 @@ class _ExplorePageState extends State<ExplorePage> {
     );
   }
 
-  Widget _buildBrowseButton(String title) {
-    return Container(
+Widget _buildBrowseButton(String title) {
+  return GestureDetector(
+    onTap: () {
+      if (title == "For You") {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => LiveRoomScreen()),
+        );
+      } else if (title == "New Releases") {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => LiveRoomScreenMulti()), // Assuming MultiScreen is the widget in multi.dart
+        );
+      }
+      // Add other navigation if needed
+    },
+    child: Container(
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        gradient:
-            LinearGradient(colors: [Color(0xff36255B), Color(0xff6D4AB7)]),
-        color: Colors.purple[700],
+        gradient: LinearGradient(colors: [Color(0xff36255B), Color(0xff6D4AB7)]),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
         title,
         style: TextStyle(
-            color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+          color: Colors.white,
+          fontSize: 16,
+          fontWeight: FontWeight.bold,
+        ),
       ),
-    );
-  }
+    ),
+  );
+}
+
 }
 
 class GamesSelectionScreen extends StatelessWidget {
@@ -342,7 +359,7 @@ class GamesSelectionScreen extends StatelessWidget {
               },
             ),
             const SizedBox(height: 50),
-            
+
             // )
           ],
         ),

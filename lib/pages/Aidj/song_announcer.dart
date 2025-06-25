@@ -86,7 +86,7 @@ class SongAnnouncer {
 Future<String> _getFunFact(String songName, String artistName) async {
   try {
     print("Getting fun fact for: $songName by $artistName");
-    
+
     String prompt = """
     Generate a fun fact about the song '$songName' by $artistName in a single sentence.
     If you don't know about this specific song, share a fun fact about the artist $artistName instead.
@@ -95,13 +95,16 @@ Future<String> _getFunFact(String songName, String artistName) async {
     """;
 
     print("Sending API request with prompt: $prompt");
-    
-    // First API call remains the same
+
+    // Updated URL for the new Space
+    final url = 'https://naenigga-deepseekchat.hf.space/gradio_api/call/chat';
+
+    // First API call to get EVENT_ID
     final response = await http.post(
-      Uri.parse('https://varunpadha-deepseekchat.hf.space/gradio_api/call/chat'),
+      Uri.parse(url),
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': 'Bearer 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',
+        'Authorization': 'Bearer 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', // New token
       },
       body: json.encode({
         "data": [
@@ -110,40 +113,37 @@ Future<String> _getFunFact(String songName, String artistName) async {
           "You are a music expert providing ONLY brief, exciting facts for DJ announcements. Respond with JUST the fun fact as a single sentence under 20 words. Do not include any explanations or thinking process.",
           200,
           0.7,
-          0.9, 
+          0.9,
         ],
       }),
     );
 
     print("Initial API response status code: ${response.statusCode}");
-    
+    print("Initial API response body: ${response.body}");
+
     if (response.statusCode == 200) {
-      print("Initial API response body: ${response.body}");
-      
       final data = json.decode(response.body);
       String eventId = data['event_id'];
       print("Extracted event ID: $eventId");
-      
-      // Wait a bit longer for the result to be ready
+
+      // Wait a bit for the result to be ready
       await Future.delayed(Duration(milliseconds: 1000));
-      
+
       // Second API call to get the actual response
       final resultResponse = await http.get(
-        Uri.parse('https://varunpadha-deepseekchat.hf.space/gradio_api/call/chat/$eventId'),
+        Uri.parse('$url/$eventId'),
         headers: {
-          'Authorization': 'Bearer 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',
+          'Authorization': 'Bearer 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', // New token
         },
       );
 
       print("Result API response status code: ${resultResponse.statusCode}");
-      
+      print("Raw result response: ${resultResponse.body}");
+
       if (resultResponse.statusCode == 200) {
-        print("Raw result response: ${resultResponse.body}");
-        
-        // New parsing logic specifically for SSE format
+        // Parse the result response
         final lines = resultResponse.body.split('\n');
-        for (var i = 0; i < lines.length; i++) {
-          var line = lines[i];
+        for (var line in lines) {
           if (line.startsWith('data:')) {
             try {
               // Extract the data content
@@ -162,26 +162,43 @@ Future<String> _getFunFact(String songName, String artistName) async {
           }
         }
       }
+
+      // If no valid fact is found, use fallback
+      List<String> fallbackFacts = [
+        "The most streamed song ever has over 3 billion plays online.",
+        "Mozart could write entire symphonies in his head before noting them down.",
+        "The longest recorded concert lasted over 453 hours.",
+        "Vinyl records sales have increased by over 1000% since 2006.",
+        "More music was made in 2023 than in the entire 20th century combined.",
+        "The human brain processes music in multiple regions simultaneously.",
+        "The world's largest drum is over 18 feet in diameter.",
+        "Some musicians can identify notes perfectly without any reference pitch.",
+        "The vibrations from bass music can actually help strengthen your bones."
+      ];
+
+      fallbackFacts.shuffle();
+      String randomFact = fallbackFacts.first;
+      print("Using fallback fact: $randomFact");
+      return randomFact;
+    } else {
+      // Use fallback fact on non-200 status
+      List<String> fallbackFacts = [
+        "The most streamed song ever has over 3 billion plays online.",
+        "Mozart could write entire symphonies in his head before noting them down.",
+        "The longest recorded concert lasted over 453 hours.",
+        "Vinyl records sales have increased by over 1000% since 2006.",
+        "More music was made in 2023 than in the entire 20th century combined.",
+        "The human brain processes music in multiple regions simultaneously.",
+        "The world's largest drum is over 18 feet in diameter.",
+        "Some musicians can identify notes perfectly without any reference pitch.",
+        "The vibrations from bass music can actually help strengthen your bones."
+      ];
+
+      fallbackFacts.shuffle();
+      String randomFact = fallbackFacts.first;
+      print("Using fallback fact due to non-200 status: $randomFact");
+      return randomFact;
     }
-
-    // Use fallback fact
-    List<String> fallbackFacts = [
-      "The most streamed song ever has over 3 billion plays online.",
-      "Mozart could write entire symphonies in his head before noting them down.",
-      "The longest recorded concert lasted over 453 hours.",
-      "Vinyl records sales have increased by over 1000% since 2006.",
-      "More music was made in 2023 than in the entire 20th century combined.",
-      "The human brain processes music in multiple regions simultaneously.",
-      "The world's largest drum is over 18 feet in diameter.",
-      "Some musicians can identify notes perfectly without any reference pitch.",
-      "The vibrations from bass music can actually help strengthen your bones."
-    ];
-    
-    fallbackFacts.shuffle();
-    String randomFact = fallbackFacts.first;
-    print("Using fallback fact: $randomFact");
-    return randomFact;
-
   } catch (e) {
     print("Top-level error in _getFunFact: $e");
     return "The average person listens to over 13 years of music in their lifetime!";

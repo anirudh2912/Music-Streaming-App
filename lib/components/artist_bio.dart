@@ -24,10 +24,10 @@ class _ArtistBioState extends State<ArtistBio> {
   @override
   void initState() {
     super.initState();
-    // Set up the stream once when the widget initializes
+    // Set up the stream to query songs by username
     _songsStream = FirebaseFirestore.instance
         .collection('nfts')
-        .where('artist', isEqualTo: widget.artistData['stageName'])
+        .where('username', isEqualTo: widget.artistData['username'])
         .snapshots();
   }
 
@@ -46,8 +46,7 @@ class _ArtistBioState extends State<ArtistBio> {
       children: [
         // Bio text with padding
         Padding(
-          padding: const EdgeInsets.symmetric(
-              horizontal: 16.0), // Add horizontal padding
+          padding: const EdgeInsets.symmetric(horizontal: 16.0),
           child: RichText(
             text: TextSpan(
               style: const TextStyle(color: Colors.white, fontSize: 16),
@@ -57,7 +56,7 @@ class _ArtistBioState extends State<ArtistBio> {
                   child: GestureDetector(
                     onTap: () {
                       setState(() {
-                        isExpanded = !isExpanded; // Toggle state
+                        isExpanded = !isExpanded;
                       });
                     },
                     child: Text(
@@ -105,23 +104,20 @@ class _ArtistBioState extends State<ArtistBio> {
 
         const SizedBox(height: 10),
 
-        // Playlists section (keep as it was)
+        // Playlists section
         SizedBox(
           height: 180,
-          width: 800, // Adjust height as needed
+          width: 800,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
-            shrinkWrap:
-                true, // Allows ListView to be constrained inside a Column
+            shrinkWrap: true,
             physics: const BouncingScrollPhysics(),
-            itemCount: 4, // Adjust based on your playlists
+            itemCount: 4,
             itemBuilder: (context, index) {
               return Padding(
                 padding: const EdgeInsets.only(right: 12),
                 child: GestureDetector(
-                  onTap: () {
-                    // Handle playlist tap
-                  },
+                  onTap: () {},
                   child: Card(
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
@@ -129,14 +125,14 @@ class _ArtistBioState extends State<ArtistBio> {
                     color: const Color.fromARGB(255, 50, 29, 103),
                     elevation: 4,
                     child: SizedBox(
-                      width: 100, // Adjust width as needed
+                      width: 100,
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(12),
                             child: Image.asset(
-                              'lib/assets/am.jpg', // Replace with actual image URL
+                              'lib/assets/am.jpg',
                               width: 80,
                               height: 80,
                               fit: BoxFit.cover,
@@ -144,7 +140,7 @@ class _ArtistBioState extends State<ArtistBio> {
                           ),
                           const SizedBox(height: 8),
                           const Text(
-                            "Playlist Title", // Replace with actual title
+                            "Playlist Title",
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 16,
@@ -242,15 +238,14 @@ class _ArtistBioState extends State<ArtistBio> {
                         style: const TextStyle(color: Colors.white),
                       ),
                       subtitle: Text(
-                        songData['artist'] ?? 'Unknown Artist',
+                        widget.artistData['stageName'] ?? 'Unknown Artist',
                         style: const TextStyle(color: Colors.white70),
                       ),
                       onTap: () {
-                        // Use Provider without listening to changes
                         Provider.of<MusicPlayerProvider>(context, listen: false)
                             .playSong(
                           metadata['name'] ?? 'Unknown Song',
-                          songData['artist'] ?? 'Unknown Artist',
+                          widget.artistData['stageName'] ?? 'Unknown Artist',
                           imageUrl,
                           songData['musicFileUrl'] ?? '',
                         );

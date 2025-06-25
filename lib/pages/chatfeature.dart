@@ -6,7 +6,7 @@ class LiveChatFeature extends StatefulWidget {
   final String roomId;
   final String hostEmail;
 
-  const LiveChatFeature({super.key, required this.roomId, required this.hostEmail});
+  LiveChatFeature({super.key, required this.roomId, required this.hostEmail}); // Removed 'const'
 
   @override
   State<LiveChatFeature> createState() => _LiveChatFeatureState();
@@ -16,6 +16,12 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
   final TextEditingController _messageController = TextEditingController();
   final TextEditingController _coinController = TextEditingController();
   String coinImg = "lib/assets/coin.png";
+  // Define sticker assets (replace with your actual sticker image paths later)
+  final List<Map<String, String>> stickers = [
+    {'id': 'sticker1', 'path': 'lib/assets/sticker1.png'},
+    {'id': 'sticker2', 'path': 'lib/assets/sticker2.png'},
+    {'id': 'sticker3', 'path': 'lib/assets/sticker3.png'},
+  ];
 
   bool isSending = false;
   bool showSuccess = false;
@@ -120,6 +126,20 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
     _messageController.clear();
   }
 
+  void _sendSticker(String stickerId) async {
+    String username = FirebaseAuth.instance.currentUser?.displayName ?? "Anonymous";
+
+    await FirebaseFirestore.instance
+        .collection('live_rooms')
+        .doc(widget.roomId)
+        .collection('stickers')
+        .add({
+      'username': username,
+      'stickerId': stickerId,
+      'timestamp': FieldValue.serverTimestamp(),
+    });
+  }
+
   Widget _buildMessageList() {
     return StreamBuilder(
       stream: FirebaseFirestore.instance
@@ -170,11 +190,58 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
     );
   }
 
+  Widget _buildStickerPopup() {
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text("Select a Sticker", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 20),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: stickers.map((sticker) {
+                return GestureDetector(
+                  onTap: () {
+                    _sendSticker(sticker['id']!);
+                    Navigator.pop(context); // Close the sticker popup
+                  },
+                  child: Image.asset(
+                    sticker['path']!,
+                    width: 60,
+                    height: 60,
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 20),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("Cancel"),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildMessageInput() {
     return Padding(
       padding: const EdgeInsets.all(8),
       child: Row(
         children: [
+          IconButton(
+            icon: const Icon(Icons.emoji_emotions, color: Colors.blueAccent), // Changed from Icons.sticker
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (_) => _buildStickerPopup(),
+              );
+            },
+          ),
           IconButton(icon: const Icon(Icons.attach_file, color: Colors.blueAccent), onPressed: () {}),
           Expanded(
             child: Container(

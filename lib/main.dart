@@ -442,31 +442,61 @@ class MyApp extends StatelessWidget {
     return TabsScreen();
   }
 
-  Future<void> _authenticateWithStream(firebase_auth.User user) async {
-    String userId = user.uid;
-    String userName = user.displayName ?? 'Test User';
+Future<void> _authenticateWithStream(firebase_auth.User user, {String role = 'host'}) async {
+  String userId = user.uid;
+  String userName = user.displayName ?? 'Test User';
 
-    // Generate a valid custom JWT using your API secret.
-    final customToken = StreamTokenService.generateStreamToken(
-      userId: userId,
-      apiKey: '4qn5ju5appyz',
-      apiSecret:
-          'hzr4a6wysytn9aakke6wr2e4vducs8jgxzhgvsgv43dttzc3x8ampydcdxj9ny27',
-    );
+  // Generate a valid custom JWT
+  final customToken = StreamTokenService.generateStreamToken(
+    userId: userId,
+    apiKey: '4qn5ju5appyz',
+    apiSecret: 'hzr4a6wysytn9aakke6wr2e4vducs8jgxzhgvsgv43dttzc3x8ampydcdxj9ny27',
+    role: role,
+  );
 
-    // Initialize the Stream Video client using the custom token.
+  // Initialize Stream Video client using constructor
+  try {
     final client = stream_video.StreamVideo(
-      '4qn5ju5appyz', // Your API key.
+      '4qn5ju5appyz',
       user: stream_video.User(
         info: stream_video.UserInfo(
           name: userName,
           id: userId,
-          role: 'user',
+          role: role,
         ),
       ),
       userToken: customToken,
     );
-
-    print('Authenticated with Stream Video as user: $userName (ID: $userId)');
+    print('Initialized Stream Video as user: $userName (ID: $userId, Role: $role)');
+  } catch (e) {
+    print('Error initializing Stream Video: $e');
+    rethrow; // Rethrow to handle in _getInitialScreen if needed
   }
+}
+
+// New method to refresh token with a specific role
+Future<void> refreshStreamToken(String userId, String userName, String role) async {
+  final customToken = StreamTokenService.generateStreamToken(
+    userId: userId,
+    apiKey: '4qn5ju5appyz',
+    apiSecret: 'hzr4a6wysytn9aakke6wr2e4vducs8jgxzhgvsgv43dttzc3x8ampydcdxj9ny27',
+    role: role,
+  );
+
+  final client = stream_video.StreamVideo.instance;
+  // Disconnect and reinitialize to apply new token
+  await client.disconnect();
+  stream_video.StreamVideo(
+    '4qn5ju5appyz',
+    user: stream_video.User(
+      info: stream_video.UserInfo(
+        name: userName,
+        id: userId,
+        role: role,
+      ),
+    ),
+    userToken: customToken,
+  );
+  print('Refreshed Stream Video token for user: $userName (ID: $userId, Role: $role)');
+}
 }

@@ -7,14 +7,14 @@ import 'dart:convert';
 // Note: We no longer need to upsert the user here because main() already connected it.
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 
-class LiveRoomScreen extends StatefulWidget {
-  const LiveRoomScreen({Key? key}) : super(key: key);
+class LiveRoomScreenCreate extends StatefulWidget {
+  const LiveRoomScreenCreate({Key? key}) : super(key: key);
 
   @override
-  State<LiveRoomScreen> createState() => _LiveRoomScreenState();
+  State<LiveRoomScreenCreate> createState() => _LiveRoomScreenCreateState();
 }
 
-class _LiveRoomScreenState extends State<LiveRoomScreen> {
+class _LiveRoomScreenCreateState extends State<LiveRoomScreenCreate> {
   final TextEditingController _roomIdController = TextEditingController();
   bool isCreatingRoom = false;
 

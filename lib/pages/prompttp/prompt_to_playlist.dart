@@ -41,7 +41,6 @@ final List<String> suggestions = [
   "Relax after a long day",
 ];
 
-
 class PromptToPlaylist extends StatefulWidget {
   const PromptToPlaylist({super.key});
 
@@ -97,118 +96,150 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
     });
   }
 
-  Future<void> _sendToAI(String userInput) async {
-    final url = 'https://varunpadha-deepseekchat.hf.space/gradio_api/call/chat';
-    setState(() {
-      _loading = true; // Show loading indicator
-    });
+Future<void> _sendToAI(String userInput) async {
+    final url = 'https://naenigga-deepseekchat.hf.space/gradio_api/call/chat';
+  setState(() {
+    _loading = true; // Show loading indicator
+  });
 
-    try {
-      // First POST request to get EVENT_ID
-      final response = await http.post(
-        Uri.parse(url),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization':
-              'Bearer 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', // Your Hugging Face token
-        },
-        body: json.encode({
-          "data": [
-            userInput, // User input
-            "deepseek-ai/DeepSeek-R1-Distill-Qwen-32B", // Model name
-            "You are SoniXAI, an AI specializing in curating playlists based on user mood and answering music-related queries. IMPORTANT: Only suggest songs from this specific list: Millionaire, As it was, All Black, Bling Bang Bang Born, Video Killed the Radio Star, Karma Police, Nissar, Kabhi Kabhi Aditi, Lucky, iluminati. When suggesting songs, only provide the song names without artists. Always format your response as a numbered list of song names only, like: 1. \"Song Name\" 2. \"Another Song\" etc. The user will be able to view these songs in a playlist based on their mood or query.",
-            600, // Max tokens
-            0.3, // Temperature
-            0.6, // Top-p
-          ],
-        }),
-      );
+  try {
+    // First POST request to get EVENT_ID
+    final response = await http.post(
+      Uri.parse(url),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer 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',
+      },
+      body: json.encode({
+        "data": [
+          userInput,
+          "deepseek-ai/DeepSeek-R1-Distill-Qwen-32B",
+          "You are SoniXAI, an AI specializing in curating playlists based on user mood and answering music-related queries. IMPORTANT: Only suggest songs from this specific list: Millionaire, As it was, All Black, Bling Bang Bang Born, Video Killed the Radio Star, Karma Police, Nissar, Kabhi Kabhi Aditi, Lucky, iluminati. When suggesting songs, only provide the song names without artists. Always format your response as a numbered list of song names only, like: 1. \"Song Name\" 2. \"Another Song\" etc. The user will be able to view these songs in a playlist based on their mood or query.",
+          600,
+          0.3,
+          0.6,
+        ],
+      }),
+    );
 
-      print('Sending request to AI: $userInput');
-      print('Response status: ${response.statusCode}');
-      print('Response body: ${response.body}');
+    print('Sending request to AI: $userInput');
+    print('Response status: ${response.statusCode}');
+    print('Response body: ${response.body}');
 
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        String eventId = data['event_id']; // Extract EVENT_ID from response
+    if (response.statusCode == 200) {
+      final data = json.decode(response.body);
+      String eventId = data['event_id'] ?? '';
+      if (eventId.isEmpty) {
+        _addMessage('Error: No event_id received from API.', false);
+        return;
+      }
+      print('Extracted event_id: $eventId');
 
+      // Poll for the result with a timeout
+      int attempts = 0;
+      const maxAttempts = 5;
+      const delayBetweenAttempts = Duration(milliseconds: 1000);
+      String aiResponse = '';
+      List<String> suggestedSongs = [];
+
+      while (attempts < maxAttempts) {
         // Second GET request to fetch the result
         final resultResponse = await http.get(
           Uri.parse('$url/$eventId'),
           headers: {
-            'Authorization':
-                'Bearer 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', // Include token again if required
+            'Authorization': 'Bearer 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',
           },
         );
 
-        print('Fetching result from: $url/$eventId');
+        print('Attempt ${attempts + 1}: Fetching result from: $url/$eventId');
         print('Result response status: ${resultResponse.statusCode}');
         print('Result response body: ${resultResponse.body}');
 
         if (resultResponse.statusCode == 200) {
-          // Parse the result response
           final resultData = resultResponse.body.split('\n');
-          String aiResponse = '';
-          List<String> suggestedSongs = []; // List to hold suggested songs
-
           for (var line in resultData) {
             if (line.startsWith('data:')) {
-              String responseData =
-                  line.substring(5).trim(); // Remove 'data: ' prefix
-              aiResponse = responseData; // Directly use the response
+              String responseData = line.substring(5).trim();
+              try {
+                // Try parsing as JSON array
+                var jsonData = json.decode(responseData);
+                if (jsonData is List && jsonData.isNotEmpty) {
+                  aiResponse = jsonData[0].toString();
+                } else {
+                  // Treat as plain text if JSON parsing fails
+                  aiResponse = responseData;
+                }
+              } catch (e) {
+                print('Error parsing responseData: $e');
+                aiResponse = responseData; // Fallback to raw response
+              }
+
               // Clean up the AI response
-              aiResponse = aiResponse.replaceAll(
-                  RegExp(r'\\n'), '\n'); // Replace \n with actual new lines
-              aiResponse = aiResponse.replaceAll(
-                  RegExp(r'\[|\]|\\'), ''); // Remove [] and backslashes
-              // Extract songs from the response string
+              aiResponse = aiResponse.replaceAll(RegExp(r'\\n'), '\n');
+              aiResponse = aiResponse.replaceAll(RegExp(r'\[|\]|\\'), '');
+              // Extract songs
               final RegExp songRegex = RegExp(r'\d+\.\s+"(.*?)"');
               suggestedSongs = songRegex
                   .allMatches(aiResponse)
                   .map((match) => match.group(1)!)
                   .toList();
-              break; // Exit loop after finding the data
+
+              if (suggestedSongs.isNotEmpty) {
+                break; // Exit loop if songs are found
+              }
             }
           }
 
-          if (aiResponse.isNotEmpty) {
-            _addMessage(aiResponse, false); // Add AI response to chat
-            if (suggestedSongs.isNotEmpty) {
-              _addMessage('Suggested Songs: ${suggestedSongs.join(", ")}',
-                  false); // Show suggested songs
-              _addMessage('Open Playlist', false,
-                  isButton: true,
-                  songs: suggestedSongs); // Add button to open playlist
-              _latestSuggestedSongs = suggestedSongs;
-              print('Messages: $_messages'); // Debugging line
-            }
-          } else {
-            _addMessage('Error: No valid response from AI.', false);
+          if (suggestedSongs.isNotEmpty) {
+            break; // Exit polling if songs are found
           }
         } else {
-          _addMessage('Error: Unable to get response from result.', false);
+          _addMessage('Error: Unable to get response from result (status: ${resultResponse.statusCode}).', false);
+          break;
         }
-      } else {
-        _addMessage('Error: Unable to get EVENT_ID.', false);
+
+        attempts++;
+        if (attempts < maxAttempts) {
+          await Future.delayed(delayBetweenAttempts);
+        }
       }
-    } catch (e) {
-      _addMessage('Error: $e', false);
-    } finally {
-      setState(() {
-        _loading = false; // Hide loading indicator
-      });
+
+      if (aiResponse.isNotEmpty && suggestedSongs.isNotEmpty) {
+        setState(() {
+          _addMessage(aiResponse, false); // Add AI response to chat
+          _addMessage('Suggested Songs: ${suggestedSongs.join(", ")}', false);
+          _addMessage('Open Playlist', false, isButton: true, songs: suggestedSongs);
+          _latestSuggestedSongs = suggestedSongs;
+        });
+        print('Messages updated: $_messages');
+      } else {
+        _addMessage('Error: No valid songs received after $maxAttempts attempts.', false);
+      }
+    } else {
+      _addMessage('Error: Unable to get EVENT_ID (status: ${response.statusCode}).', false);
     }
+  } catch (e) {
+    _addMessage('Error: $e', false);
+    print('Exception in _sendToAI: $e');
+  } finally {
+    setState(() {
+      _loading = false; // Hide loading indicator
+    });
   }
+}
 
   // Handle sending a message
-  void _handleSubmitted(String text) {
-    if (text.trim().isEmpty) return;
+void _handleSubmitted(String text) {
+  if (text.trim().isEmpty) return;
 
-    // Add user message
+  // Add user message and switch to chat UI
+  setState(() {
     _addMessage(text, true);
-    _textController.clear();
-    _sendToAI(text); // Send user input to AI
-  }
+    _showChatUI = true; // Switch to chat UI immediately
+  });
+  _textController.clear();
+  _sendToAI(text); // Send user input to AI
+}
 
   @override
   Widget build(BuildContext context) {

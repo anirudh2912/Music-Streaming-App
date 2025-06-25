@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 
 <resources>
-    <string name="app_name">Websonix</string>
+    <string name="app_name">TuneiX</string>
     <string name="filter_view_http_joinblend">Filter for HTTP JoinBlend</string>
     <string name="filter_view_example_joinblend">Filter for Example JoinBlend</string>
     <!-- Add other string resources as needed -->

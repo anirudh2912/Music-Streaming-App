@@ -387,7 +387,7 @@ class _SignupPageState extends State<SignupPage> {
         info: stream_video.UserInfo(
           name: userName,
           id: userId,
-          role: 'user',
+          role: 'host',
         ),
       ),
       userToken: customToken,

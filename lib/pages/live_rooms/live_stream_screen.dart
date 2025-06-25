@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import 'package:websonix/components/pollwidget.dart';
 import 'package:websonix/pages/live_rooms/gifts_screen.dart';
 import 'package:websonix/pages/live_rooms/superchat_screen.dart';
-import 'package:flutter/services.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:stream_video/stream_video.dart';
 
 // Gift model
 class SentGift {
@@ -28,6 +33,7 @@ class ChatMessage {
   final List<String> emojis;
   final bool isSuperchat;
   final double? superchatAmount;
+  final Timestamp? timestamp;
 
   ChatMessage({
     required this.username,
@@ -35,6 +41,7 @@ class ChatMessage {
     this.emojis = const [],
     this.isSuperchat = false,
     this.superchatAmount,
+    this.timestamp,
   });
 }
 
@@ -64,30 +71,31 @@ class Gift {
 }
 
 class LiveStreamScreen extends StatefulWidget {
-  const LiveStreamScreen({super.key});
+  final stream_video.Call call;
+  final bool isHost;
+
+  const LiveStreamScreen({
+    super.key,
+    required this.call,
+    required this.isHost,
+  });
 
   @override
   State<LiveStreamScreen> createState() => _LiveStreamScreenState();
 }
 
 class _LiveStreamScreenState extends State<LiveStreamScreen> {
-  // Current view - main, chat, or gift
   String _currentView = 'main';
   bool _fullscreen = false;
-  // Text controller for chat
   final TextEditingController _chatController = TextEditingController();
-
-  // List of chat messages
   final List<ChatMessage> _chatMessages = [];
-
+  bool _isLoading = false;
+  bool _isCoHost = false;
+  final List<Map<String, dynamic>> _activeGiftAnimations = [];
   final List<SentGift> _activeSentGifts = [];
-
   final List<Superchat> _activeSuperchats = [];
 
-  // User's coin balance
   int _coinBalance = 200;
-
-  // List of available gifts
   final List<Gift> _gifts = [
     Gift(icon: '😍', coins: 5),
     Gift(icon: '🤘', coins: 5),
@@ -102,18 +110,273 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
     Gift(icon: '🔥', coins: 200),
     Gift(icon: '💰', coins: 500),
   ];
-
-  // Superchat controller
   final TextEditingController _superchatController = TextEditingController();
   final TextEditingController _superchatAmountController =
       TextEditingController();
+  bool _isTransitioningToCoHost = false;
+  stream_video.Call? _currentCall;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentCall = widget.call;
+    if (!widget.isHost) {
+      widget.call.connectOptions = stream_video.CallConnectOptions(
+        camera: stream_video.TrackOption.disabled(),
+        microphone: stream_video.TrackOption.disabled(),
+      );
+      FirebaseFirestore.instance
+          .collection('live_rooms')
+          .doc(widget.call.callCid.id)
+          .update({'viewerCount': FieldValue.increment(1)});
+      FirebaseFirestore.instance
+          .collection('live_rooms')
+          .doc(widget.call.callCid.id)
+          .snapshots()
+          .listen((snapshot) {
+        if (snapshot.exists && snapshot.data()?['isLive'] == false) {
+          _leaveRoom();
+          Navigator.pop(context);
+        }
+      });
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        FirebaseFirestore.instance
+            .collection('live_rooms')
+            .doc(widget.call.callCid.id)
+            .collection('participants')
+            .doc(user.uid)
+            .snapshots()
+            .listen((snapshot) async {
+          if (snapshot.exists &&
+              snapshot.data()?['role'] == 'host' &&
+              !_isCoHost) {
+            // Enable camera/mic and switch UI
+            await widget.call.setCameraEnabled(enabled: true);
+            await widget.call.setMicrophoneEnabled(enabled: true);
+            setState(() {
+              _isCoHost = true;
+            });
+            // Optionally, switch to host UI if you have a separate screen
+            // Navigator.pushReplacement(context, MaterialPageRoute(
+            //   builder: (context) => HostLiveStreamScreen(call: widget.call, isHost: true),
+            // ));
+          }
+        });
+      }
+      FirebaseFirestore.instance
+          .collection('live_rooms')
+          .doc(widget.call.callCid.id)
+          .collection('gifts')
+          .orderBy('timestamp', descending: true)
+          .snapshots()
+          .listen((snapshot) {
+        for (var change in snapshot.docChanges) {
+          if (change.type == DocumentChangeType.added) {
+            final data = change.doc.data() as Map<String, dynamic>;
+            setState(() {
+              _activeGiftAnimations.add({
+                'icon': data['icon'] ?? '🎁',
+                'key': UniqueKey(),
+              });
+              Future.delayed(const Duration(seconds: 5), () {
+                setState(() {
+                  _activeGiftAnimations
+                      .removeWhere((anim) => anim['key'] == change.doc.id);
+                });
+              });
+            });
+          }
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
     _chatController.dispose();
     _superchatController.dispose();
     _superchatAmountController.dispose();
+    _leaveRoom();
     super.dispose();
+  }
+
+  Future<void> _sendJoinRequest() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    final existingRequest = await FirebaseFirestore.instance
+        .collection('live_rooms')
+        .doc(widget.call.callCid.id)
+        .collection('join_requests')
+        .where('userId', isEqualTo: user.uid)
+        .where('status', isEqualTo: 'pending')
+        .get();
+
+    if (existingRequest.docs.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Join request already sent.')),
+      );
+      return;
+    }
+
+    await FirebaseFirestore.instance
+        .collection('live_rooms')
+        .doc(widget.call.callCid.id)
+        .collection('join_requests')
+        .add({
+      'userId': user.uid,
+      'username': user.displayName ?? 'Anonymous',
+      'status': 'pending',
+      'timestamp': FieldValue.serverTimestamp(),
+    });
+
+    await FirebaseFirestore.instance
+        .collection('live_rooms')
+        .doc(widget.call.callCid.id)
+        .collection('participants')
+        .doc(user.uid)
+        .set({
+      'userId': user.uid,
+      'role': 'viewer',
+      'active': true,
+      'timestamp': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Join request sent.')),
+    );
+  }
+
+  Future<void> _enableCoHost() async {
+    if (_isCoHost) {
+      debugPrint('Already a co-host, skipping');
+      return;
+    }
+
+    // Request permissions
+    final cameraStatus = await Permission.camera.request();
+    final micStatus = await Permission.microphone.request();
+    if (cameraStatus.isDenied || micStatus.isDenied) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Camera and microphone permissions are required.')),
+      );
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _isTransitioningToCoHost = true;
+    });
+
+    try {
+      final user = FirebaseAuth.instance.currentUser!;
+      debugPrint('Co-host leaving current call: ${_currentCall?.callCid.id}');
+      await _currentCall?.leave();
+      await Future.delayed(const Duration(
+          milliseconds: 500)); // Brief delay for resource cleanup
+
+      final client = StreamVideo.instance;
+      final rejoinCall = client.makeCall(
+        callType: StreamCallType.liveStream(),
+        id: widget.call.callCid.id,
+      );
+
+      // Configure WebRTC tracks
+      rejoinCall.connectOptions = CallConnectOptions(
+        camera: cameraStatus.isGranted
+            ? TrackOption.enabled()
+            : TrackOption.disabled(),
+        microphone: micStatus.isGranted
+            ? TrackOption.enabled()
+            : TrackOption.disabled(),
+      );
+
+      // Auto-grant permissions
+      rejoinCall.onPermissionRequest = (permissionRequest) {
+        rejoinCall.grantPermissions(
+          userId: permissionRequest.user.id,
+          permissions: permissionRequest.permissions.toList(),
+        );
+      };
+
+      // Rejoin the call
+      final createResult = await rejoinCall.getOrCreate(
+        members: [MemberRequest(userId: user.uid, role: 'host')],
+      );
+      if (!createResult.isSuccess) {
+        throw Exception('Failed to get call: ${createResult.toString()}');
+      }
+
+      final joinResult = await rejoinCall.join();
+      if (joinResult.isSuccess) {
+        // Request and enable tracks
+        await rejoinCall.requestPermissions(
+            [CallPermission.sendVideo, CallPermission.sendAudio]);
+        await rejoinCall.setCameraEnabled(enabled: cameraStatus.isGranted);
+        await rejoinCall.setMicrophoneEnabled(enabled: micStatus.isGranted);
+
+        // Update state with the new call instance
+        setState(() {
+          _isCoHost = true;
+          _isLoading = false;
+          _isTransitioningToCoHost = false;
+          _currentCall = rejoinCall; // Update the active call
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('You are now a co-host!')),
+        );
+      } else {
+        throw Exception('Failed to join call: ${joinResult.toString()}');
+      }
+    } catch (e) {
+      debugPrint('Error enabling co-host: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to enable co-host: $e')),
+      );
+      setState(() {
+        _isLoading = false;
+        _isTransitioningToCoHost = false;
+      });
+    }
+  }
+
+  Future<void> _leaveRoom() async {
+    // Decrement viewer count for non-hosts
+    if (!widget.isHost) {
+      await FirebaseFirestore.instance
+          .collection('live_rooms')
+          .doc(widget.call.callCid.id)
+          .update({'viewerCount': FieldValue.increment(-1)});
+    }
+    // Mark room as not live if host leaves
+    if (widget.isHost) {
+      await FirebaseFirestore.instance
+          .collection('live_rooms')
+          .doc(widget.call.callCid.id)
+          .update({'isLive': false});
+    }
+    await widget.call.leave();
+    await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
+
+  Future<bool> _onWillPop() async {
+    if (_fullscreen) {
+      setState(() {
+        _fullscreen = false;
+        _currentView = 'main';
+      });
+      await SystemChrome.setPreferredOrientations(
+          [DeviceOrientation.portraitUp]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      return false;
+    } else {
+      await _leaveRoom();
+      return true;
+    }
   }
 
   void _openSuperchatList() {
@@ -145,375 +408,218 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Get screen width to calculate desired video height
     final screenWidth = MediaQuery.of(context).size.width;
     final videoHeight = screenWidth * 0.75;
 
-//     @override
-// Widget build(BuildContext context) {
-  final screenSize = MediaQuery.of(context).size;
-//   final screenWidth = screenSize.width;
-  // final videoHeight = screenWidth * (9 / 16); // Example aspect ratio
-
-  if (_fullscreen) {
-    final videoWidth = screenSize.width * 0.6;
-    final sidePanelWidth = screenSize.width * 0.4;
-
-  return WillPopScope(
-    onWillPop: () async {
-      await SystemChrome.setPreferredOrientations([
-        DeviceOrientation.portraitUp,
-      ]);
-      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersive);
-
-      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-      setState(() {
-        _fullscreen = false;
-        _currentView = 'main';
-      });
-      return false;
-    },
-    child: Scaffold(
-      backgroundColor: Colors.black,
-      body: _currentView == 'fullscreen_only' || _fullscreen
-          ? _buildFullscreenLayout(screenSize)
-          : _buildSplitLayout(screenSize),
-    ),
-  );
-  } else {
-    // PORTRAIT MODE LAYOUT
-    return SafeArea(
-      child: Scaffold(
-        backgroundColor: Colors.black,
-        resizeToAvoidBottomInset: false,
-        body: Column(
-          children: [
-            Container(
-              width: screenWidth,
-              height: videoHeight,
-              color: Colors.black,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.asset('lib/assets/arijit.png', fit: BoxFit.cover),
-                  Positioned(
-                    top: 12,
-                    left: 12,
-                    child: Container(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.pink,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: const Text('Live',
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14)),
+    return WillPopScope(
+      onWillPop: _onWillPop,
+      child: SafeArea(
+        child: Scaffold(
+          backgroundColor: Colors.black,
+          resizeToAvoidBottomInset: false,
+          body: _fullscreen
+              ? _buildFullscreenLayout(MediaQuery.of(context).size)
+              : Column(
+                  children: [
+                    Container(
+                      width: screenWidth,
+                      height: videoHeight,
+                      color: Colors.black,
+                      child: _buildVideoStream(),
                     ),
-                  ),
-                  Center(
-                    child: Container(
-                      width: 60,
-                      height: 60,
-                      decoration: BoxDecoration(
-                        color: Colors.pink.withOpacity(0.7),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.play_arrow,
-                          color: Colors.white, size: 40),
-                    ),
-                  ),
-                  Positioned(
-                    right: 12,
-                    bottom: 12,
-                    child: Row(
-                      children: [
-                        const Icon(Icons.volume_up,
-                            color: Colors.white, size: 20),
-                        const SizedBox(width: 12),
-                        GestureDetector(
-                          onTap: () async {
-                            await SystemChrome.setPreferredOrientations([
-                              DeviceOrientation.landscapeLeft,
-                              DeviceOrientation.landscapeRight,
-                            ]);
-                            await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-
-                            setState(() {
-                              _fullscreen = true;
-                              _currentView = 'chat';
-                            });
-                          },
-                          child: const Icon(Icons.fullscreen,
-                              color: Colors.white, size: 20),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Positioned(
-                    bottom: 12,
-                    left: 12,
-                    child: Row(
-                      children: [
-                        Icon(Icons.visibility,
-                            color: Colors.white, size: 16),
-                        SizedBox(width: 4),
-                        Text('14k view',
-                            style:
-                                TextStyle(color: Colors.white, fontSize: 12)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (_currentView == 'chat') Expanded(child: _buildChatOverlay()),
-            if (_currentView == 'gift') Expanded(child: _buildGiftOverlay()),
-            if (_currentView == 'main')
-              _buildStreamInfoSection(false),
-            if (_currentView == 'payment')
-              Expanded(child: _buildPaymentScreen()),
-
-              
-          ],
+                    if (_currentView == 'chat')
+                      Expanded(child: _buildChatOverlay()),
+                    if (_currentView == 'gift')
+                      Expanded(child: _buildGiftOverlay()),
+                    if (_currentView == 'main') _buildStreamInfoSection(false),
+                    if (_currentView == 'payment')
+                      Expanded(child: _buildPaymentScreen()),
+                  ],
+                ),
         ),
       ),
     );
   }
-}
 
+  Widget _buildVideoStream() {
+    if (_isLoading) {
+      return const Center(
+          child: CircularProgressIndicator(color: Colors.white));
+    }
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        StreamBuilder<stream_video.CallState>(
+          key: ValueKey(
+              '${widget.call.callCid.id}-$_isCoHost-${DateTime.now().millisecondsSinceEpoch}'),
+          stream: widget.call.state.asStream(),
+          builder: (context, snapshot) {
+            if (!snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final callState = snapshot.data!;
+            final participantsWithVideo = callState.callParticipants
+                .where((p) => p.videoTrack != null)
+                .toList();
+            final allParticipants = callState.callParticipants;
 
-
-
-Widget _buildFullscreenLayout(Size screenSize) {
-  final bool isMainView = _currentView == 'main';
-  final videoWidth = isMainView ? screenSize.width : screenSize.width * 0.7;
-  final chatWidth = screenSize.width * 0.3;
-
-  return Stack(
-    children: [
-      Row(
-        children: [
-          // LEFT: Video (expand if no chat/gift)
-          Container(
-            width: videoWidth,
-            height: screenSize.height,
-            color: Colors.black,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Image.asset('lib/assets/arijit.png', fit: BoxFit.cover),
-                Positioned(
-                  top: 16,
-                  left: 16,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.pink,
-                      borderRadius: BorderRadius.circular(4),
+            // Dynamic layout
+            if (participantsWithVideo.isEmpty) {
+              return const Center(
+                child: Text('No video streams',
+                    style: TextStyle(color: Colors.white)),
+              );
+            } else if (participantsWithVideo.length == 1) {
+              final participant = participantsWithVideo.first;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  stream_video.StreamVideoRenderer(
+                    call: widget.call,
+                    videoTrackType: stream_video.SfuTrackType.video,
+                    participant: participant,
+                  ),
+                  _buildParticipantOverlay(participant, allParticipants),
+                ],
+              );
+            } else if (participantsWithVideo.length == 2) {
+              return Row(
+                children: participantsWithVideo.map((participant) {
+                  return Expanded(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        stream_video.StreamVideoRenderer(
+                          call: widget.call,
+                          videoTrackType: stream_video.SfuTrackType.video,
+                          participant: participant,
+                        ),
+                        _buildParticipantOverlay(participant, allParticipants),
+                      ],
                     ),
-                    child: const Text('Live',
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14)),
-                  ),
+                  );
+                }).toList(),
+              );
+            } else {
+              // More than 2: grid
+              return GridView.builder(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  childAspectRatio: 1.0,
+                  crossAxisSpacing: 4,
+                  mainAxisSpacing: 4,
                 ),
-                Positioned(
-                  bottom: 16,
-                  right: 16,
-                  child: Row(
+                itemCount: participantsWithVideo.length,
+                itemBuilder: (context, index) {
+                  final participant = participantsWithVideo[index];
+                  return Stack(
+                    fit: StackFit.expand,
                     children: [
-                      const Icon(Icons.volume_up, color: Colors.white, size: 20),
-                      const SizedBox(width: 12),
-                      IconButton(
-                        icon: const Icon(Icons.fullscreen_exit,
-                            color: Colors.white, size: 20),
-                        onPressed: () async {
-                          await SystemChrome.setPreferredOrientations([
-                            DeviceOrientation.portraitUp,
-                          ]);
-                          await SystemChrome.setEnabledSystemUIMode(
-                              SystemUiMode.edgeToEdge);
-                          setState(() {
-                            _fullscreen = false;
-                            _currentView = 'main';
-                          });
-                        },
+                      stream_video.StreamVideoRenderer(
+                        call: widget.call,
+                        videoTrackType: stream_video.SfuTrackType.video,
+                        participant: participant,
                       ),
+                      _buildParticipantOverlay(participant, allParticipants),
                     ],
-                  ),
-                ),
-                const Positioned(
-                  bottom: 16,
-                  left: 16,
-                  child: Row(
-                    children: [
-                      Icon(Icons.visibility, color: Colors.white, size: 16),
-                      SizedBox(width: 4),
-                      Text('14k view',
-                          style: TextStyle(color: Colors.white, fontSize: 12)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // RIGHT: Chat or Gift
-          if (_currentView == 'chat' || _currentView == 'gift')
-            Container(
-              width: chatWidth,
-              height: screenSize.height,
-              color: Colors.grey[900],
-              child: _currentView == 'chat'
-                  ? _buildChatOverlay(isFullscreen: true)
-                  : _buildGiftOverlay(isFullscreen: true),
-            ),
-        ],
-      ),
-
-      // Floating Chat Button (only when main view is showing)
-      if (_currentView == 'main')
+                  );
+                },
+              );
+            }
+          },
+        ),
+        // Landscape toggle button (for both host and viewer)
         Positioned(
-          top: 16,
-          right: 16,
-          child: IconButton(
-            icon: const Icon(Icons.chat_bubble, color: Colors.white, size: 28),
-            onPressed: () {
+          top: 12,
+          right: 12,
+          child: FloatingActionButton(
+            mini: true,
+            backgroundColor: Colors.black.withOpacity(0.7),
+            child: Icon(_fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
+                color: Colors.white),
+            onPressed: () async {
               setState(() {
-                _currentView = 'chat';
+                _fullscreen = !_fullscreen;
               });
+              if (_fullscreen) {
+                await SystemChrome.setPreferredOrientations([
+                  DeviceOrientation.landscapeLeft,
+                  DeviceOrientation.landscapeRight,
+                ]);
+                await SystemChrome.setEnabledSystemUIMode(
+                    SystemUiMode.immersiveSticky);
+              } else {
+                await SystemChrome.setPreferredOrientations(
+                    [DeviceOrientation.portraitUp]);
+                await SystemChrome.setEnabledSystemUIMode(
+                    SystemUiMode.edgeToEdge);
+              }
             },
           ),
         ),
-    ],
-  );
-}
+        if (!widget.isHost && !_isCoHost)
+          Positioned(
+            bottom: 12,
+            right: 60,
+            child: FloatingActionButton(
+              onPressed: _sendJoinRequest,
+              mini: true,
+              backgroundColor: Colors.blue,
+              child: const Icon(Icons.person_add, color: Colors.white),
+            ),
+          ),
+      ],
+    );
+  }
 
+  Widget _buildFullscreenLayout(Size screenSize) {
+    final videoWidth =
+        _currentView == 'main' ? screenSize.width : screenSize.width * 0.7;
+    final chatWidth = screenSize.width * 0.3;
 
-Widget _buildSplitLayout(Size screenSize) {
-  final videoWidth = screenSize.width * 0.6;
-  final sidePanelWidth = screenSize.width * 0.4;
-
-  return Row(
-    children: [
-      // LEFT: Video
-      Container(
-        width: videoWidth,
-        height: double.infinity,
-        color: Colors.black,
-        child: Stack(
-          fit: StackFit.expand,
+    return Stack(
+      children: [
+        Row(
           children: [
-            Image.asset('lib/assets/arijit.png', fit: BoxFit.cover),
-            Positioned(
-              top: 16,
-              left: 16,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.pink,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: const Text('Live',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14)),
-              ),
+            Container(
+              width: videoWidth,
+              height: screenSize.height,
+              color: Colors.black,
+              child: _buildVideoStream(),
             ),
-            Positioned(
-              bottom: 16,
-              right: 16,
-              child: Row(
-                children: [
-                  const Icon(Icons.volume_up, color: Colors.white, size: 20),
-                  const SizedBox(width: 12),
-                  IconButton(
-                    icon: const Icon(Icons.fullscreen_exit,
-                        color: Colors.white, size: 20),
-                    onPressed: () async {
-                      await SystemChrome.setPreferredOrientations([
-                        DeviceOrientation.portraitUp,
-                      ]);
-                      await SystemChrome.setEnabledSystemUIMode(
-                          SystemUiMode.edgeToEdge);
-                      setState(() {
-                        _fullscreen = false;
-                        _currentView = 'main';
-                      });
-                    },
-                  ),
-                ],
+            if (_currentView == 'chat' || _currentView == 'gift')
+              Container(
+                width: chatWidth,
+                height: screenSize.height,
+                color: Colors.grey[900],
+                child: _currentView == 'chat'
+                    ? _buildChatOverlay(isFullscreen: true)
+                    : _buildGiftOverlay(isFullscreen: true),
               ),
-            ),
-            const Positioned(
-              bottom: 16,
-              left: 16,
-              child: Row(
-                children: [
-                  Icon(Icons.visibility, color: Colors.white, size: 16),
-                  SizedBox(width: 4),
-                  Text('14k view',
-                      style: TextStyle(color: Colors.white, fontSize: 12)),
-                ],
-              ),
-            ),
           ],
         ),
-      ),
-      // RIGHT: Features panel
-      Container(
-        width: sidePanelWidth,
-        height: double.infinity,
-        color: Colors.grey[900],
-        child: Column(
-          children: [
-            const Divider(color: Colors.white24),
-            Expanded(
-              child: Builder(
-                builder: (context) {
-                  // switch (_currentView) {
-                  //   case 'chat':
-                  //     return _buildChatOverlay(isFullscreen: false);
-                  //   case 'gift':
-                  //     return _buildGiftOverlay();
-                  //   case 'payment':
-                  //     return _buildPaymentScreen();
-                  //   default:
-                  //     return _buildStreamInfoSection(true);
-                  // }
-
-                  switch (_currentView) {
-  case 'chat':
-    return _buildChatOverlay(isFullscreen: _fullscreen);
-  case 'gift':
-    return _buildGiftOverlay(isFullscreen: _fullscreen); // if needed
-  case 'payment':
-    // return _buildPaymentScreen(isFullscreen: _fullscreen); // if needed
-  default:
-    return _buildStreamInfoSection(_fullscreen);
-}
-                },
-              ),
+        if (_currentView == 'main')
+          Positioned(
+            top: 16,
+            right: 16,
+            child: IconButton(
+              icon:
+                  const Icon(Icons.chat_bubble, color: Colors.white, size: 28),
+              onPressed: () {
+                setState(() {
+                  _currentView = 'chat';
+                });
+              },
             ),
-          ],
-        ),
-      ),
-    ],
-  );
-}
+          ),
+      ],
+    );
+  }
 
-
-  // Stream info section with chat input
   Widget _buildStreamInfoSection(bool full) {
     return Expanded(
       child: Column(
         children: [
-          // Stream info container with stream details
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Column(
@@ -557,10 +663,7 @@ Widget _buildSplitLayout(Size screenSize) {
                   'Join Arijit Singh for an unforgettable live session filled with soulful melodies, personal stories ...',
                   style: TextStyle(color: Colors.grey, fontSize: 12),
                 ),
-
                 const SizedBox(height: 12),
-
-                // Interaction buttons
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
@@ -586,44 +689,36 @@ Widget _buildSplitLayout(Size screenSize) {
                     ),
                   ],
                 ),
-
-                const SizedBox(
-                  height: 10,
-                ),
-
+                const SizedBox(height: 10),
                 Container(
-                  // height: 250,
                   height: full ? 150 : 250,
                   child: SingleChildScrollView(
                     child: PollWidget(
-                        question: "Which song you like the most?",
-                        options: [
-                          PollOption(
-                              label: "Option 1",
-                              percentage: 0.47,
-                              color: Colors.green),
-                          PollOption(
-                              label: "Option 2",
-                              percentage: 0.63,
-                              color: Colors.cyan),
-                          PollOption(
-                              label: "Option 3",
-                              percentage: 0.48,
-                              color: Colors.blue),
-                          PollOption(
-                              label: "Option 4",
-                              percentage: 0.68,
-                              color: Colors.purple),
-                        ]),
+                      question: "Which song you like the most?",
+                      options: [
+                        PollOption(
+                            label: "Option 1",
+                            percentage: 0.47,
+                            color: Colors.green),
+                        PollOption(
+                            label: "Option 2",
+                            percentage: 0.63,
+                            color: Colors.cyan),
+                        PollOption(
+                            label: "Option 3",
+                            percentage: 0.48,
+                            color: Colors.blue),
+                        PollOption(
+                            label: "Option 4",
+                            percentage: 0.68,
+                            color: Colors.purple),
+                      ],
+                    ),
                   ),
-                )
+                ),
               ],
             ),
           ),
-
-          // const Spacer(),
-
-          // Chat input field - fixed at the bottom
           Container(
             padding: const EdgeInsets.all(16),
             color: Colors.black,
@@ -691,13 +786,11 @@ Widget _buildSplitLayout(Size screenSize) {
     );
   }
 
-  // Build Chat Overlay
   Widget _buildChatOverlay({bool isFullscreen = false}) {
     return Container(
       color: Colors.white,
       child: Column(
         children: [
-          // Chat header
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             color: Colors.white,
@@ -717,35 +810,23 @@ Widget _buildSplitLayout(Size screenSize) {
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
                   onPressed: () {
-                    // setState(() {
-                    //   _currentView = 'main';
-                    // });
-
-setState(() {
-                    _currentView = 'main';
-                  });
+                    setState(() {
+                      _currentView = 'main';
+                    });
                   },
                 ),
               ],
             ),
           ),
-
-          // Compact Superchats section
-          // Compact Superchats section
           Container(
             height: 32,
             color: Colors.white,
             child: Row(
               children: [
-                // Label
                 Container(
                   padding: const EdgeInsets.only(left: 8),
-                  child: const Text(
-                    '💰',
-                    style: TextStyle(fontSize: 14),
-                  ),
+                  child: const Text('💰', style: TextStyle(fontSize: 14)),
                 ),
-                // Scrollable content
                 Expanded(
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
@@ -772,7 +853,6 @@ setState(() {
                     ),
                   ),
                 ),
-                // Add superchat button
                 GestureDetector(
                   onTap: _showSuperchatDialog,
                   child: Container(
@@ -789,27 +869,19 @@ setState(() {
               ],
             ),
           ),
-          // Compact Gifts section
           if (_activeSentGifts.isNotEmpty)
             Container(
-              // Increased height from 32 to 48 to give more room for gift content
               height: 48,
               color: Colors.white,
               child: Row(
                 children: [
-                  // Label
                   Container(
                     padding: const EdgeInsets.only(left: 8),
-                    child: const Text(
-                      '🎁',
-                      style: TextStyle(fontSize: 16), // Slightly larger emoji
-                    ),
+                    child: const Text('🎁', style: TextStyle(fontSize: 16)),
                   ),
-                  // Scrollable content
                   Expanded(
                     child: SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
-                      // Added more horizontal padding for better visibility
                       padding: const EdgeInsets.symmetric(
                           vertical: 4, horizontal: 6),
                       child: Row(
@@ -819,12 +891,10 @@ setState(() {
                           gifts.sort((a, b) => a.coins.compareTo(b.coins));
                           return gifts
                               .map<Widget>((gift) => Padding(
-                                    // Increased right padding between gift bubbles
                                     padding: const EdgeInsets.only(right: 8),
                                     child: _buildCompactGiftBubble(
                                       CircleAvatar(
                                         backgroundColor: gift.avatarColor,
-                                        // Increased radius for better visibility
                                         radius: 12,
                                         child: Text(
                                           gift.avatarText,
@@ -843,31 +913,44 @@ setState(() {
                 ],
               ),
             ),
-
-          // Only show divider if we have either section visible
           if (_activeSuperchats.isNotEmpty || _activeSentGifts.isNotEmpty)
             const Divider(height: 1, thickness: 1),
-
-          // Chat messages
           Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.all(8),
-              itemCount: _chatMessages.length,
-              reverse: true, // Show newest at the bottom
-              itemBuilder: (context, index) {
-                final reversedIndex = _chatMessages.length - 1 - index;
-                final message = _chatMessages[reversedIndex];
-
-                if (message.isSuperchat) {
-                  return _buildSuperchatMessage(message);
-                } else {
-                  return _buildChatMessage(message);
+            child: StreamBuilder<QuerySnapshot>(
+              stream: FirebaseFirestore.instance
+                  .collection('live_rooms')
+                  .doc(widget.call.callCid.id)
+                  .collection('messages')
+                  .orderBy('timestamp', descending: true)
+                  .snapshots(),
+              builder: (context, snapshot) {
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
                 }
+                final messages = snapshot.data!.docs;
+                return ListView.builder(
+                  padding: const EdgeInsets.all(8),
+                  itemCount: messages.length,
+                  reverse: true,
+                  itemBuilder: (context, index) {
+                    final messageData =
+                        messages[index].data() as Map<String, dynamic>;
+                    final message = ChatMessage(
+                      username: messageData['username'] ?? 'Anonymous',
+                      message: messageData['message'],
+                      isSuperchat: messageData['isSuperchat'] ?? false,
+                      superchatAmount:
+                          messageData['superchatAmount']?.toDouble(),
+                      timestamp: messageData['timestamp'],
+                    );
+                    return message.isSuperchat
+                        ? _buildSuperchatMessage(message)
+                        : _buildChatMessage(message);
+                  },
+                );
               },
             ),
           ),
-
-          // Fixed chat input at bottom
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             color: Colors.black,
@@ -910,7 +993,7 @@ setState(() {
                             padding: EdgeInsets.zero,
                             icon: const Icon(Icons.emoji_emotions,
                                 color: Colors.black, size: 14),
-                            onPressed: () {}, // Add emoji selector
+                            onPressed: () {},
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -923,8 +1006,7 @@ setState(() {
                                 color: Colors.white, size: 14),
                             onPressed: () {
                               setState(() {
-                                _currentView =
-                                    'gift';
+                                _currentView = 'gift';
                               });
                             },
                           ),
@@ -941,7 +1023,6 @@ setState(() {
     );
   }
 
-// Compact bubble builders
   Widget _buildCompactSuperchatBubble(Widget avatar, String amount) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
@@ -983,9 +1064,7 @@ setState(() {
           const SizedBox(width: 2),
           Text(
             icon,
-            style: const TextStyle(
-              fontSize: 32,
-            ),
+            style: const TextStyle(fontSize: 32),
           ),
         ],
       ),
@@ -1005,14 +1084,10 @@ setState(() {
               children: [
                 const Text(
                   'Send a Virtual Gift',
-                  style: TextStyle(
-                    color: Colors.black,
-                    fontSize: 14,
-                  ),
+                  style: TextStyle(color: Colors.black, fontSize: 14),
                 ),
                 Row(
                   children: [
-                    // Show coin balance
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 4),
@@ -1024,9 +1099,7 @@ setState(() {
                         children: [
                           Text(
                             '$_coinBalance',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                            ),
+                            style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                           const SizedBox(width: 4),
                           Image.asset(
@@ -1038,12 +1111,10 @@ setState(() {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    // Only show "Buy More" button when balance is 0
                     if (_coinBalance == 0)
                       ElevatedButton.icon(
                         onPressed: () {
                           setState(() {
-                            //   _coinBalance = 200;
                             _currentView = 'payment';
                           });
                         },
@@ -1101,22 +1172,6 @@ setState(() {
       ),
     );
   }
-
-
-// Widget _buildGiftOverlay({bool isFullscreen = false}) {
-//   return Container(
-//     color: isFullscreen ? Colors.blueGrey : Colors.white,
-//     child: Center(
-//       child: Text(
-//         'Gift Overlay (${isFullscreen ? "Fullscreen" : "Normal"})',
-//         style: TextStyle(
-//           color: isFullscreen ? Colors.white : Colors.white,
-//           fontSize: 24,
-//         ),
-//       ),
-//     ),
-//   );
-// }
 
   void _showSuperchatDialog() {
     showDialog(
@@ -1179,28 +1234,34 @@ setState(() {
     );
   }
 
-  void _sendChatMessage() {
+  void _sendChatMessage() async {
     if (_chatController.text.trim().isEmpty) return;
+    final user = FirebaseAuth.instance.currentUser;
+    final username = user?.displayName ?? 'Anonymous';
+
+    await FirebaseFirestore.instance
+        .collection('live_rooms')
+        .doc(widget.call.callCid.id)
+        .collection('messages')
+        .add({
+      'username': username,
+      'message': _chatController.text.trim(),
+      'isSuperchat': false,
+      'timestamp': FieldValue.serverTimestamp(),
+    });
 
     setState(() {
-      _chatMessages.add(
-        ChatMessage(
-          username: 'You',
-          message: _chatController.text.trim(),
-          emojis: [],
-        ),
-      );
       _chatController.clear();
     });
   }
 
-  void _sendSuperchat() {
+  void _sendSuperchat() async {
     if (_superchatController.text.trim().isEmpty ||
         _superchatAmountController.text.trim().isEmpty) return;
-
     double? amount = double.tryParse(_superchatAmountController.text.trim());
     if (amount == null) return;
-
+    final user = FirebaseAuth.instance.currentUser;
+    final username = user?.displayName ?? 'Anonymous';
     final List<Color> avatarColors = [
       Colors.blue,
       Colors.red,
@@ -1214,33 +1275,33 @@ setState(() {
     final avatarColor =
         avatarColors[DateTime.now().millisecond % avatarColors.length];
 
-    setState(() {
-      _chatMessages.add(
-        ChatMessage(
-          username: 'You',
-          message: _superchatController.text.trim(),
-          isSuperchat: true,
-          superchatAmount: amount,
-        ),
-      );
+    await FirebaseFirestore.instance
+        .collection('live_rooms')
+        .doc(widget.call.callCid.id)
+        .collection('messages')
+        .add({
+      'username': username,
+      'message': _superchatController.text.trim(),
+      'isSuperchat': true,
+      'superchatAmount': amount,
+      'timestamp': FieldValue.serverTimestamp(),
+    });
 
+    setState(() {
       _activeSuperchats.add(
         Superchat(
-          username: 'You',
+          username: username,
           message: _superchatController.text.trim(),
           amount: amount,
-          avatarText: 'Y',
+          avatarText: username[0].toUpperCase(),
           avatarColor: avatarColor,
         ),
       );
-
       if (_activeSuperchats.length > 10) {
         _activeSuperchats.removeAt(0);
       }
-
       _superchatController.clear();
       _superchatAmountController.clear();
-
       _currentView = 'chat';
     });
   }
@@ -1266,10 +1327,7 @@ setState(() {
           const SizedBox(height: 4),
           Text(
             text,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-            ),
+            style: const TextStyle(color: Colors.white, fontSize: 12),
           ),
         ],
       ),
@@ -1371,7 +1429,6 @@ setState(() {
   Widget _buildGiftItem(Gift gift) {
     return InkWell(
       onTap: () {
-        // Check if user has enough coins
         if (_coinBalance < gift.coins) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -1385,80 +1442,98 @@ setState(() {
           context: context,
           builder: (context) {
             return AlertDialog(
-              contentPadding: const EdgeInsets.all(16),
-              backgroundColor: Colors.black,
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    gift.icon,
-                    style: const TextStyle(fontSize: 48),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '${gift.coins} coins 🪙',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
+                contentPadding: const EdgeInsets.all(16),
+                backgroundColor: Colors.black,
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      gift.icon,
+                      style: const TextStyle(fontSize: 48),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Send to your Artist',
-                    style: TextStyle(
-                      color: Colors.grey,
+                    const SizedBox(height: 8),
+                    Text(
+                      '${gift.coins} coins 🪙',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.blue,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(120, 36),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Send to your Artist',
+                      style: TextStyle(color: Colors.grey),
                     ),
-                    onPressed: () {
-                      // Create avatar color
-                      final List<Color> avatarColors = [
-                        Colors.blue,
-                        Colors.red,
-                        Colors.green,
-                        Colors.purple,
-                        Colors.orange,
-                        Colors.teal,
-                        Colors.pink,
-                        Colors.indigo
-                      ];
-                      final avatarColor = avatarColors[
-                          DateTime.now().millisecond % avatarColors.length];
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.blue,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(120, 36),
+                      ),
+                      onPressed: () async {
+                        final user = FirebaseAuth.instance.currentUser;
+                        final username = user?.displayName ?? 'Anonymous';
+                        final List<Color> avatarColors = [
+                          Colors.blue,
+                          Colors.red,
+                          Colors.green,
+                          Colors.purple,
+                          Colors.orange,
+                          Colors.teal,
+                          Colors.pink,
+                          Colors.indigo
+                        ];
+                        final avatarColor = avatarColors[
+                            DateTime.now().millisecond % avatarColors.length];
 
-                      // Send gift and deduct coins
-                      setState(() {
-                        _coinBalance -= gift.coins;
+                        await FirebaseFirestore.instance
+                            .collection('live_rooms')
+                            .doc(widget.call.callCid.id)
+                            .collection('gifts')
+                            .add({
+                          'senderName': username,
+                          'icon': gift.icon,
+                          'coins': gift.coins,
+                          'avatarText': username[0].toUpperCase(),
+                          'avatarColor': avatarColor.value,
+                          'timestamp': FieldValue.serverTimestamp(),
+                        });
 
-                        _activeSentGifts.add(
-                          SentGift(
-                            senderName: 'You',
-                            icon: gift.icon,
-                            coins: gift.coins,
-                            avatarText: 'Y',
-                            avatarColor: avatarColor,
-                          ),
-                        );
-
-                        if (_activeSentGifts.length > 10) {
-                          _activeSentGifts.removeAt(0);
-                        }
-
-                        // Switch to chat view
-                        _currentView = 'chat';
-                      });
-
-                      Navigator.of(context).pop();
-                    },
-                    child: const Text('Send'),
-                  ),
-                ],
-              ),
-            );
+                        setState(() {
+                          _coinBalance -= gift.coins;
+                          _activeSentGifts.add(
+                            SentGift(
+                              senderName: username,
+                              icon: gift.icon,
+                              coins: gift.coins,
+                              avatarText: username[0].toUpperCase(),
+                              avatarColor: avatarColor,
+                            ),
+                          );
+                          if (_activeSentGifts.length > 10) {
+                            _activeSentGifts.removeAt(0);
+                          }
+                          // Add to animations
+                          _activeGiftAnimations.add({
+                            'icon': gift.icon,
+                            'key': UniqueKey(),
+                            'timestamp': DateTime.now(),
+                          });
+                          // Remove after 5 seconds
+                          Future.delayed(const Duration(seconds: 5), () {
+                            setState(() {
+                              _activeGiftAnimations.removeWhere((anim) =>
+                                  anim['key'] ==
+                                  _activeGiftAnimations.firstWhere(
+                                      (a) => a['key'] == anim['key'])['key']);
+                            });
+                          });
+                          _currentView = 'chat';
+                        });
+                        Navigator.of(context).pop();
+                      },
+                      child: const Text('Send'),
+                    ),
+                  ],
+                ));
           },
         );
       },
@@ -1496,7 +1571,7 @@ setState(() {
 
   Widget _buildPaymentScreen() {
     return Container(
-      decoration: BoxDecoration(color: Colors.white),
+      decoration: const BoxDecoration(color: Colors.white),
       padding: const EdgeInsets.all(20),
       child: SingleChildScrollView(
         child: Column(
@@ -1520,10 +1595,9 @@ setState(() {
             const Text(
               "\$4 Saved",
               style: TextStyle(
-                color: Colors.pink,
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
-              ),
+                  color: Colors.pink,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16),
             ),
             const SizedBox(height: 10),
             _buildUPIOption(),
@@ -1531,12 +1605,11 @@ setState(() {
             const Text("UPI ID", style: TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             TextFormField(
-              style: TextStyle(color: Colors.black),
+              style: const TextStyle(color: Colors.black),
               decoration: InputDecoration(
                 hintText: "user@upihandle",
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
               ),
             ),
@@ -1559,15 +1632,14 @@ setState(() {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.pink,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(30),
-                  ),
+                      borderRadius: BorderRadius.circular(30)),
                 ),
                 child: const Text(
                   "Complete Purchase",
                   style: TextStyle(fontSize: 16, color: Colors.white),
                 ),
               ),
-            )
+            ),
           ],
         ),
       ),
@@ -1583,11 +1655,7 @@ setState(() {
       ),
       child: Row(
         children: [
-          // const Icon(Icons.monetization_on, color: Colors.amber, size: 32),
-          Image.asset(
-            "lib/assets/coin_logo.png",
-            height: 32,
-          ),
+          Image.asset("lib/assets/coin_logo.png", height: 32),
           const SizedBox(width: 8),
           const Text("15",
               style: TextStyle(
@@ -1619,7 +1687,7 @@ setState(() {
                 visualDensity: VisualDensity.compact,
               ),
             ],
-          )
+          ),
         ],
       ),
     );
@@ -1627,7 +1695,6 @@ setState(() {
 
   Widget _buildUPIOption() {
     return Container(
-      // width: 100,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         border: Border.all(color: Colors.redAccent),
@@ -1635,10 +1702,7 @@ setState(() {
       ),
       child: Row(
         children: [
-          Image.asset(
-            "lib/assets/upi.png",
-            height: 32,
-          ),
+          Image.asset("lib/assets/upi.png", height: 32),
           const SizedBox(width: 12),
           const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1651,6 +1715,56 @@ setState(() {
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildParticipantOverlay(
+    stream_video.CallParticipantState participant,
+    List<stream_video.CallParticipantState> allParticipants,
+  ) {
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+    final isCurrentUser = participant.userId == currentUserId;
+    final isVideoMissing = participant.videoTrack == null;
+
+    // If video is missing, show reconnecting overlay and try to republish if current user
+    if (isVideoMissing) {
+      if (isCurrentUser) {
+        // Try to republish
+        widget.call.setCameraEnabled(enabled: true);
+      }
+      return Container(
+        color: Colors.black.withOpacity(0.6),
+        child: const Center(
+          child: Text(
+            'Reconnecting...',
+            style: TextStyle(
+                color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+        ),
+      );
+    }
+
+    // Otherwise, show name/role overlay
+    return Positioned(
+      bottom: 8,
+      left: 8,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: Colors.black.withOpacity(0.5),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Text(
+          isCurrentUser
+              ? (_isCoHost
+                  ? 'Co-Host'
+                  : widget.isHost
+                      ? 'Host'
+                      : 'You')
+              : participant.userId,
+          style: const TextStyle(color: Colors.white, fontSize: 12),
+        ),
       ),
     );
   }

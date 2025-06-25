@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/components/mood_selection.dart';
 import 'package:websonix/pages/Aidj/ai_dj_prompt.dart';
-import 'package:websonix/components/mood_selection.dart';
 
-class MoodDJScreen extends StatefulWidget {
+class MoodSelectionScreen extends StatefulWidget {
+  const MoodSelectionScreen({super.key});
+
   @override
-  _MoodDJScreenState createState() => _MoodDJScreenState();
+  _MoodSelectionScreenState createState() => _MoodSelectionScreenState();
 }
 
-class _MoodDJScreenState extends State<MoodDJScreen> {
+class _MoodSelectionScreenState extends State<MoodSelectionScreen> {
   final List<Map<String, dynamic>> moods = [
     {'emoji': '😊', 'color': Colors.yellow},
     {'emoji': '😃', 'color': Colors.green},
@@ -18,7 +19,7 @@ class _MoodDJScreenState extends State<MoodDJScreen> {
   ];
 
   String? selectedMood;
-  String? selectedSleepTime; // Add this variable
+  String? selectedSleepTime;
 
   final List<String> sleepTimeOptions = [
     '5 minutes',
@@ -31,45 +32,52 @@ class _MoodDJScreenState extends State<MoodDJScreen> {
     'Turn off timer'
   ];
 
-  final List<Map<String, String>> songs = List.generate(
-    5,
-    (index) => {
-      'title': 'On My Way',
-      'artist': 'Alan Walker, Sabrina Carpenter, Farruko',
-    },
-  );
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          "Select your mood",
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-        ),
-        elevation: 0,
-      ),
       body: SingleChildScrollView(
         child: Container(
           decoration: BoxDecoration(
-            gradient:
-                LinearGradient(colors: [Color(0xff36215A), Color(0xff7447C0)]),
+            gradient: LinearGradient(
+              colors: [Color(0xff36215A), Color(0xff7447C0)],
+            ),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(16.0),
+            padding: const EdgeInsets.all(20.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Center(child: Image.asset('lib/assets/dj.png')),
+                SizedBox(height: 20),
+                Center(
+                  child: Text(
+                    'AI DJ',
+                    style: TextStyle(fontSize: 40, fontWeight: FontWeight.w900, color: Colors.white),
+                  ),
+                ),
+                Center(
+                  child: Text(
+                    'Your mood your DJ',
+                    style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.white),
+                  ),
+                ),
+                Center(
+                  child: Text(
+                    'Tell your mood and your favourite dj is set to play',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 18, color: Colors.white),
+                  ),
+                ),
+                SizedBox(height: 32),
                 Text(
-                  "Select you mood",
+                  "Select your mood",
                   style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold),
+                    color: Colors.white,
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 SizedBox(height: 16),
-
-                // Mood selection
                 MoodSelector(
                   onMoodSelected: (mood) {
                     setState(() {
@@ -77,10 +85,7 @@ class _MoodDJScreenState extends State<MoodDJScreen> {
                     });
                   },
                 ),
-
                 SizedBox(height: 32),
-
-                // Sleep timer section
                 Row(
                   children: [
                     Icon(Icons.access_time_rounded, color: Colors.pinkAccent),
@@ -88,16 +93,14 @@ class _MoodDJScreenState extends State<MoodDJScreen> {
                     Text(
                       "Select your sleep time",
                       style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold),
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ],
                 ),
-
                 SizedBox(height: 16),
-
-                // Sleep time selection
                 Container(
                   padding: EdgeInsets.symmetric(horizontal: 16),
                   child: Column(
@@ -124,7 +127,9 @@ class _MoodDJScreenState extends State<MoodDJScreen> {
                                   decoration: BoxDecoration(
                                     border: Border(
                                       bottom: BorderSide(
-                                          color: Colors.white24, width: 0.5),
+                                        color: Colors.white24,
+                                        width: 0.5,
+                                      ),
                                     ),
                                   ),
                                   child: Text(
@@ -142,10 +147,7 @@ class _MoodDJScreenState extends State<MoodDJScreen> {
                     ],
                   ),
                 ),
-
-                Spacer(),
-
-                // Create DJ button
+                SizedBox(height: 32),
                 Center(
                   child: ElevatedButton(
                     onPressed: selectedMood != null && selectedSleepTime != null
@@ -166,12 +168,11 @@ class _MoodDJScreenState extends State<MoodDJScreen> {
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(30),
                       ),
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 60, vertical: 12),
+                      padding: EdgeInsets.symmetric(horizontal: 60, vertical: 12),
                       minimumSize: Size(double.infinity, 50),
                     ),
                     child: Text(
-                      'Create DJ',
+                      'Got It',
                       style: TextStyle(fontSize: 18, color: Colors.white),
                     ),
                   ),

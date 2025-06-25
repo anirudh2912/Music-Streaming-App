@@ -12,7 +12,7 @@ class LikedSongsScreen extends StatelessWidget {
     final likeService = LikeSongService();
 
     return Scaffold(
-      backgroundColor: const Color(0xFF1A0E2E), // Dark purple background
+      backgroundColor: const Color(0xFF1A0E2E),
       appBar: AppBar(
         backgroundColor: const Color(0xFF251440),
         title: const Text(
@@ -43,7 +43,7 @@ class LikedSongsScreen extends StatelessWidget {
           }
 
           final docs = snapshot.data?.docs ?? [];
-          
+
           if (docs.isEmpty) {
             return Center(
               child: Column(
@@ -95,120 +95,127 @@ class LikedSongsScreen extends StatelessWidget {
 
     String imageUrl = metadata['image'] ?? data['image'] ?? '';
     String songName = metadata['name'] ?? 'Unknown';
-    String artistName = data['artist'] ?? 'Unknown Artist';
+    String username = data['username'] ?? 'Unknown Artist';
     String musicFileUrl = data['musicFileUrl'] ?? '';
 
-    // Convert IPFS URLs to HTTP URLs if needed
     if (imageUrl.startsWith('ipfs://')) {
       imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
     }
 
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      decoration: BoxDecoration(
-        color: const Color(0xFF251440),
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.2),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
+    return FutureBuilder<DocumentSnapshot<Object?>?>(
+      future: FirebaseFirestore.instance
+          .collection('artists')
+          .where('username', isEqualTo: username)
+          .limit(1)
+          .get()
+          .then((QuerySnapshot<Map<String, dynamic>> snapshot) {
+        return snapshot.docs.isNotEmpty
+            ? snapshot.docs.first as DocumentSnapshot<Object?>
+            : null;
+      }),
+      builder: (context, AsyncSnapshot<DocumentSnapshot<Object?>?> snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return Container(
+            height: 72,
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child:
+                Center(child: CircularProgressIndicator(color: Colors.white)),
+          );
+        }
+        if (snapshot.hasError || !snapshot.hasData || snapshot.data == null) {
+          return Container(
+            height: 72,
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: Center(
+                child: Text('Error loading artist',
+                    style: TextStyle(color: Colors.white))),
+          );
+        }
+
+        final artistData = snapshot.data!.data() as Map<String, dynamic>;
+        String stageName = artistData['stageName'] ?? 'Unknown Artist';
+
+        return Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          decoration: BoxDecoration(
+            color: const Color(0xFF251440),
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.2),
+                blurRadius: 4,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: Image.network(
-            imageUrl,
-            width: 56,
-            height: 56,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              return Container(
+          child: ListTile(
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            leading: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.network(
+                imageUrl,
                 width: 56,
                 height: 56,
-                color: Colors.grey.shade800,
-                child: const Icon(Icons.music_note, color: Colors.white),
-              );
-            },
-          ),
-        ),
-        title: Text(
-          songName,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
-            fontSize: 16,
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: GestureDetector(
-          onTap: () async {
-            try {
-              // Fetch artist data from Firestore based on the artist name
-              final artistQuery = await FirebaseFirestore.instance
-                  .collection('artists')
-                  .where('stageName', isEqualTo: artistName)
-                  .get();
-
-              if (artistQuery.docs.isNotEmpty) {
-                final artistData = artistQuery.docs.first.data();
-                final artistImage = artistData['profilePicture'] ?? 'default_image_url';
-
-                // Navigate to the artist details page
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) {
+                  return Container(
+                    width: 56,
+                    height: 56,
+                    color: Colors.grey.shade800,
+                    child: const Icon(Icons.music_note, color: Colors.white),
+                  );
+                },
+              ),
+            ),
+            title: Text(
+              songName,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+                fontSize: 16,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: GestureDetector(
+              onTap: () {
                 Navigator.pushNamed(
                   context,
                   '/artist-details',
                   arguments: {
-                    'artistName': artistData['stageName'] ?? 'Unknown Artist',
-                    'artistImage': artistImage,
+                    'artistName': stageName,
+                    'artistImage':
+                        artistData['profilePicture'] ?? 'default_image_url',
                     'artistData': artistData,
                   },
                 );
-              } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Artist not found'),
-                    backgroundColor: Colors.red,
-                  ),
-                );
-              }
-            } catch (e) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Error navigating to artist details: $e'),
-                  backgroundColor: Colors.red,
+              },
+              child: Text(
+                stageName,
+                style: const TextStyle(
+                  color: Color(0xFF706687),
+                  fontSize: 14,
                 ),
-              );
-            }
-          },
-          child: Text(
-            artistName,
-            style: const TextStyle(
-              color: Color(0xFF706687),
-              fontSize: 14,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            trailing: LikeButton(
+              songId: songId,
+              likeService: likeService,
+            ),
+            onTap: () {
+              context.read<MusicPlayerProvider>().playSong(
+                    songName,
+                    stageName,
+                    imageUrl,
+                    musicFileUrl,
+                  );
+            },
           ),
-        ),
-        trailing: LikeButton(
-          songId: songId,
-          likeService: likeService,
-        ),
-        onTap: () {
-          // Update the MusicPlayerProvider with the selected song details
-          context.read<MusicPlayerProvider>().playSong(
-                songName,
-                artistName,
-                imageUrl,
-                musicFileUrl,
-              );
-        },
-      ),
+        );
+      },
     );
   }
 }
@@ -228,7 +235,7 @@ class LikeButton extends StatefulWidget {
 }
 
 class _LikeButtonState extends State<LikeButton> {
-  bool _isLiked = true; 
+  bool _isLiked = true;
   bool _isLoading = false;
 
   @override
@@ -255,7 +262,6 @@ class _LikeButtonState extends State<LikeButton> {
               });
               try {
                 await widget.likeService.toggleLike(widget.songId);
-                // No need to update state here as the list will refresh from the stream
               } catch (e) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(

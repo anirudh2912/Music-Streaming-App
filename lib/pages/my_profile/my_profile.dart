@@ -248,7 +248,7 @@ class _MyProfileState extends State<MyProfile> {
                     color: Colors.white,
                   ),
                   title: Text(
-                    "Show Spotify Code",
+                    "Show Websonix Code",
                     style: TextStyle(
                       color: Colors.white,
                     ),
