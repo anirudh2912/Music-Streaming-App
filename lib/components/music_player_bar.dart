@@ -6,6 +6,7 @@ import '../providers/music_player_provider.dart';
 import './full_music_player.dart';
 import '../globals.dart'; // Import globals.dart to access navigatorKey
 import '../services/like_song_service.dart'; // Import the like service
+import '../services/artist_stats_service.dart'; // Import the artist stats service
 
 class MusicPlayerBar extends StatefulWidget {
   final String songName;
@@ -108,52 +109,33 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
 
   // Handle like/unlike action
   Future<void> _toggleLike() async {
-    if (widget.songId == null) {
-      print('Cannot like/unlike: Song ID is null');
-      // Show a message to the user
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Cannot like this song - missing song ID')),
-      );
-      return;
-    }
-    
-    if (_isLikeLoading) return; // Prevent multiple rapid taps
-    
+    if (widget.songId == null) return;
     setState(() {
       _isLikeLoading = true;
     });
-    
     try {
-      final newLikeStatus = await _likeSongService.toggleLike(widget.songId!);
-      if (mounted) {
+      final artistStatsService = ArtistStatsService();
+      if (isLiked) {
+        await _likeSongService.unlikeSong(widget.songId!);
         setState(() {
-          isLiked = newLikeStatus;
-          _isLikeLoading = false;
+          isLiked = false;
         });
-        
-        // Show success message
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              newLikeStatus 
-                ? 'Added to your liked songs'
-                : 'Removed from your liked songs'
-            ),
-            duration: const Duration(seconds: 2),
-          ),
-        );
+        // Decrement saves count for the artist
+        artistStatsService.updateAnalytics(widget.artistName, 'saves', delta: -1);
+      } else {
+        await _likeSongService.likeSong(widget.songId!);
+        setState(() {
+          isLiked = true;
+        });
+        // Increment saves count for the artist
+        artistStatsService.updateAnalytics(widget.artistName, 'saves', delta: 1);
       }
     } catch (e) {
       print('Error toggling like: $e');
-      // Show error message to user
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to ${isLiked ? 'unlike' : 'like'} the song. Please try again.')),
-        );
-        setState(() {
-          _isLikeLoading = false;
-        });
-      }
+    } finally {
+      setState(() {
+        _isLikeLoading = false;
+      });
     }
   }
 
@@ -177,6 +159,10 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
     );
 
     _currentTrackingId = songId;
+
+    // Increment listeners count for the artist
+    final artistStatsService = ArtistStatsService();
+    artistStatsService.updateAnalytics(widget.artistName, 'listeners', delta: 1);
 
     if (widget.audioPlayer.playing) {
       _listeningTracker!.startTracking();
