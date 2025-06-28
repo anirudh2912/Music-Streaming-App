@@ -16,6 +16,7 @@ class MusicPlayerBar extends StatefulWidget {
   final String musicFileUrl;
   final AudioPlayer audioPlayer;
   final String? songId;
+  final String username;
 
   const MusicPlayerBar({
     super.key,
@@ -26,6 +27,7 @@ class MusicPlayerBar extends StatefulWidget {
     required this.musicFileUrl,
     required this.audioPlayer,
     required this.songId,
+    required this.username,
   });
 
   @override
@@ -122,16 +124,14 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
           isLiked = false;
         });
         // Decrement saves count for the artist
-        artistStatsService.updateAnalytics(widget.artistName, 'saves',
-            delta: -1);
+        artistStatsService.updateAnalytics(widget.username, 'saves', delta: -1);
       } else {
         await _likeSongService.addSongToLikes(widget.songId!);
         setState(() {
           isLiked = true;
         });
         // Increment saves count for the artist
-        artistStatsService.updateAnalytics(widget.artistName, 'saves',
-            delta: 1);
+        artistStatsService.updateAnalytics(widget.username, 'saves', delta: 1);
       }
     } catch (e) {
       print('Error toggling like: $e');
@@ -144,7 +144,7 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
 
   String _generateSongId() {
     return widget.songId ??
-        '${widget.artistName}_${widget.songName}'.replaceAll(' ', '_');
+        '${widget.username}_${widget.songName}'.replaceAll(' ', '_');
   }
 
   void _setupTrackerForCurrentSong() {
@@ -158,15 +158,14 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
     _listeningTracker = ListeningTracker(
       songId: songId,
       songName: widget.songName,
-      artistName: widget.artistName,
+      username: widget.username,
     );
 
     _currentTrackingId = songId;
 
     // Increment listeners count for the artist
     final artistStatsService = ArtistStatsService();
-    artistStatsService.updateAnalytics(widget.artistName, 'listeners',
-        delta: 1);
+    artistStatsService.updateAnalytics(widget.username, 'listeners', delta: 1);
 
     if (widget.audioPlayer.playing) {
       _listeningTracker!.startTracking();
@@ -193,7 +192,8 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
 
     if (oldWidget.songName != widget.songName ||
         oldWidget.artistName != widget.artistName ||
-        oldWidget.songId != widget.songId) {
+        oldWidget.songId != widget.songId ||
+        oldWidget.username != widget.username) {
       _setupTrackerForCurrentSong();
       _checkIfSongIsLiked(); // Recheck like status when song changes
     }

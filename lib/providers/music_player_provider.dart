@@ -33,7 +33,7 @@ class MusicPlayerProvider extends ChangeNotifier {
 
   String? currentSongName;
   String? _currentSongId;
-  String? currentArtistName;
+  String? currentUsername;
   String? currentImageUrl;
   String? currentMusicFileUrl;
   String? lyrics; // Add a field for lyrics
@@ -92,7 +92,7 @@ class MusicPlayerProvider extends ChangeNotifier {
 
         return {
           'songName': metadata['name'] ?? 'Unknown',
-          'artistName': data['artist'] ?? 'Unknown Artist',
+          'username': data['username'] ?? 'Unknown Artist',
           'imageUrl': imageUrl,
           'musicFileUrl': data['musicFileUrl'] ?? '',
           'lyrics': songLyrics,
@@ -140,7 +140,7 @@ class MusicPlayerProvider extends ChangeNotifier {
       // Update state immediately
       _hasUserPlayedSong = true;
       currentSongName = randomSong['songName'];
-      currentArtistName = randomSong['artistName'];
+      currentUsername = randomSong['username'];
       currentImageUrl = randomSong['imageUrl'];
       currentMusicFileUrl = randomSong['musicFileUrl'];
       lyrics =
@@ -155,7 +155,7 @@ class MusicPlayerProvider extends ChangeNotifier {
       // Play the new song
       await _audioHandler.playSong(
         songName: randomSong['songName'],
-        artistName: randomSong['artistName'],
+        username: randomSong['username'],
         imageUrl: randomSong['imageUrl'],
         musicFileUrl: randomSong['musicFileUrl'],
         songId: randomSong['id'],
@@ -186,7 +186,7 @@ class MusicPlayerProvider extends ChangeNotifier {
 
       await _audioHandler.playSong(
         songName: currentSongName ?? 'Unknown',
-        artistName: currentArtistName ?? 'Unknown Artist',
+        username: currentUsername ?? 'Unknown Artist',
         imageUrl: currentImageUrl ?? '',
         musicFileUrl: currentMusicFileUrl!,
         songId: _currentSongId!,
@@ -253,7 +253,7 @@ class MusicPlayerProvider extends ChangeNotifier {
 
   Future<void> playSong(
     String songName,
-    String artistName,
+    String username,
     String imageUrl,
     String musicFileUrl, {
     String? providedLyrics,
@@ -271,7 +271,7 @@ class MusicPlayerProvider extends ChangeNotifier {
 
       // Update state in provider BEFORE playing the new song
       currentSongName = songName;
-      currentArtistName = artistName;
+      currentUsername = username;
       currentImageUrl = imageUrl;
       currentMusicFileUrl = musicFileUrl;
       _currentSongId = songId;
@@ -297,7 +297,7 @@ class MusicPlayerProvider extends ChangeNotifier {
       // Use the handler to play the song
       await _audioHandler.playSong(
         songName: songName,
-        artistName: artistName,
+        username: username,
         imageUrl: imageUrl,
         musicFileUrl: musicFileUrl,
         songId: songId!,
@@ -310,7 +310,7 @@ class MusicPlayerProvider extends ChangeNotifier {
       }
 
       notifyListeners();
-      debugPrint("Now playing: $songName by $artistName");
+      debugPrint("Now playing: $songName by $username");
     } catch (e) {
       debugPrint("Error playing song: $e");
     }

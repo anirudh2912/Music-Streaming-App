@@ -56,7 +56,7 @@ class _ViewPlaylistFromPromptState extends State<ViewPlaylistFromPrompt> {
     final metadata = data['metadata'] as Map<String, dynamic>?;
 
     final songTitle = metadata?['name'] ?? 'Unknown Song';
-    final artist = data['artist'] ?? 'Unknown Artist';
+    final username = data['username'] ?? 'Unknown Artist';
     final musicFileUrl = data['musicFileUrl'] ?? '';
 
     String imageUrl = metadata?['image'] ?? '';
@@ -67,7 +67,7 @@ class _ViewPlaylistFromPromptState extends State<ViewPlaylistFromPrompt> {
     // Use MusicPlayerProvider to play the song
     Provider.of<MusicPlayerProvider>(context, listen: false).playSong(
       songTitle,
-      artist,
+      username,
       imageUrl,
       musicFileUrl,
     );
@@ -174,7 +174,7 @@ class _ViewPlaylistFromPromptState extends State<ViewPlaylistFromPrompt> {
                     final metadata = data['metadata'] as Map<String, dynamic>?;
 
                     final songTitle = metadata?['name'] ?? 'Unknown Song';
-                    final artist = data['artist'] ?? 'Unknown Artist';
+                    final username = data['username'] ?? 'Unknown Artist';
 
                     String imageUrl = metadata?['image'] ?? '';
                     if (imageUrl.startsWith('ipfs://')) {
@@ -220,7 +220,7 @@ class _ViewPlaylistFromPromptState extends State<ViewPlaylistFromPrompt> {
                           ),
                         ),
                         subtitle: Text(
-                          artist,
+                          username,
                           style: const TextStyle(
                             color: Colors.white70,
                             fontSize: 14,

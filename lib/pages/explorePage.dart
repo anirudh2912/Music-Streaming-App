@@ -82,17 +82,18 @@ class _ExplorePageState extends State<ExplorePage> {
             builder: (context, musicPlayer, _) {
               // Only show the player bar if a song is set and properly initialized
               if (musicPlayer.currentSongName != null &&
-                  musicPlayer.currentArtistName != null &&
+                  musicPlayer.currentUsername != null &&
                   musicPlayer.currentImageUrl != null &&
                   musicPlayer.currentMusicFileUrl != null) {
                 return MusicPlayerBar(
                   lyrics: musicPlayer.lyrics!,
                   songName: musicPlayer.currentSongName!,
-                  artistName: musicPlayer.currentArtistName!,
+                  artistName: musicPlayer.currentUsername!,
                   imageUrl: musicPlayer.currentImageUrl!,
                   musicFileUrl: musicPlayer.currentMusicFileUrl!,
                   audioPlayer: musicPlayer.audioPlayer,
                   songId: musicPlayer.currentSongId,
+                  username: musicPlayer.currentUsername!,
                 );
               }
               return const SizedBox.shrink();
@@ -267,40 +268,42 @@ class _ExplorePageState extends State<ExplorePage> {
     );
   }
 
-Widget _buildBrowseButton(String title) {
-  return GestureDetector(
-    onTap: () {
-      if (title == "For You") {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (context) => LiveRoomScreen()),
-        );
-      } else if (title == "New Releases") {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (context) => LiveRoomScreenMulti()), // Assuming MultiScreen is the widget in multi.dart
-        );
-      }
-      // Add other navigation if needed
-    },
-    child: Container(
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(colors: [Color(0xff36255B), Color(0xff6D4AB7)]),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Text(
-        title,
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: 16,
-          fontWeight: FontWeight.bold,
+  Widget _buildBrowseButton(String title) {
+    return GestureDetector(
+      onTap: () {
+        if (title == "For You") {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => LiveRoomScreen()),
+          );
+        } else if (title == "New Releases") {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+                builder: (context) =>
+                    LiveRoomScreenMulti()), // Assuming MultiScreen is the widget in multi.dart
+          );
+        }
+        // Add other navigation if needed
+      },
+      child: Container(
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          gradient:
+              LinearGradient(colors: [Color(0xff36255B), Color(0xff6D4AB7)]),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          title,
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ),
-    ),
-  );
-}
-
+    );
+  }
 }
 
 class GamesSelectionScreen extends StatelessWidget {

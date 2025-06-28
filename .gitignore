@@ -25,3 +25,8 @@ upload-keystore.jks
 pubspec.lock
 /macos
 /linux
+*.dart
+.flutter-plugins
+.flutter-plugins-dependencies
+/android
+pubspec.lock

@@ -44,32 +44,31 @@ class _TabbedHomepageState extends State<TabbedHomepage> {
                 child: _getTabContent(),
               ),
 
-Consumer<MusicPlayerProvider>(
-  builder: (context, musicPlayer, _) {
-    if (musicPlayer.currentSongName != null &&
-        musicPlayer.currentArtistName != null &&
-        musicPlayer.currentImageUrl != null &&
-        musicPlayer.currentMusicFileUrl != null) {
-      return Padding(
-        padding: EdgeInsets.only(left: 0, right: 0, bottom: 0),
-        child: MusicPlayerBar(
-          lyrics: musicPlayer.lyrics!,
-          songName: musicPlayer.currentSongName!,
-          artistName: musicPlayer.currentArtistName!,
-          imageUrl: musicPlayer.currentImageUrl!,
-          musicFileUrl: musicPlayer.currentMusicFileUrl!,
-          audioPlayer: musicPlayer.audioPlayer,
-          songId: musicPlayer.currentSongId,
-        ),
-      );
-    }
-    return const SizedBox.shrink();
-  },
-),
-    ],
-  ),
-
-          
+              Consumer<MusicPlayerProvider>(
+                builder: (context, musicPlayer, _) {
+                  if (musicPlayer.currentSongName != null &&
+                      musicPlayer.currentUsername != null &&
+                      musicPlayer.currentImageUrl != null &&
+                      musicPlayer.currentMusicFileUrl != null) {
+                    return Padding(
+                      padding: EdgeInsets.only(left: 0, right: 0, bottom: 0),
+                      child: MusicPlayerBar(
+                        lyrics: musicPlayer.lyrics!,
+                        songName: musicPlayer.currentSongName!,
+                        artistName: musicPlayer.currentUsername!,
+                        imageUrl: musicPlayer.currentImageUrl!,
+                        musicFileUrl: musicPlayer.currentMusicFileUrl!,
+                        audioPlayer: musicPlayer.audioPlayer,
+                        songId: musicPlayer.currentSongId,
+                        username: musicPlayer.currentUsername!,
+                      ),
+                    );
+                  }
+                  return const SizedBox.shrink();
+                },
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -78,7 +77,7 @@ Consumer<MusicPlayerProvider>(
   // Custom tab widget
   Widget _buildTab(int index, String label) {
     final bool isSelected = _selectedTabIndex == index;
-    
+
     return GestureDetector(
       onTap: () {
         setState(() {
@@ -90,8 +89,8 @@ Consumer<MusicPlayerProvider>(
         decoration: BoxDecoration(
           color: isSelected ? const Color(0xFF1E1637) : Colors.transparent,
           borderRadius: BorderRadius.circular(20),
-          border: isSelected 
-              ? null 
+          border: isSelected
+              ? null
               : Border.all(color: Colors.grey.withOpacity(0.3), width: 1),
         ),
         child: Text(
@@ -117,6 +116,5 @@ Consumer<MusicPlayerProvider>(
       return ExclusiveDrops();
     }
     return Homepage();
-
   }
 }

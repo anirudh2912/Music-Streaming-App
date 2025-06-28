@@ -160,7 +160,7 @@ class _AIDJScreenState extends State<AIDJScreen> {
 
         String imageUrl = metadata['image'] ?? '';
         String musicFileUrl = data['musicFileUrl'] ?? '';
-        String artistName = data['artist'] ?? 'WebSoniX';
+        String username = data['username'] ?? 'WebSoniX';
 
         if (imageUrl.startsWith('ipfs://')) {
           imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
@@ -168,7 +168,7 @@ class _AIDJScreenState extends State<AIDJScreen> {
 
         Provider.of<MusicPlayerProvider>(context, listen: false).playSong(
           correctSongName,
-          artistName,
+          username,
           imageUrl,
           musicFileUrl,
         );
@@ -287,21 +287,22 @@ class _AIDJScreenState extends State<AIDJScreen> {
     return {'text': cleanedText, 'song': songName};
   }
 
-Future<void> _sendToAI(String userInput) async {
-  // Updated URL for the new Space
-  final url = 'https://naenigga-deepseekchat.hf.space/gradio_api/call/chat';
-  setState(() {
-    _loading = true; // Show loading indicator
-  });
+  Future<void> _sendToAI(String userInput) async {
+    // Updated URL for the new Space
+    final url = 'https://naenigga-deepseekchat.hf.space/gradio_api/call/chat';
+    setState(() {
+      _loading = true; // Show loading indicator
+    });
 
-  try {
-    // First POST request to get EVENT_ID
-    final response = await http.post(
-      Uri.parse(url),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer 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', // New token
-      },
+    try {
+      // First POST request to get EVENT_ID
+      final response = await http.post(
+        Uri.parse(url),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization':
+              'Bearer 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', // New token
+        },
         body: json.encode({
           "data": [
             userInput,

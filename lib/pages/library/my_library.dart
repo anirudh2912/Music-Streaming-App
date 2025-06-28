@@ -50,12 +50,12 @@ class _MyLibraryState extends State<MyLibrary> {
     return Scaffold(
       backgroundColor: const Color(0xFF140A20),
       body: SafeArea(
-        child: Stack(
-          alignment: Alignment.bottomCenter,
-          children:[ Column(
+        child: Stack(alignment: Alignment.bottomCenter, children: [
+          Column(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: List.generate(_tabs.length, (index) {
@@ -96,29 +96,28 @@ class _MyLibraryState extends State<MyLibrary> {
               ),
             ],
           ),
-          
           Consumer<MusicPlayerProvider>(
-                builder: (context, musicPlayer, _) {
-                  // Only show the player bar if a song is set and properly initialized
-                  if (musicPlayer.currentSongName != null &&
-                      musicPlayer.currentArtistName != null &&
-                      musicPlayer.currentImageUrl != null &&
-                      musicPlayer.currentMusicFileUrl != null) {
-                    return MusicPlayerBar(
-                      lyrics: musicPlayer.lyrics!,
-                      songName: musicPlayer.currentSongName!,
-                      artistName: musicPlayer.currentArtistName!,
-                      imageUrl: musicPlayer.currentImageUrl!,
-                      musicFileUrl: musicPlayer.currentMusicFileUrl!,
-                      audioPlayer: musicPlayer.audioPlayer,
-                      songId: musicPlayer.currentSongId,
-                    );
-                  }
-                  return const SizedBox.shrink();
-                },
-              ),
-          ]
-        ),
+            builder: (context, musicPlayer, _) {
+              // Only show the player bar if a song is set and properly initialized
+              if (musicPlayer.currentSongName != null &&
+                  musicPlayer.currentUsername != null &&
+                  musicPlayer.currentImageUrl != null &&
+                  musicPlayer.currentMusicFileUrl != null) {
+                return MusicPlayerBar(
+                  lyrics: musicPlayer.lyrics!,
+                  songName: musicPlayer.currentSongName!,
+                  artistName: musicPlayer.currentUsername!,
+                  imageUrl: musicPlayer.currentImageUrl!,
+                  musicFileUrl: musicPlayer.currentMusicFileUrl!,
+                  audioPlayer: musicPlayer.audioPlayer,
+                  songId: musicPlayer.currentSongId,
+                  username: musicPlayer.currentUsername!,
+                );
+              }
+              return const SizedBox.shrink();
+            },
+          ),
+        ]),
       ),
     );
   }

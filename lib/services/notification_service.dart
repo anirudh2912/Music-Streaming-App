@@ -275,7 +275,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
   // Play a specific song
   Future<void> playSong({
     required String songName,
-    required String artistName,
+    required String username,
     required String imageUrl,
     required String musicFileUrl,
     required String songId,
@@ -289,7 +289,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       MediaItem item = MediaItem(
         id: songId,
         title: songName,
-        artist: artistName,
+        artist: username,
         album: 'WebSoniX',
         artUri: Uri.parse(imageUrl),
         extras: {'url': musicFileUrl},
@@ -337,7 +337,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
   // Add a song to queue
   Future<void> addSongToQueue({
     required String songName,
-    required String artistName,
+    required String username,
     required String imageUrl,
     required String musicFileUrl,
     required String songId,
@@ -346,7 +346,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       MediaItem item = MediaItem(
         id: songId,
         title: songName,
-        artist: artistName,
+        artist: username,
         album: 'WebSoniX',
         artUri: Uri.parse(imageUrl),
         extras: {'url': musicFileUrl},

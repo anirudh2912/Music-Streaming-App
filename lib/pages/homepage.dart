@@ -433,7 +433,7 @@ class _HomepageState extends State<Homepage> {
                             context,
                             MaterialPageRoute(
                               builder: (context) => ArtistDetails(
-                                artistName: username,
+                                artistName: stageName,
                                 artistImage: artistData['profilePicture'] ??
                                     'default_image_url',
                                 artistData: artistData,
@@ -442,7 +442,7 @@ class _HomepageState extends State<Homepage> {
                           );
                         },
                         child: Text(
-                          username,
+                          stageName,
                           style: const TextStyle(
                             color: Color(0xFF706687),
                             fontSize: 14,
@@ -629,7 +629,7 @@ class HorizontalMusicSection extends StatelessWidget {
                             context,
                             MaterialPageRoute(
                               builder: (context) => ArtistDetails(
-                                artistName: username,
+                                artistName: stageName,
                                 artistImage: artistData['profilePicture'] ??
                                     'default_image_url',
                                 artistData: artistData,
@@ -638,7 +638,7 @@ class HorizontalMusicSection extends StatelessWidget {
                           );
                         },
                         child: Text(
-                          username,
+                          stageName,
                           style: const TextStyle(
                             color: Color(0xFF706687),
                             fontSize: 14,

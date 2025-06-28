@@ -18,12 +18,12 @@ class ListeningTracker {
   // Song and artist details.
   final String songId; // Unique identifier for the song
   final String songName;
-  final String artistName;
+  final String username; // Use username instead of artistName
 
   ListeningTracker({
     required this.songId,
     required this.songName,
-    required this.artistName,
+    required this.username,
   });
 
   /// Call this method when the song starts playing.
@@ -138,90 +138,79 @@ class ListeningTracker {
     final user = _auth.currentUser;
     if (user == null || user.email == null) return;
     final String userEmail = user.email!;
+    final String userUid = user.uid;
+    final String userName = user.displayName ?? 'Unknown';
+    final today = DateTime.now().toIso8601String().substring(0, 10);
 
     // References to our Firestore documents
     final DocumentReference userDocRef =
         _firestore.collection('userListeningStats').doc(userEmail);
     final DocumentReference songDocRef =
         _firestore.collection('songStats').doc(songId);
-    final DocumentReference artistDocRef =
-        _firestore.collection('artistStats').doc(artistName);
     final DocumentReference artistSongDocRef =
-        _firestore.collection('artistSongStats').doc('$artistName-$songId');
-
-    // New document reference for history tracking
+        _firestore.collection('artistSongStats').doc('$username-$songId');
     final DocumentReference historyDocRef =
         userDocRef.collection('history').doc(DateTime.now().toIso8601String());
 
     WriteBatch batch = _firestore.batch();
-
-    // Create a timestamp for this listening session
     final timestamp = FieldValue.serverTimestamp();
 
-    // Build update data for the user's document
+    // User stats
     Map<String, dynamic> userData = {
       'totalListeningTime': FieldValue.increment(seconds),
       'songs': {
         songId: {
           'listeningTime': FieldValue.increment(seconds),
           'songName': songName,
-          'artistName': artistName,
-          'lastListened': timestamp, // Add timestamp for last listened
+          'username': username,
+          'lastListened': timestamp,
         }
       },
-      'artists.$artistName': FieldValue.increment(seconds),
-      'lastActivity': timestamp, // Add timestamp for last activity
+      'artists.$username': FieldValue.increment(seconds),
+      'lastActivity': timestamp,
     };
-
-    // Only increment play count once per song play
     if (playCountUpdate) {
       userData['songs'][songId]['playCount'] = FieldValue.increment(1);
     }
-
     batch.set(userDocRef, userData, SetOptions(merge: true));
 
-    // Build update data for song stats
+    // Song stats
     Map<String, dynamic> songData = {
       'songName': songName,
-      'artistName': artistName,
+      'username': username,
       'totalListeningTime': FieldValue.increment(seconds),
-      'lastPlayed': timestamp, // Add timestamp for last played
+      'lastPlayed': timestamp,
     };
     if (playCountUpdate) {
       songData['playCount'] = FieldValue.increment(1);
     }
     batch.set(songDocRef, songData, SetOptions(merge: true));
 
-    // Build update data for artist stats
-    Map<String, dynamic> artistData = {
-      'artistName': artistName,
-      'totalListeningTime': FieldValue.increment(seconds),
-      'lastPlayed': timestamp, // Add timestamp for last played
-    };
-    if (playCountUpdate) {
-      artistData['playCount'] = FieldValue.increment(1);
-    }
-    batch.set(artistDocRef, artistData, SetOptions(merge: true));
-
-    // Add the new artistSongStats collection to track play counts by artist-song
+    // Artist-song stats (main doc)
     Map<String, dynamic> artistSongData = {
       'songId': songId,
       'songName': songName,
-      'artistName': artistName,
+      'username': username,
       'totalListeningTime': FieldValue.increment(seconds),
-      'lastPlayed': timestamp, // Add timestamp for last played
+      'lastPlayed': timestamp,
+      // Per-user, per-day tracking
+      'listeners.$userUid.name': userName,
+      'listeners.$userUid.daily.$today.listeningTime':
+          FieldValue.increment(seconds),
     };
     if (playCountUpdate) {
       artistSongData['playCount'] = FieldValue.increment(1);
+      artistSongData['listeners.$userUid.daily.$today.playCount'] =
+          FieldValue.increment(1);
     }
     batch.set(artistSongDocRef, artistSongData, SetOptions(merge: true));
 
-    // Add a history entry for this listening session
+    // History entry
     if (playCountUpdate) {
       Map<String, dynamic> historyData = {
         'songId': songId,
         'songName': songName,
-        'artistName': artistName,
+        'username': username,
         'timestamp': timestamp,
         'duration': seconds,
       };

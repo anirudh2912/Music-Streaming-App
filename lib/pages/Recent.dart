@@ -13,7 +13,7 @@ class RecentHistoryPage extends StatefulWidget {
 class _RecentHistoryPageState extends State<RecentHistoryPage> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
-  
+
   Stream<QuerySnapshot>? _historyStream;
   Map<String, dynamic> _songCache = {};
   bool _isLoading = true;
@@ -56,25 +56,26 @@ class _RecentHistoryPageState extends State<RecentHistoryPage> {
           .get();
 
       if (songDoc.docs.isNotEmpty) {
-        Map<String, dynamic> songData = songDoc.docs.first.data() as Map<String, dynamic>;
-        
+        Map<String, dynamic> songData =
+            songDoc.docs.first.data() as Map<String, dynamic>;
+
         // Format the image URL - assuming it's an IPFS URL
         String imageUrl = songData['image'] ?? '';
         if (imageUrl.startsWith('ipfs://')) {
           // Convert IPFS URL to HTTP gateway URL
           imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
         }
-        
+
         // Cache the result
         _songCache[songName] = {
           'imageUrl': imageUrl,
-          'artist': songData['artist'] ?? 'Unknown Artist',
+          'artist': songData['username'] ?? 'Unknown Artist',
           'name': songData['name'] ?? 'Unknown Song',
         };
-        
+
         return _songCache[songName];
       }
-      
+
       // Default if not found
       return {
         'imageUrl': 'assets/default_cover.png',
@@ -140,43 +141,48 @@ class _RecentHistoryPageState extends State<RecentHistoryPage> {
 
                 // Process and group history items by date
                 Map<String, List<DocumentSnapshot>> groupedHistory = {};
-                
+
                 for (var doc in snapshot.data!.docs) {
-                  Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
+                  Map<String, dynamic> data =
+                      doc.data() as Map<String, dynamic>;
                   Timestamp timestamp = data['timestamp'] as Timestamp;
                   DateTime date = timestamp.toDate();
-                  
+
                   String dateKey;
                   DateTime now = DateTime.now();
-                  DateTime yesterday = DateTime.now().subtract(const Duration(days: 1));
-                  
-                  if (date.year == now.year && date.month == now.month && date.day == now.day) {
+                  DateTime yesterday =
+                      DateTime.now().subtract(const Duration(days: 1));
+
+                  if (date.year == now.year &&
+                      date.month == now.month &&
+                      date.day == now.day) {
                     dateKey = "Today";
-                  } else if (date.year == yesterday.year && date.month == yesterday.month && date.day == yesterday.day) {
+                  } else if (date.year == yesterday.year &&
+                      date.month == yesterday.month &&
+                      date.day == yesterday.day) {
                     dateKey = "Yesterday";
                   } else {
                     dateKey = DateFormat('E, MMM d, yyyy').format(date);
                   }
-                  
+
                   if (!groupedHistory.containsKey(dateKey)) {
                     groupedHistory[dateKey] = [];
                   }
                   groupedHistory[dateKey]!.add(doc);
                 }
-                
+
                 return ListView.builder(
                   itemCount: groupedHistory.length,
                   itemBuilder: (context, index) {
                     String dateKey = groupedHistory.keys.elementAt(index);
                     List<DocumentSnapshot> items = groupedHistory[dateKey]!;
-                    
+
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Padding(
                           padding: const EdgeInsets.only(
-                            left: 16.0, top: 16.0, bottom: 8.0
-                          ),
+                              left: 16.0, top: 16.0, bottom: 8.0),
                           child: Text(
                             dateKey,
                             style: const TextStyle(
@@ -191,12 +197,14 @@ class _RecentHistoryPageState extends State<RecentHistoryPage> {
                           physics: const NeverScrollableScrollPhysics(),
                           itemCount: items.length,
                           itemBuilder: (context, itemIndex) {
-                            var item = items[itemIndex].data() as Map<String, dynamic>;
-                            
+                            var item =
+                                items[itemIndex].data() as Map<String, dynamic>;
+
                             return FutureBuilder<Map<String, dynamic>>(
                               future: _getSongDetails(item['songName']),
                               builder: (context, songSnapshot) {
-                                if (songSnapshot.connectionState == ConnectionState.waiting) {
+                                if (songSnapshot.connectionState ==
+                                    ConnectionState.waiting) {
                                   return const ListTile(
                                     leading: CircleAvatar(
                                       backgroundColor: Colors.grey,
@@ -207,13 +215,19 @@ class _RecentHistoryPageState extends State<RecentHistoryPage> {
                                     ),
                                   );
                                 }
-                                
-                                String imageUrl = songSnapshot.data?['imageUrl'] ?? 'assets/default_cover.png';
-                                String artist = item['artistName'] ?? songSnapshot.data?['artist'] ?? 'Unknown Artist';
-                                String songName = item['songName'] ?? 'Unknown Song';
-                                
+
+                                String imageUrl =
+                                    songSnapshot.data?['imageUrl'] ??
+                                        'assets/default_cover.png';
+                                String artist = item['artistName'] ??
+                                    songSnapshot.data?['artist'] ??
+                                    'Unknown Artist';
+                                String songName =
+                                    item['songName'] ?? 'Unknown Song';
+
                                 return ListTile(
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 16.0, vertical: 4.0),
                                   leading: ClipRRect(
                                     borderRadius: BorderRadius.circular(8.0),
                                     child: Image.network(
@@ -221,12 +235,14 @@ class _RecentHistoryPageState extends State<RecentHistoryPage> {
                                       width: 48,
                                       height: 48,
                                       fit: BoxFit.cover,
-                                      errorBuilder: (context, error, stackTrace) {
+                                      errorBuilder:
+                                          (context, error, stackTrace) {
                                         return Container(
                                           width: 48,
                                           height: 48,
                                           color: Colors.grey[800],
-                                          child: const Icon(Icons.music_note, color: Colors.white),
+                                          child: const Icon(Icons.music_note,
+                                              color: Colors.white),
                                         );
                                       },
                                     ),
@@ -250,7 +266,8 @@ class _RecentHistoryPageState extends State<RecentHistoryPage> {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                   trailing: IconButton(
-                                    icon: const Icon(Icons.more_vert, color: Colors.white),
+                                    icon: const Icon(Icons.more_vert,
+                                        color: Colors.white),
                                     onPressed: () {
                                       // Show options menu
                                     },
@@ -278,7 +295,7 @@ extension DateTimeExtension on DateTime {
   String timeAgo() {
     final now = DateTime.now();
     final difference = now.difference(this);
-    
+
     if (difference.inDays > 0) {
       return '${difference.inDays}d ago';
     } else if (difference.inHours > 0) {
