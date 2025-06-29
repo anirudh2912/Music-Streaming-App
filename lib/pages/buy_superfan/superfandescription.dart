@@ -4,7 +4,17 @@ import 'package:websonix/pages/buy_superfan/superfan_payment_screen.dart';
 
 class SuperfandescriptionPage extends StatefulWidget {
   final String image;
-  const SuperfandescriptionPage({super.key, required this.image});
+  final String artistName;
+  final String artistId;
+  final Map<String, dynamic> artistData;
+  
+  const SuperfandescriptionPage({
+    super.key, 
+    required this.image,
+    required this.artistName,
+    required this.artistId,
+    required this.artistData,
+  });
 
   @override
   State<SuperfandescriptionPage> createState() => _SuperfandescriptionPageState();
@@ -111,7 +121,7 @@ class _SuperfandescriptionPageState extends State<SuperfandescriptionPage> {
                 ),
               ),
               ReadMoreText(
-                "As a Super Fan, you’ll get exclusive access to behind-the-scenes content, early access to new releases, special live sessions, and personalized shoutouts from your favorite artist. Show your unwavering support, connect with other fans, and be part of an inner circle that celebrates the artist’s journey every step of the way!",
+                "As a Super Fan, you'll get exclusive access to behind-the-scenes content, early access to new releases, special live sessions, and personalized shoutouts from your favorite artist. Show your unwavering support, connect with other fans, and be part of an inner circle that celebrates the artist's journey every step of the way!",
                 trimLines: 2,
                 trimMode: TrimMode.Line,
                 trimExpandedText: ' Less',
@@ -162,9 +172,11 @@ class _SuperfandescriptionPageState extends State<SuperfandescriptionPage> {
                         context,
                         MaterialPageRoute(
                           builder: (context) => SuperfanPaymentScreen(
-                            
                             price: 34,
                             image: widget.image,
+                            artistName: widget.artistName,
+                            artistId: widget.artistId,
+                            artistData: widget.artistData,
                           ),
                         ));
                   },

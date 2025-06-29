@@ -123,6 +123,11 @@ flutter:
     - lib/assets/coin.png
     - lib/assets/coin2.png
     - lib/assets/nft/
+    - lib/assets/Hourglass.png
+    - lib/assets/Googlecalendar.png
+    - lib/assets/chat.png
+    - lib/assets/Gift box.png
+    - lib/assets/Sticker.png
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

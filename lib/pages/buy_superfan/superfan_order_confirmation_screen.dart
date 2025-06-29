@@ -1,7 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:websonix/pages/artist_details.dart';
 
 class SuperfanOrderConfirmationScreen extends StatefulWidget {
-  const SuperfanOrderConfirmationScreen({super.key});
+  final String artistId;
+  final String artistName;
+  final String artistImage;
+  final Map<String, dynamic> artistData;
+  
+  const SuperfanOrderConfirmationScreen({
+    super.key, 
+    required this.artistId,
+    required this.artistName,
+    required this.artistImage,
+    required this.artistData,
+  });
 
   @override
   State<SuperfanOrderConfirmationScreen> createState() => _SuperfanOrderConfirmationScreenState();
@@ -9,6 +23,7 @@ class SuperfanOrderConfirmationScreen extends StatefulWidget {
 
 class _SuperfanOrderConfirmationScreenState extends State<SuperfanOrderConfirmationScreen> with SingleTickerProviderStateMixin {
   bool _showCongrats = false;
+  bool _isProcessing = false;
 
   @override
   void initState() {
@@ -19,6 +34,85 @@ class _SuperfanOrderConfirmationScreenState extends State<SuperfanOrderConfirmat
         _showCongrats = true;
       });
     });
+  }
+
+  Future<void> _saveSuperFanRelationship() async {
+    setState(() {
+      _isProcessing = true;
+    });
+
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        throw Exception('User not logged in');
+      }
+
+      // Get current user document
+      final userDoc = FirebaseFirestore.instance.collection('users').doc(user.uid);
+      final userSnapshot = await userDoc.get();
+
+      if (userSnapshot.exists) {
+        // Get existing superfans array or create new one
+        List<String> superfans = List<String>.from(userSnapshot.data()?['superfans'] ?? []);
+        
+        // Add the artist if not already in the list
+        if (!superfans.contains(widget.artistId)) {
+          superfans.add(widget.artistId);
+          
+          // Update the user document
+          await userDoc.update({
+            'superfans': superfans,
+            'lastUpdated': FieldValue.serverTimestamp(),
+          });
+        }
+      } else {
+        // Create new user document with superfans array
+        await userDoc.set({
+          'superfans': [widget.artistId],
+          'createdAt': FieldValue.serverTimestamp(),
+          'lastUpdated': FieldValue.serverTimestamp(),
+        });
+      }
+
+      // Navigate to artist details page and show snackbar
+      if (mounted) {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(
+            builder: (context) => ArtistDetails(
+              artistName: widget.artistName,
+              artistImage: widget.artistImage,
+              artistData: widget.artistData,
+            ),
+          ),
+          (route) => false,
+        );
+        // Show snackbar after a short delay to ensure the page is built
+        Future.delayed(const Duration(milliseconds: 500), () {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Enjoy the superfans community'),
+              backgroundColor: Colors.purple,
+            ),
+          );
+        });
+      }
+    } catch (e) {
+      print('Error saving SuperFan relationship: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isProcessing = false;
+        });
+      }
+    }
   }
 
   @override
@@ -94,9 +188,9 @@ class _SuperfanOrderConfirmationScreenState extends State<SuperfanOrderConfirmat
                 AnimatedOpacity(
                   duration: const Duration(milliseconds: 800),
                   opacity: _showCongrats ? 1.0 : 0.0,
-                  child: const Text(
-                    'Congratulations on becoming a Super Fan!',
-                    style: TextStyle(
+                  child: Text(
+                    'Congratulations on becoming a Super Fan of ${widget.artistName}!',
+                    style: const TextStyle(
                       fontSize: 16,
                       color: Colors.black87,
                       fontWeight: FontWeight.w500,
@@ -112,9 +206,7 @@ class _SuperfanOrderConfirmationScreenState extends State<SuperfanOrderConfirmat
                   width: screenWidth * 0.5,
                   height: 50,
                   child: ElevatedButton(
-                    onPressed: () {
-                      Navigator.pop(context);
-                    },
+                    onPressed: _isProcessing ? null : _saveSuperFanRelationship,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.black,
                       foregroundColor: Colors.white,
@@ -122,13 +214,22 @@ class _SuperfanOrderConfirmationScreenState extends State<SuperfanOrderConfirmat
                         borderRadius: BorderRadius.circular(25),
                       ),
                     ),
-                    child: const Text(
-                      'Done',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
+                    child: _isProcessing
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                            ),
+                          )
+                        : const Text(
+                            'Done',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
                   ),
                 ),
 

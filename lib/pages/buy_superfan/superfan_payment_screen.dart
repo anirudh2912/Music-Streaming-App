@@ -4,15 +4,19 @@ import 'package:websonix/pages/buy_superfan/superfan_order_confirmation_screen.d
 class SuperfanPaymentScreen extends StatefulWidget {
   final String image;
   final String artistName;
+  final String artistId;
   final String collectionName;
   final double price;
+  final Map<String, dynamic> artistData;
 
   const SuperfanPaymentScreen({
     super.key,
     this.image = 'assets/nft_yin_yang.png',
     this.artistName = 'WEbSoniX',
+    this.artistId = '',
     this.collectionName = 'Super Fan',
     this.price = 34,
+    required this.artistData,
   });
 
   @override
@@ -189,7 +193,12 @@ class _SuperfanPaymentScreenState extends State<SuperfanPaymentScreen> {
               child: ElevatedButton(
                 onPressed: () {
                   // Handle payment submission
-                  Navigator.push(context, MaterialPageRoute(builder: (context) =>  SuperfanOrderConfirmationScreen() ,));
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => SuperfanOrderConfirmationScreen(
+                    artistId: widget.artistId,
+                    artistName: widget.artistName,
+                    artistImage: widget.image,
+                    artistData: widget.artistData,
+                  )));
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.black,

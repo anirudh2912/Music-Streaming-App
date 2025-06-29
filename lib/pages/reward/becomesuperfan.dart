@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/components/customdrawer.dart';
 import 'package:websonix/pages/buy_superfan/superfandescription.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 class BecomesuperfanPage extends StatefulWidget {
   const BecomesuperfanPage({super.key});
@@ -13,21 +14,55 @@ class _BecomesuperfanPageState extends State<BecomesuperfanPage> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   int? selectedArtistIndex;
 
+  // Example artist usernames for demo; replace with your real data source
+  final List<String> artistUsernames = [
+    'varunpadha', 'salena_artist', 'arijit', 'taylor', 'travis', 'kendrick', 'benny', 'pritam'
+  ];
+
   void selectArtist(int index) {
     setState(() {
       selectedArtistIndex = index;
     });
   }
 
-  void navigateToArtistDetails() {
+  Future<void> navigateToArtistDetails() async {
     if (selectedArtistIndex != null) {
-      // Navigate to artist details page
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => SuperfandescriptionPage(image: '')
-        ),
-      );
+      String artistId = artistUsernames[selectedArtistIndex!];
+      try {
+        // Fetch artist data from Firestore
+        final query = await FirebaseFirestore.instance
+            .collection('artists')
+            .where('username', isEqualTo: artistId)
+            .get();
+        if (query.docs.isNotEmpty) {
+          final artistData = query.docs.first.data();
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => SuperfandescriptionPage(
+                image: artistData['profilePicture'] ?? 'lib/assets/singer.jpeg',
+                artistName: artistData['stageName'] ?? artistId,
+                artistId: artistId,
+                artistData: artistData,
+              ),
+            ),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Artist data not found.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      } catch (e) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error fetching artist data: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     } else {
       // Show message to select an artist first
       ScaffoldMessenger.of(context).showSnackBar(
