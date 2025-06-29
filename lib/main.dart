@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
@@ -10,7 +11,7 @@ import 'package:websonix/pages/splash_screen/splash_screen_for_user.dart';
 import 'package:websonix/pages/tabs2.dart';
 import 'package:websonix/providers/music_player_provider.dart';
 import 'package:provider/provider.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:app_links/app_links.dart';
 import 'package:websonix/services/stream_token_service.dart';
@@ -27,40 +28,69 @@ import 'package:websonix/providers/playlist_manager.dart';
 import 'package:websonix/pages/playlist_detail.dart';
 import 'package:websonix/globals.dart';
 
-// Custom token service
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  await dotenv.load();
-  await Firebase.initializeApp(
-    name: "WebSoniX-ji",
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+// Global online status service
+class OnlineStatusService {
+  static final OnlineStatusService _instance = OnlineStatusService._internal();
+  factory OnlineStatusService() => _instance;
+  OnlineStatusService._internal();
 
-  final audioHandler = await AudioService.init(
-    builder: () => AudioPlayerHandler(),
-    config: const AudioServiceConfig(
-      androidNotificationChannelId: 'com.yourcompany.websonix.audio',
-      androidNotificationChannelName: 'WebSoniX Music',
-      androidNotificationOngoing: true,
-      androidStopForegroundOnPause: true,
-    ),
-  );
+  String? _currentUserId;
+  Timer? _heartbeatTimer;
 
-  final playlistManager = PlaylistManager();
+  void initialize() {
+    final user = firebase_auth.FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      _currentUserId = user.uid;
+      _setOnlineStatus(true);
+      _startHeartbeat();
+    }
 
-  // Initialize deep link handling early
-  setupDeepLinkHandling();
+    // Listen for auth state changes
+    firebase_auth.FirebaseAuth.instance.authStateChanges().listen((user) {
+      if (user != null) {
+        _currentUserId = user.uid;
+        _setOnlineStatus(true);
+        _startHeartbeat();
+      } else {
+        _setOnlineStatus(false);
+        _stopHeartbeat();
+        _currentUserId = null;
+      }
+    });
+  }
 
-  runApp(
-    MultiProvider(
-      providers: [
-        ChangeNotifierProvider(
-            create: (_) => MusicPlayerProvider(audioHandler)),
-        Provider.value(value: playlistManager),
-      ],
-      child: const MyApp(),
-    ),
-  );
+  void _setOnlineStatus(bool isOnline) async {
+    if (_currentUserId == null) return;
+    
+    try {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(_currentUserId)
+          .set({
+        'online': isOnline,
+        'lastSeen': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (e) {
+      print('Error setting online status: $e');
+    }
+  }
+
+  void _startHeartbeat() {
+    _stopHeartbeat(); // Stop any existing timer
+    _heartbeatTimer = Timer.periodic(Duration(seconds: 30), (timer) {
+      _setOnlineStatus(true);
+    });
+  }
+
+  void _stopHeartbeat() {
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
+  }
+
+  void dispose() {
+    _setOnlineStatus(false);
+    _stopHeartbeat();
+  }
 }
 
 // Global AppLinks instance for deep link handling
@@ -500,4 +530,42 @@ Future<void> refreshStreamToken(String userId, String userName, String role) asy
   );
   print('Refreshed Stream Video token for user: $userName (ID: $userId, Role: $role)');
 }
+}
+
+// Custom token service
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    name: "WebSoniX-ji",
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  final audioHandler = await AudioService.init(
+    builder: () => AudioPlayerHandler(),
+    config: const AudioServiceConfig(
+      androidNotificationChannelId: 'com.yourcompany.websonix.audio',
+      androidNotificationChannelName: 'WebSoniX Music',
+      androidNotificationOngoing: true,
+      androidStopForegroundOnPause: true,
+    ),
+  );
+
+  final playlistManager = PlaylistManager();
+
+  // Initialize deep link handling early
+  setupDeepLinkHandling();
+
+  // Initialize online status service
+  OnlineStatusService().initialize();
+
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(
+            create: (_) => MusicPlayerProvider(audioHandler)),
+        Provider.value(value: playlistManager),
+      ],
+      child: const MyApp(),
+    ),
+  );
 }

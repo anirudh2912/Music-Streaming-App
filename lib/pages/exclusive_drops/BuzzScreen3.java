@@ -1,0 +1,146 @@
+import 'package:flutter/material.dart';
+
+class BuzzScreen3 extends StatelessWidget {
+  const BuzzScreen3({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.grey[100],
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        automaticallyImplyLeading: false,
+      ),
+      body: Center(
+        child: Container(
+          width: 350,
+          padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black12,
+                blurRadius: 16,
+                offset: Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // Time
+              const Text(
+                '10:00',
+                style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'The session will be missed after 10 min',
+                style: TextStyle(fontSize: 14, color: Colors.black54),
+              ),
+              const SizedBox(height: 24),
+              // BUZZ title
+              const Text(
+                'BUZZ',
+                style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, letterSpacing: 2),
+              ),
+              const SizedBox(height: 8),
+              // Hourglass icon and 15:00 Min
+              Column(
+                children: [
+                  Icon(Icons.hourglass_bottom, size: 32, color: Colors.black54),
+                  SizedBox(height: 4),
+                  Text(
+                    '15:00 Min',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: Colors.black87),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              // You've Been Buzzed!
+              const Text(
+                "You've Been Buzzed!",
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              // Profile image
+              CircleAvatar(
+                radius: 36,
+                backgroundImage: AssetImage('assets/profile.png'), // Replace with actual asset
+              ),
+              const SizedBox(height: 12),
+              // Name
+              const Text(
+                'Amir',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'is recommended based on your interests.',
+                style: TextStyle(fontSize: 14, color: Colors.black54),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              // Tags
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Chip(
+                    label: Text('#bollywood'),
+                    backgroundColor: Color(0xFFE3E3E3),
+                  ),
+                  SizedBox(width: 8),
+                  Chip(
+                    label: Text('#Romantic'),
+                    backgroundColor: Color(0xFFE3E3E3),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              // Join Buzz button
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () {},
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Color(0xFF1976D2),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  child: const Text(
+                    'Join Buzz',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              // Pass this time button
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: () {},
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: Color(0xFFBDBDBD)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  child: const Text(
+                    'Pass this time',
+                    style: TextStyle(fontSize: 16, color: Colors.black87),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+} 
