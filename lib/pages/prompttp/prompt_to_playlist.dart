@@ -2,6 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:websonix/pages/prompttp/view_playlist_from_prompt.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:provider/provider.dart';
+import 'package:websonix/providers/music_player_provider.dart';
+import 'package:websonix/components/music_player_bar.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 final List<Map<String, String>> moods = [
   {
@@ -53,6 +59,8 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
   String? selectedMoodText;
   String? selectedMoodResponse;
   String? selectedMoodImage;
+  String? userName;
+  String? userUsername;
 
   // Controller for text field
   final TextEditingController _textController = TextEditingController();
@@ -73,6 +81,27 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
         _resizeToAvoidBottomInset = _focusNode.hasFocus;
       });
     });
+    _fetchUserInfo();
+  }
+
+  Future<void> _fetchUserInfo() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
+      final data = doc.data();
+      setState(() {
+        userName = data?['name'] ?? 'User';
+        userUsername = data?['username'] ?? 'user';
+      });
+    } else {
+      setState(() {
+        userName = 'User';
+        userUsername = 'user';
+      });
+    }
   }
 
   void _selectMood(
@@ -96,150 +125,145 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
     });
   }
 
-Future<void> _sendToAI(String userInput) async {
-    final url = 'https://naenigga-deepseekchat.hf.space/gradio_api/call/chat';
-  setState(() {
-    _loading = true; // Show loading indicator
-  });
+  Future<void> _sendToAI(String userInput) async {
+    // Use Azure OpenAI deployment instead of HuggingFace
+    final endpoint =
+        'https://Ministral-3B-yccpo.eastus2.models.ai.azure.com/v1/chat/completions';
+    final apiKey = dotenv.env['AZURE_INFERENCE_CREDENTIAL'];
 
-  try {
-    // First POST request to get EVENT_ID
-    final response = await http.post(
-      Uri.parse(url),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer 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',
-      },
-      body: json.encode({
-        "data": [
-          userInput,
-          "deepseek-ai/DeepSeek-R1-Distill-Qwen-32B",
-          "You are SoniXAI, an AI specializing in curating playlists based on user mood and answering music-related queries. IMPORTANT: Only suggest songs from this specific list: Millionaire, As it was, All Black, Bling Bang Bang Born, Video Killed the Radio Star, Karma Police, Nissar, Kabhi Kabhi Aditi, Lucky, iluminati. When suggesting songs, only provide the song names without artists. Always format your response as a numbered list of song names only, like: 1. \"Song Name\" 2. \"Another Song\" etc. The user will be able to view these songs in a playlist based on their mood or query.",
-          600,
-          0.3,
-          0.6,
-        ],
-      }),
-    );
+    setState(() {
+      _loading = true; // Show loading indicator
+    });
 
-    print('Sending request to AI: $userInput');
-    print('Response status: ${response.statusCode}');
-    print('Response body: ${response.body}');
+    try {
+      print('Sending request to Azure AI: $userInput');
 
-    if (response.statusCode == 200) {
-      final data = json.decode(response.body);
-      String eventId = data['event_id'] ?? '';
-      if (eventId.isEmpty) {
-        _addMessage('Error: No event_id received from API.', false);
-        return;
-      }
-      print('Extracted event_id: $eventId');
+      final response = await http.post(
+        Uri.parse(endpoint),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $apiKey',
+        },
+        body: json.encode({
+          "messages": [
+            {
+              "role": "system",
+              "content":
+                  "You are SoniXAI, an AI specializing in curating playlists based on user mood and answering music-related queries. IMPORTANT: Only suggest songs from this specific list: Millionaire, As it was, All Black, Bling Bang Bang Born, Video Killed the Radio Star, Karma Police, Nissar, Kabhi Kabhi Aditi, Lucky, Iluminati. When suggesting songs, format your response as a numbered list like: 1. \"Song Name\" 2. \"Another Song\" etc. If you can't find suitable songs, provide a friendly response about the mood or request. Always respond in a conversational way."
+            },
+            {"role": "user", "content": userInput}
+          ],
+          "max_tokens": 600,
+          "temperature": 0.7,
+          "top_p": 0.8
+        }),
+      );
 
-      // Poll for the result with a timeout
-      int attempts = 0;
-      const maxAttempts = 5;
-      const delayBetweenAttempts = Duration(milliseconds: 1000);
-      String aiResponse = '';
-      List<String> suggestedSongs = [];
+      print('Response status: ${response.statusCode}');
+      print('Response body: ${response.body}');
 
-      while (attempts < maxAttempts) {
-        // Second GET request to fetch the result
-        final resultResponse = await http.get(
-          Uri.parse('$url/$eventId'),
-          headers: {
-            'Authorization': 'Bearer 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',
-          },
-        );
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        final aiResponse = data['choices'][0]['message']['content'];
 
-        print('Attempt ${attempts + 1}: Fetching result from: $url/$eventId');
-        print('Result response status: ${resultResponse.statusCode}');
-        print('Result response body: ${resultResponse.body}');
+        if (aiResponse != null && aiResponse.isNotEmpty) {
+          // Clean up the AI response
+          String cleanedResponse = aiResponse.replaceAll(RegExp(r'\\n'), '\n');
+          cleanedResponse = cleanedResponse.replaceAll(RegExp(r'\[|\]|\\'), '');
 
-        if (resultResponse.statusCode == 200) {
-          final resultData = resultResponse.body.split('\n');
-          for (var line in resultData) {
-            if (line.startsWith('data:')) {
-              String responseData = line.substring(5).trim();
-              try {
-                // Try parsing as JSON array
-                var jsonData = json.decode(responseData);
-                if (jsonData is List && jsonData.isNotEmpty) {
-                  aiResponse = jsonData[0].toString();
-                } else {
-                  // Treat as plain text if JSON parsing fails
-                  aiResponse = responseData;
-                }
-              } catch (e) {
-                print('Error parsing responseData: $e');
-                aiResponse = responseData; // Fallback to raw response
-              }
+          // Show the AI response first
+          setState(() {
+            _addMessage(cleanedResponse, false); // Always show AI response
+          });
 
-              // Clean up the AI response
-              aiResponse = aiResponse.replaceAll(RegExp(r'\\n'), '\n');
-              aiResponse = aiResponse.replaceAll(RegExp(r'\[|\]|\\'), '');
-              // Extract songs
-              final RegExp songRegex = RegExp(r'\d+\.\s+"(.*?)"');
-              suggestedSongs = songRegex
-                  .allMatches(aiResponse)
-                  .map((match) => match.group(1)!)
-                  .toList();
+          // Try multiple regex patterns to extract songs
+          List<String> suggestedSongs = [];
 
-              if (suggestedSongs.isNotEmpty) {
-                break; // Exit loop if songs are found
+          // Pattern 1: Numbered list with quotes
+          final RegExp songRegex1 = RegExp(r'\d+\.\s+"(.*?)"');
+          suggestedSongs = songRegex1
+              .allMatches(cleanedResponse)
+              .map((match) => match.group(1)!)
+              .toList();
+
+          // Pattern 2: Numbered list without quotes
+          if (suggestedSongs.isEmpty) {
+            final RegExp songRegex2 = RegExp(r'\d+\.\s+(.*?)(?=\n|\d+\.|$)');
+            suggestedSongs = songRegex2
+                .allMatches(cleanedResponse)
+                .map((match) => match.group(1)!.trim())
+                .where((song) => song.isNotEmpty)
+                .toList();
+          }
+
+          // Pattern 3: Look for song names in the text
+          if (suggestedSongs.isEmpty) {
+            final List<String> availableSongs = [
+              'Millionaire',
+              'As it was',
+              'All Black',
+              'Bling Bang Bang Born',
+              'Video Killed the Radio Star',
+              'Karma Police',
+              'Nissar',
+              'Kabhi Kabhi Aditi',
+              'Lucky',
+              'Iluminati'
+            ];
+
+            for (String song in availableSongs) {
+              if (cleanedResponse.toLowerCase().contains(song.toLowerCase())) {
+                suggestedSongs.add(song);
               }
             }
           }
 
           if (suggestedSongs.isNotEmpty) {
-            break; // Exit polling if songs are found
+            setState(() {
+              _addMessage(
+                  'Suggested Songs: ${suggestedSongs.join(", ")}', false);
+              _addMessage('Open Playlist', false,
+                  isButton: true, songs: suggestedSongs);
+              _latestSuggestedSongs = suggestedSongs;
+            });
+            print('Found songs: $suggestedSongs');
+          } else {
+            // Show a helpful message when no songs are found
+            setState(() {
+              _addMessage(
+                  'I couldn\'t find specific songs for your request, but I hope my response helps! Feel free to ask for a different mood or try one of the suggested prompts.',
+                  false);
+            });
+            print('No songs found in response');
           }
         } else {
-          _addMessage('Error: Unable to get response from result (status: ${resultResponse.statusCode}).', false);
-          break;
+          _addMessage('Error: No valid response from AI.', false);
         }
-
-        attempts++;
-        if (attempts < maxAttempts) {
-          await Future.delayed(delayBetweenAttempts);
-        }
-      }
-
-      if (aiResponse.isNotEmpty && suggestedSongs.isNotEmpty) {
-        setState(() {
-          _addMessage(aiResponse, false); // Add AI response to chat
-          _addMessage('Suggested Songs: ${suggestedSongs.join(", ")}', false);
-          _addMessage('Open Playlist', false, isButton: true, songs: suggestedSongs);
-          _latestSuggestedSongs = suggestedSongs;
-        });
-        print('Messages updated: $_messages');
       } else {
-        _addMessage('Error: No valid songs received after $maxAttempts attempts.', false);
+        _addMessage('Error: ${response.statusCode} - ${response.body}', false);
       }
-    } else {
-      _addMessage('Error: Unable to get EVENT_ID (status: ${response.statusCode}).', false);
+    } catch (e) {
+      _addMessage('Error: $e', false);
+      print('Exception in _sendToAI: $e');
+    } finally {
+      setState(() {
+        _loading = false; // Hide loading indicator
+      });
     }
-  } catch (e) {
-    _addMessage('Error: $e', false);
-    print('Exception in _sendToAI: $e');
-  } finally {
-    setState(() {
-      _loading = false; // Hide loading indicator
-    });
   }
-}
 
   // Handle sending a message
-void _handleSubmitted(String text) {
-  if (text.trim().isEmpty) return;
+  void _handleSubmitted(String text) {
+    if (text.trim().isEmpty) return;
 
-  // Add user message and switch to chat UI
-  setState(() {
-    _addMessage(text, true);
-    _showChatUI = true; // Switch to chat UI immediately
-  });
-  _textController.clear();
-  _sendToAI(text); // Send user input to AI
-}
+    // Add user message and switch to chat UI
+    setState(() {
+      _addMessage(text, true);
+      _showChatUI = true; // Switch to chat UI immediately
+    });
+    _textController.clear();
+    _sendToAI(text); // Send user input to AI
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -284,7 +308,7 @@ void _handleSubmitted(String text) {
         ),
         SizedBox(height: screenHeight * 0.02),
         Text(
-          "Hi Ayushi! You can make your Playlist......",
+          "Hi ${userName ?? 'User'}! You can make your Playlist......",
           style: TextStyle(
               color: Colors.white,
               fontSize: screenWidth * 0.05,
@@ -632,22 +656,332 @@ class ChatMessage {
       this.songs});
 }
 
-class PlaylistScreen extends StatelessWidget {
+class PlaylistScreen extends StatefulWidget {
   final List<String> songs;
 
   PlaylistScreen({required this.songs});
 
   @override
+  State<PlaylistScreen> createState() => _PlaylistScreenState();
+}
+
+class _PlaylistScreenState extends State<PlaylistScreen> {
+  List<DocumentSnapshot> songs = [];
+  bool _loading = true;
+  int? _currentPlayingIndex;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchSongsFromFirebase();
+  }
+
+  Future<void> _fetchSongsFromFirebase() async {
+    List<DocumentSnapshot> matchedSongs = [];
+
+    // Process song names in batches of 10 to avoid Firestore limits
+    for (int i = 0; i < widget.songs.length; i += 10) {
+      final batchNames = widget.songs.sublist(
+        i,
+        i + 10 > widget.songs.length ? widget.songs.length : i + 10,
+      );
+
+      final querySnapshot = await FirebaseFirestore.instance
+          .collection('nfts')
+          .where('metadata.name', whereIn: batchNames)
+          .get();
+
+      matchedSongs.addAll(querySnapshot.docs);
+    }
+
+    setState(() {
+      songs = matchedSongs;
+      _loading = false;
+    });
+  }
+
+  void _playSong(int index) {
+    if (index < 0 || index >= songs.length) return;
+
+    final data = songs[index].data() as Map<String, dynamic>;
+    final metadata = data['metadata'] as Map<String, dynamic>?;
+
+    final songTitle = metadata?['name'] ?? 'Unknown Song';
+    final username = data['username'] ?? 'Unknown Artist';
+    final musicFileUrl = data['musicFileUrl'] ?? '';
+
+    String imageUrl = metadata?['image'] ?? '';
+    if (imageUrl.startsWith('ipfs://')) {
+      imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+    }
+
+    // Use MusicPlayerProvider to play the song
+    Provider.of<MusicPlayerProvider>(context, listen: false).playSong(
+      songTitle,
+      username,
+      imageUrl,
+      musicFileUrl,
+      songId: songs[index].id,
+    );
+
+    setState(() {
+      _currentPlayingIndex = index;
+    });
+  }
+
+  Future<void> _savePlaylist() async {
+    setState(() {
+      _saving = true;
+    });
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('You must be logged in to save playlists.')),
+      );
+      setState(() {
+        _saving = false;
+      });
+      return;
+    }
+    // Fetch username
+    final doc = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.uid)
+        .get();
+    final data = doc.data();
+    final username = data?['username'] ?? 'user';
+    // Generate playlist name
+    final now = DateTime.now();
+    final playlistName =
+        '${username}-ai-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}-${now.hour.toString().padLeft(2, '0')}-${now.minute.toString().padLeft(2, '0')}';
+    final songIds = songs.map((doc) => doc.id).toList();
+    // Save to Firestore
+    await FirebaseFirestore.instance.collection('playlists').add({
+      'name': playlistName,
+      'createdBy': user.email,
+      'createdAt': FieldValue.serverTimestamp(),
+      'songs': songIds,
+    });
+    setState(() {
+      _saving = false;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Playlist saved as "$playlistName"!')),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text("Suggested Playlist")),
-      body: ListView.builder(
-        itemCount: songs.length,
-        itemBuilder: (context, index) {
-          return ListTile(
-            title: Text(songs[index]),
-          );
-        },
+      backgroundColor: const Color(0xFF140A20),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF140A20),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: const Text(
+          "Generated Playlist",
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+      body: Stack(
+        children: [
+          Column(
+            children: [
+              // Main Playlist Card
+              Container(
+                width: double.infinity,
+                height: 200,
+                color: const Color(0xFF140A20),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Image.asset(
+                      'lib/assets/chaleya.png',
+                      width: 150,
+                      height: 193,
+                    ),
+                    Positioned(
+                      right: 15,
+                      bottom: 0,
+                      child: InkWell(
+                        onTap: () {
+                          // Play all songs starting from the first one
+                          if (songs.isNotEmpty) {
+                            _playSong(0);
+                          }
+                        },
+                        child: CircleAvatar(
+                          backgroundColor: Colors.deepPurple,
+                          radius: 25,
+                          child: const Icon(
+                            Icons.play_arrow,
+                            color: Colors.white,
+                            size: 30,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Loading Indicator or Song List
+              if (_loading)
+                const Expanded(
+                  child: Center(
+                    child: CircularProgressIndicator(color: Colors.white),
+                  ),
+                )
+              else if (songs.isEmpty)
+                const Expanded(
+                  child: Center(
+                    child: Text(
+                      "No songs found in NFT collection.",
+                      style: TextStyle(color: Colors.white),
+                    ),
+                  ),
+                )
+              else
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: songs.length,
+                    padding: const EdgeInsets.symmetric(vertical: 8.0),
+                    itemBuilder: (context, index) {
+                      final data = songs[index].data() as Map<String, dynamic>;
+                      final metadata =
+                          data['metadata'] as Map<String, dynamic>?;
+
+                      final songTitle = metadata?['name'] ?? 'Unknown Song';
+                      final username = data['username'] ?? 'Unknown Artist';
+
+                      String imageUrl = metadata?['image'] ?? '';
+                      if (imageUrl.startsWith('ipfs://')) {
+                        imageUrl = imageUrl.replaceFirst(
+                            'ipfs://', 'https://ipfs.io/ipfs/');
+                      }
+
+                      return Card(
+                        color: _currentPlayingIndex == index
+                            ? const Color(0xFF3D2A64)
+                            : const Color(0xFF251440),
+                        margin: const EdgeInsets.symmetric(
+                            horizontal: 16.0, vertical: 4.0),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12.0),
+                        ),
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16.0, vertical: 8.0),
+                          leading: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: imageUrl.isNotEmpty
+                                ? Image.network(
+                                    imageUrl,
+                                    width: 50,
+                                    height: 50,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (context, error, stackTrace) {
+                                      return Container(
+                                        width: 50,
+                                        height: 50,
+                                        color: Colors.grey[800],
+                                        child: const Icon(Icons.music_note,
+                                            color: Colors.white),
+                                      );
+                                    },
+                                  )
+                                : Container(
+                                    width: 50,
+                                    height: 50,
+                                    color: Colors.grey[800],
+                                    child: const Icon(Icons.music_note,
+                                        color: Colors.white),
+                                  ),
+                          ),
+                          title: Text(
+                            songTitle,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          subtitle: Text(
+                            username,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 14,
+                            ),
+                          ),
+                          trailing: _currentPlayingIndex == index
+                              ? const Icon(Icons.pause_circle_filled,
+                                  color: Colors.white, size: 32)
+                              : const Icon(Icons.play_circle_filled,
+                                  color: Colors.white, size: 32),
+                          onTap: () => _playSong(index),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              if (!_loading && songs.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8.0),
+                  child: ElevatedButton.icon(
+                    icon: _saving
+                        ? SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white))
+                        : Icon(Icons.save),
+                    label: Text(_saving ? 'Saving...' : 'Save Playlist'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.pink,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20)),
+                    ),
+                    onPressed: _saving ? null : _savePlaylist,
+                  ),
+                ),
+            ],
+          ),
+          // Music Player Bar positioned at the bottom
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Consumer<MusicPlayerProvider>(
+              builder: (context, musicPlayer, _) {
+                // Only show the player bar if a song is set and properly initialized
+                if (musicPlayer.currentSongName != null &&
+                    musicPlayer.currentUsername != null &&
+                    musicPlayer.currentImageUrl != null &&
+                    musicPlayer.currentMusicFileUrl != null) {
+                  return MusicPlayerBar(
+                    lyrics: musicPlayer.lyrics!,
+                    songName: musicPlayer.currentSongName!,
+                    artistName: musicPlayer.currentUsername!,
+                    imageUrl: musicPlayer.currentImageUrl!,
+                    musicFileUrl: musicPlayer.currentMusicFileUrl!,
+                    audioPlayer: musicPlayer.audioPlayer,
+                    songId: musicPlayer.currentSongId,
+                    username: musicPlayer.currentUsername!,
+                  );
+                }
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

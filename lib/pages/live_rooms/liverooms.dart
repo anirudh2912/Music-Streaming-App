@@ -101,14 +101,14 @@ class _InteractiveRoomsScreenState extends State<InteractiveRoomsScreen> {
                       itemBuilder: (context, index) {
                         final room = rooms[index];
                         final data = room.data() as Map<String, dynamic>?;
-                        if (data == null || !data.containsKey('hostEmail')) {
+                        if (data == null || !data.containsKey('username')) {
                           return SizedBox.shrink();
                         }
-                        final hostEmail = data['hostEmail'];
+                        final username = data['username'];
                         return FutureBuilder<QuerySnapshot>(
                           future: FirebaseFirestore.instance
                               .collection('artists')
-                              .where('email', isEqualTo: hostEmail)
+                              .where('username', isEqualTo: username)
                               .limit(1)
                               .get(),
                           builder: (context, artistSnap) {
@@ -119,14 +119,14 @@ class _InteractiveRoomsScreenState extends State<InteractiveRoomsScreen> {
                             }
                             final artist = artistSnap.data!.docs.first;
                             final profilePic = artist['profilePicture'] ?? '';
-                            final artistName = artist['artistName'] ?? 'Artist';
+                            final stageName = artist['stageName'] ?? 'Artist';
                             final viewers = 0;
                             final title = room['title'] ?? 'Live Show';
                             return _buildRoomCard(
                               context,
                               profilePic,
                               viewers,
-                              artistName,
+                              stageName,
                               title,
                               room['isLive'] == true,
                               room.id,

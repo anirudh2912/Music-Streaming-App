@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:just_audio/just_audio.dart';
 import '../../providers/music_player_provider.dart';
 import './song_announcer.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class AIDJScreen extends StatefulWidget {
   final String initialMood;
@@ -166,12 +167,18 @@ class _AIDJScreenState extends State<AIDJScreen> {
           imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
         }
 
-        Provider.of<MusicPlayerProvider>(context, listen: false).playSong(
+        final musicPlayerProvider =
+            Provider.of<MusicPlayerProvider>(context, listen: false);
+        await musicPlayerProvider.playSong(
           correctSongName,
           username,
           imageUrl,
           musicFileUrl,
         );
+
+        if (!musicPlayerProvider.isPlaying) {
+          await musicPlayerProvider.resumeSong();
+        }
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text("Now playing: $correctSongName")),
@@ -288,114 +295,64 @@ class _AIDJScreenState extends State<AIDJScreen> {
   }
 
   Future<void> _sendToAI(String userInput) async {
-    // Updated URL for the new Space
-    final url = 'https://naenigga-deepseekchat.hf.space/gradio_api/call/chat';
+    // FIXED: Using correct Azure AI Foundry endpoint format
+    final endpoint =
+        'https://Ministral-3B-yccpo.eastus2.models.ai.azure.com/v1/chat/completions';
+
+    final apiKey = dotenv.env['AZURE_INFERENCE_CREDENTIAL'];
+
     setState(() {
-      _loading = true; // Show loading indicator
+      _loading = true;
     });
 
     try {
-      // First POST request to get EVENT_ID
       final response = await http.post(
-        Uri.parse(url),
+        Uri.parse(endpoint),
         headers: {
           'Content-Type': 'application/json',
-          'Authorization':
-              'Bearer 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', // New token
+          'Authorization': 'Bearer $apiKey',
         },
         body: json.encode({
-          "data": [
-            userInput,
-            "deepseek-ai/DeepSeek-R1-Distill-Qwen-32B",
-            "You are DJ SoniX, an AI DJ who specializes in recommending individual songs based on user mood and responding to music-related queries in a conversational way. IMPORTANT: Only recommend songs from this specific list: Millionaire, As it was, All Black, Bling Bang Bang Born, Video Killed the Radio Star, Karma Police, Nissar, Kabhi Kabhi Aditi, Lucky, Iluminati. Most of the time, just have a fun conversation without suggesting songs. ONLY suggest songs when: 1) The user explicitly mentions emotions or contexts (like 'feeling sad' or 'it's raining'), 2) The user directly asks for music recommendations, or 3) The user requests a specific song. When you do suggest a song, format it exactly like this: [SONG_SUGGESTION: Song Name]. Your personality is upbeat and energetic like a real DJ. NEVER include emojis or unicode characters in your responses as they won't display correctly.",
-            600,
-            0.5,
-            0.7,
+          "messages": [
+            {
+              "role": "system",
+              "content":
+                  "You are DJ SoniX, an AI DJ who specializes in recommending individual songs based on user mood and responding to music-related queries in a conversational way. IMPORTANT: Only recommend songs from this specific list: Millionaire, As it was, All Black, Bling Bang Bang Born, Video Killed the Radio Star, Karma Police, Nissar, Kabhi Kabhi Aditi, Lucky, Iluminati. Most of the time, just have a fun conversation without suggesting songs. ONLY suggest songs when: 1) The user explicitly mentions emotions or contexts (like 'feeling sad' or 'it's raining'), 2) The user directly asks for music recommendations, or 3) The user requests a specific song. When you do suggest a song, format it exactly like this: [SONG_SUGGESTION: Song Name]. Your personality is upbeat and energetic like a real DJ. NEVER include emojis or unicode characters in your responses as they won't display correctly."
+            },
+            {"role": "user", "content": userInput}
           ],
+          "max_tokens": 2048,
+          "temperature": 0.8,
+          "top_p": 0.1
         }),
       );
 
-      print(
-          'POST response status: ${response.statusCode}, body: ${response.body}');
-
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        String eventId = data['event_id'];
+        final aiResponse = data['choices'][0]['message']['content'];
+        if (aiResponse != null && aiResponse.isNotEmpty) {
+          final cleaned = _cleanResponse(aiResponse);
+          final processedResponse = _extractSongSuggestion(cleaned);
+          final cleanedText = processedResponse['text'] ?? '';
+          final suggestedSong = processedResponse['song'] ?? '';
 
-        final resultResponse = await http.get(
-          Uri.parse('$url/$eventId'),
-          headers: {
-            'Authorization': 'Bearer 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',
-          },
-        );
-
-        print(
-            'GET response status: ${resultResponse.statusCode}, body: ${resultResponse.body}');
-
-        if (resultResponse.statusCode == 200) {
-          final resultData = resultResponse.body.split('\n');
-          String aiResponse = '';
-
-          for (var line in resultData) {
-            if (line.startsWith('data:')) {
-              String responseData = line.substring(5).trim();
-              try {
-                final jsonData = json.decode(responseData);
-                if (jsonData is String) {
-                  aiResponse = jsonData;
-                } else {
-                  aiResponse = responseData;
-                }
-              } catch (e) {
-                aiResponse = responseData;
-              }
-              aiResponse = aiResponse.replaceAll(RegExp(r'\\n'), '\n');
-              aiResponse = aiResponse.replaceAll(RegExp(r'\[|\]|\\'), '');
-              break;
-            }
+          if (cleanedText.isNotEmpty) {
+            _addMessage(cleanedText, false);
           }
-
-          if (aiResponse.isNotEmpty) {
-            aiResponse = _cleanResponse(aiResponse);
-            Map<String, String> processedResponse =
-                _extractSongSuggestion(aiResponse);
-            String cleanedText = processedResponse['text'] ?? '';
-            String suggestedSong = processedResponse['song'] ?? '';
-
-            if (cleanedText.isNotEmpty) {
-              _addMessage(cleanedText, false);
-            }
-
-            if (suggestedSong.isNotEmpty) {
-              _latestSuggestedSong = suggestedSong;
-              _addMessage('', false, isButton: true, song: suggestedSong);
-            }
-          } else {
-            _addMessage('Error: No valid response from AI.', false);
+          if (suggestedSong.isNotEmpty) {
+            _latestSuggestedSong = suggestedSong;
+            _addMessage('', false, isButton: true, song: suggestedSong);
           }
-        } else if (resultResponse.statusCode == 402) {
-          _addMessage(
-              'Error: Payment required to access the AI service. Please check your subscription.',
-              false);
         } else {
-          _addMessage(
-              'Error: Unable to get response from result (Status: ${resultResponse.statusCode}).',
-              false);
+          _addMessage('Error: No valid response from AI.', false);
         }
-      } else if (response.statusCode == 402) {
-        _addMessage(
-            'Error: Payment required to access the AI service. Please check your subscription.',
-            false);
       } else {
-        _addMessage(
-            'Error: Unable to get EVENT_ID (Status: ${response.statusCode}).',
-            false);
+        print('Error response: ${response.statusCode} - ${response.body}');
+        _addMessage('Error: ${response.statusCode} - ${response.body}', false);
       }
     } catch (e) {
-      print('Error in _sendToAI: $e');
-      _addMessage(
-          'Error: Failed to connect to the AI service. Please try again later.',
-          false);
+      print('Network error: $e');
+      _addMessage('Error: $e', false);
     } finally {
       setState(() {
         _loading = false;
@@ -435,6 +392,7 @@ class _AIDJScreenState extends State<AIDJScreen> {
                 child: CircularProgressIndicator(color: Colors.pinkAccent),
               ),
             _buildTextComposer(),
+            SizedBox(height: 80),
           ],
         ),
       ),

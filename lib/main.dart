@@ -10,7 +10,7 @@ import 'package:websonix/pages/splash_screen/splash_screen_for_user.dart';
 import 'package:websonix/pages/tabs2.dart';
 import 'package:websonix/providers/music_player_provider.dart';
 import 'package:provider/provider.dart';
-
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:app_links/app_links.dart';
 import 'package:websonix/services/stream_token_service.dart';
@@ -30,6 +30,7 @@ import 'package:websonix/globals.dart';
 // Custom token service
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await dotenv.load();
   await Firebase.initializeApp(
     name: "WebSoniX-ji",
     options: DefaultFirebaseOptions.currentPlatform,
