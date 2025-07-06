@@ -335,9 +335,7 @@ class _HomepageState extends State<Homepage> {
     if (imageUrl.startsWith('ipfs://')) {
       imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
     }
-    final artistProvider = Provider.of<ArtistProvider>(
-        navigatorKey.currentContext ?? context,
-        listen: false);
+    final artistProvider = Provider.of<ArtistProvider>(context, listen: false);
     final artistData = artistProvider.getArtistByUsername(username);
     final stageName = artistData?['stageName'] ?? username;
     final profilePic = artistData?['profilePicture'] ?? '';

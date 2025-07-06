@@ -16,7 +16,9 @@ class BuzzButton extends StatelessWidget {
       ),
       onPressed: () {
         Navigator.of(context).push(
-          MaterialPageRoute(builder: (context) => const BuzzWaitingScreen()),
+          MaterialPageRoute(
+              builder: (context) =>
+                  BuzzWaitingScreen(matchedUserId: 'dummyId')),
         );
       },
       child: const Text('Buzz', style: TextStyle(color: Colors.white)),
