@@ -85,14 +85,13 @@ class CreatePlaylist extends StatelessWidget {
                         backgroundColor: Colors.pink,
                       ),
                       onPressed: () {
-                        // Navigate to the PlaylistDetail screen with the playlist name
+                        // Navigate to the AddSongsToPlaylist screen with the playlist name and a placeholder playlistId
                         Navigator.pushReplacement(
                           context,
                           MaterialPageRoute(
-                            builder: (context) => PlaylistDetail(
-                              playlistName: _controller.text.isEmpty
-                                  ? "My Playlist"
-                                  : _controller.text,
+                            builder: (context) => AddSongsToPlaylist(
+                              playlistName: _controller.text.isEmpty ? "My Playlist" : _controller.text,
+                              playlistId: "placeholder_id", // TODO: Replace with real playlistId after backend integration
                             ),
                           ),
                         );

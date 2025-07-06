@@ -52,23 +52,15 @@ class _SuperfanOrderConfirmationScreenState extends State<SuperfanOrderConfirmat
       final userSnapshot = await userDoc.get();
 
       if (userSnapshot.exists) {
-        // Get existing superfans array or create new one
-        List<String> superfans = List<String>.from(userSnapshot.data()?['superfans'] ?? []);
-        
-        // Add the artist if not already in the list
-        if (!superfans.contains(widget.artistId)) {
-          superfans.add(widget.artistId);
-          
-          // Update the user document
-          await userDoc.update({
-            'superfans': superfans,
-            'lastUpdated': FieldValue.serverTimestamp(),
-          });
-        }
+        // Add the artist UID to the superfans array atomically
+        await userDoc.update({
+          'superfans': FieldValue.arrayUnion([widget.artistData['id']]),
+          'lastUpdated': FieldValue.serverTimestamp(),
+        });
       } else {
         // Create new user document with superfans array
         await userDoc.set({
-          'superfans': [widget.artistId],
+          'superfans': [widget.artistData['id']],
           'createdAt': FieldValue.serverTimestamp(),
           'lastUpdated': FieldValue.serverTimestamp(),
         });

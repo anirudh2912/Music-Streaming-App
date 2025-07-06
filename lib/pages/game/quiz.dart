@@ -4,6 +4,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:async'; // At the top of your file
 
 class QuizScreen extends StatefulWidget {
   const QuizScreen({super.key});
@@ -29,8 +30,11 @@ class _QuizScreenState extends State<QuizScreen> {
   bool quizStarted = false;
   int score = 0;
   int lives = 3;
+  int previousLives = 3; // Add this to track previous lives
   int? playerRank;
   int timer = 120;
+  bool _gameEnded = false;
+  Timer? _quizTimer;
 
   // Audio players
   final AudioPlayer backgroundMusicPlayer = AudioPlayer();
@@ -187,6 +191,7 @@ class _QuizScreenState extends State<QuizScreen> {
     }
     setState(() {
       quizStarted = true;
+      previousLives = 3; // Initialize previousLives when quiz starts
     });
     _startTimer();
     // Start background music
@@ -194,76 +199,33 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   void _startTimer() {
-    Future.doWhile(() async {
-      await Future.delayed(const Duration(seconds: 1));
-      if (!mounted) return false;
-
+    _quizTimer?.cancel(); // Cancel any previous timer
+    _quizTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
       setState(() {
-        if (timer > 0) {
-          timer--;
+        if (this.timer > 0) {
+          this.timer--;
         } else {
+          timer.cancel();
+          print('Timer reached zero, calling _endGame()');
           _endGame();
         }
       });
-      return timer > 0;
     });
   }
 
   // GAME OVER DIALOG BOX
   void _endGame() async {
-  // Save score and show game over dialog
-  await _saveScore();
-  if (!mounted) return;
-
-  showDialog(
-    context: context,
-    barrierDismissible: false,
-    builder: (context) => Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.celebration_rounded, color: Colors.purple, size: 50),
-            const SizedBox(height: 12),
-            const Text(
-              'Game Over!',
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: Colors.purple,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Your final score: $score',
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w600,
-                color: Colors.black87,
-              ),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.purple,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              onPressed: () {
-                Navigator.of(context).pop();
-                Navigator.of(context).pop(); // Return to previous screen
-              },
-              child: const Text('OK', style: TextStyle(fontSize: 18)),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
+    if (_gameEnded) return; // Prevent multiple dialogs
+    _gameEnded = true;
+    print('END GAME CALLED');
+    await _saveScore();
+    if (!mounted) return;
+    _showLeaderboardPopupAndGameOver();
+  }
 
 
   Future<void> _saveScore() async {
@@ -435,29 +397,117 @@ class _QuizScreenState extends State<QuizScreen> {
     final question = questions[currentQuestionIndex];
 
     return Scaffold(
-      backgroundColor: const Color(0xFF140A20),
+      backgroundColor: const Color(0xFF181029),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            children: [
-              _buildHeader(),
-              const SizedBox(height: 20),
-              _buildQuestion(question),
-              const SizedBox(height: 20),
-              ...List.generate(
-                question['options'].length,
-                (index) => _buildOptionButton(
-                  question['options'][index],
-                  index,
-                  question['correctAnswerIndex'],
+        child: Column(
+          children: [
+            const SizedBox(height: 24),
+            // Hearts row at the very top, centered with Quit button at right
+            Stack(
+              children: [
+                // Centered hearts
+                Align(
+                  alignment: Alignment.center,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: List.generate(3, (i) {
+                      final isLost = i >= lives;
+                      return Row(
+                        children: [
+                          AnimatedScale(
+                            scale: (isLost && i == lives && previousLives > lives && isCorrect == false && submitted) ? 1.4 : 1.0,
+                            duration: const Duration(milliseconds: 250),
+                            curve: Curves.elasticOut,
+                            child: Icon(
+                              isLost ? Icons.favorite_border : Icons.favorite,
+                              color: isLost ? Colors.white : Colors.redAccent,
+                              size: 40,
+                            ),
+                          ),
+                          if (i < 2) const SizedBox(width: 8),
+                        ],
+                      );
+                    }),
+                  ),
+                ),
+                // Quit button at the right end
+                Positioned(
+                  right: 8,
+                  top: 0,
+                  child: ElevatedButton(
+                    onPressed: () => _endGame(),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: Colors.black,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                      elevation: 0,
+                    ),
+                    child: const Text('Quit', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ),
+              ],
+              clipBehavior: Clip.none,
+            ),
+            const SizedBox(height: 4),
+            // All other content below
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  children: [
+                    // Centered Quiz heading and question number
+                    Center(
+                      child: Column(
+                        children: [
+                          Text(
+                            'Quiz',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                          SizedBox(height: 8),
+                          Text(
+                            'QUESTION ${currentQuestionIndex + 1} OF ${questions.length}',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                              letterSpacing: 1.1,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 32),
+                    _buildHeader(),
+                    const SizedBox(height: 20),
+                    _buildQuestion(question),
+                    const SizedBox(height: 20),
+                    ...List.generate(
+                      question['options'].length,
+                      (index) => _buildOptionButton(
+                        question['options'][index],
+                        index,
+                        question['correctAnswerIndex'],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _buildSubmitButton(),
+                    // Removed Spacer and extra SizedBox
+                    // const Spacer(),
+                    // const SizedBox(height: 20),
+                  ],
                 ),
               ),
-              const Spacer(),
-              _buildSubmitButton(),
-              const SizedBox(height: 20),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -465,20 +515,41 @@ class _QuizScreenState extends State<QuizScreen> {
 
   // HEADER
   Widget _buildHeader() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Column(
       children: [
-        Text(
-          'Time Left: ${timer ~/ 60}:${(timer % 60).toString().padLeft(2, '0')}',
-          style: const TextStyle(color: Colors.white, fontSize: 18),
-        ),
-        Text(
-          'Lives: $lives',
-          style: const TextStyle(color: Colors.white, fontSize: 18),
-        ),
-        Text(
-          'Score: $score',
-          style: const TextStyle(color: Colors.white, fontSize: 18),
+        // Timer, score, and Quit button row
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            // Timer with icon and purple background
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: Color(0xFF3D2363),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Row(
+                children: [
+                  Image.asset(
+                    'lib/assets/timer.png',
+                    width: 20,
+                    height: 20,
+                    color: Colors.white,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${(timer ~/ 60).toString().padLeft(2, '0')} min ${(timer % 60).toString().padLeft(2, '0')} sec',
+                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
+            // Score - commented out
+            // Text(
+            //   'Score: $score',
+            //   style: const TextStyle(color: Colors.white, fontSize: 18),
+            // ),
+          ],
         ),
       ],
     );
@@ -488,25 +559,13 @@ class _QuizScreenState extends State<QuizScreen> {
   Widget _buildQuestion(Map<String, dynamic> question) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 24),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Colors.deepPurple, Colors.purpleAccent],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.purple.withOpacity(0.4),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      // No decoration, just padding and text
+      child: Stack(
+        clipBehavior: Clip.none,
         children: [
-          Expanded(
+          // Question text
+          Align(
+            alignment: Alignment.centerLeft,
             child: Text(
               question['question'],
               style: const TextStyle(
@@ -514,6 +573,23 @@ class _QuizScreenState extends State<QuizScreen> {
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
                 height: 1.4,
+                fontFamily: 'Poppins',
+              ),
+              textAlign: TextAlign.start,
+            ),
+          ),
+          // Hint button at bottom right
+          Positioned(
+            bottom: 0,
+            right: 0,
+            child: GestureDetector(
+              onTap: () {
+                // TODO: Add hint functionality
+              },
+              child: Image.asset(
+                'lib/assets/hint.png',
+                width: 32,
+                height: 32,
               ),
             ),
           ),
@@ -548,35 +624,35 @@ class _QuizScreenState extends State<QuizScreen> {
                     ? const LinearGradient(
                         colors: [Colors.white, Colors.white],
                       )
-                    : LinearGradient(
-                        colors: index.isEven
-                            ? [Color(0xFF7B5CA8), Color(0xFF5E3C8C)]
-                            : [Color(0xFF3D2363), Color(0xFF24123E)],
+                    : const LinearGradient(
+                        colors: [Color(0xFF9A51D7), Color(0xFF9A51D7)],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(10),
             boxShadow: [
               if (isSelected && !showResult)
                 BoxShadow(
-                  color: const Color(0xFF7B5CA8).withOpacity(0.6),
+                  color: const Color(0xFF9A51D7).withOpacity(0.6),
                   blurRadius: 10,
                   spreadRadius: 1,
                 ),
             ],
             border: isSelected && !showResult
-                ? Border.all(color: const Color(0xFF7B5CA8), width: 2)
+                ? Border.all(color: const Color(0xFF9A51D7), width: 2)
                 : null,
           ),
-          child: Center(
+          child: Align(
+            alignment: Alignment.centerLeft,
             child: Text(
               text,
               style: TextStyle(
                 color: isSelected && !showResult
-                    ? const Color(0xFF7B5CA8)
+                    ? const Color(0xFF9A51D7)
                     : Colors.white,
                 fontSize: 18,
                 fontWeight: FontWeight.w600,
+                fontFamily: 'Poppins',
               ),
             ),
           ),
@@ -586,14 +662,48 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   Widget _buildSubmitButton() {
-    return ElevatedButton(
-      onPressed: (selected != null && !submitted) ? _handleSubmit : null,
-      style: ElevatedButton.styleFrom(
-        backgroundColor: Colors.purple,
-        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-        minimumSize: const Size(200, 50),
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Color(0xFF2196F3),
+            Color(0xFF1976D2),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: Color(0xFF2196F3).withOpacity(0.8),
+          width: 2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0xFF2196F3).withOpacity(0.4),
+            blurRadius: 8,
+            offset: Offset(0, 4),
+          ),
+          BoxShadow(
+            color: Color(0xFF2196F3).withOpacity(0.3),
+            blurRadius: 12,
+            spreadRadius: 2,
+          ),
+        ],
       ),
-      child: const Text('Submit', style: TextStyle(fontSize: 18)),
+      child: ElevatedButton(
+        onPressed: (selected != null && !submitted) ? _handleSubmit : null,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.transparent,
+          foregroundColor: Colors.white,
+          shadowColor: Colors.transparent,
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          minimumSize: const Size(140, 40),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+          ),
+        ),
+        child: Text('Submit', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+      ),
     );
   }
 
@@ -715,10 +825,13 @@ class _QuizScreenState extends State<QuizScreen> {
         } catch (e) {
           print('Error playing wrong sound: $e');
         }
-        setState(() => lives--);
+        setState(() {
+          previousLives = lives; // Store previous lives before decrementing
+          lives--;
+        });
       }
 
-      await Future.delayed(const Duration(seconds: 2));
+      await Future.delayed(const Duration(seconds: 1));
 
       if (lives <= 0 || currentQuestionIndex >= questions.length - 1) {
         _endGame();
@@ -733,8 +846,219 @@ class _QuizScreenState extends State<QuizScreen> {
     }
   }
 
+  Future<void> _showLeaderboardPopupAndGameOver() async {
+    // Fetch all leaderboard entries sorted by score descending
+    final QuerySnapshot snapshot = await FirebaseFirestore.instance
+        .collection('leaderboard')
+        .orderBy('score', descending: true)
+        .get();
+    final entries = snapshot.docs
+        .map((doc) => {
+              'username': doc['username'],
+              'score': doc['score'],
+            })
+        .toList();
+    // Find user index
+    int userIndex = entries.indexWhere((e) => e['username'] == playerName && e['score'] == score);
+    if (userIndex == -1) {
+      // fallback: match only username
+      userIndex = entries.indexWhere((e) => e['username'] == playerName);
+    }
+    // Calculate slice
+    int start = (userIndex <= 3) ? 0 : userIndex - 3;
+    int end = (userIndex >= entries.length - 3) ? entries.length : userIndex + 4;
+    final displayEntries = entries.sublist(start, end);
+    // Trophy colors for top 3
+    List<Color> trophyColors = [Color(0xFFFFD700), Color(0xFFC0C0C0), Color(0xFFCD7F32)];
+    // Show leaderboard dialog
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        elevation: 0,
+        backgroundColor: Colors.transparent,
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [Color(0xFF2D1856), Color(0xFF3D2363)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Color(0xFF7B5CA8), width: 1.5),
+            boxShadow: [
+              BoxShadow(
+                color: Color(0xFF1A1134).withOpacity(0.5),
+                blurRadius: 24,
+                offset: Offset(0, 8),
+              ),
+            ],
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Leaderboard', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white, shadows: [Shadow(color: Color(0xFF9A51D7).withOpacity(0.5), blurRadius: 8)])),
+              const SizedBox(height: 18),
+              ...displayEntries.asMap().entries.map((entry) {
+                int rank = start + entry.key + 1;
+                bool isUser = (rank - 1) == userIndex;
+                Color? rowColor;
+                if (rank <= 3) rowColor = trophyColors[rank - 1];
+                String medal = '';
+                if (isUser && rank == 1) medal = '🥇 ';
+                else if (isUser && rank == 2) medal = '🥈 ';
+                else if (isUser && rank == 3) medal = '🥉 ';
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Container(
+                    decoration: isUser
+                        ? BoxDecoration(
+                            color: Color(0xFF9A51D7).withOpacity(0.8),
+                            borderRadius: BorderRadius.circular(30),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Color(0xFF9A51D7).withOpacity(0.5),
+                                blurRadius: 12,
+                                spreadRadius: 1,
+                              ),
+                            ],
+                          )
+                        : null,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    child: Row(
+                      children: [
+                        Text('$rank.', style: TextStyle(fontWeight: FontWeight.bold, color: rowColor ?? (isUser ? Colors.white : Color(0xFFE0E0E0)), fontSize: 16)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            isUser ? '$medal$playerName' : entry.value['username'],
+                            style: TextStyle(
+                              fontWeight: isUser ? FontWeight.bold : FontWeight.normal,
+                              color: isUser ? Colors.white : (rowColor ?? Color(0xFFE0E0E0)),
+                              fontSize: isUser ? 18 : 16,
+                              letterSpacing: isUser ? 0.5 : 0,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${entry.value['score']}',
+                          style: TextStyle(
+                            fontWeight: isUser ? FontWeight.bold : FontWeight.normal,
+                            color: isUser ? Color(0xFF80D8FF) : Color(0xFF80D8FF),
+                            fontSize: 16,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+              const SizedBox(height: 18),
+              Divider(color: Colors.white24, thickness: 1),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Color(0xFF3D2363),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      side: BorderSide(color: Color(0xFF7B5CA8), width: 1),
+                    ),
+                    elevation: 0,
+                    shadowColor: Colors.transparent,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  child: const Text('Continue', style: TextStyle(fontSize: 16, fontWeight: FontWeight.normal)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    // After closing leaderboard, show game over dialog
+    _showGameOverDialog();
+  }
+
+  void _showGameOverDialog() {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        elevation: 0,
+        backgroundColor: Colors.transparent,
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [Color(0xFF2D1856), Color(0xFF3D2363)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Color(0xFF7B5CA8), width: 1.5),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.celebration_rounded, color: Colors.purple, size: 50),
+              const SizedBox(height: 12),
+              const Text(
+                'Game Over!',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                  shadows: [Shadow(color: Color(0xFF9A51D7), blurRadius: 8)],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Your final score: $score',
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Color(0xFF3D2363),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      side: BorderSide(color: Color(0xFF7B5CA8), width: 1),
+                    ),
+                    elevation: 0,
+                    shadowColor: Colors.transparent,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  onPressed: () {
+                    Navigator.of(context).pop(); // Close dialog
+                    Navigator.of(context).pop(); // Return to previous screen (game selection)
+                  },
+                  child: const Text('OK', style: TextStyle(fontSize: 16, fontWeight: FontWeight.normal)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
+    _quizTimer?.cancel();
     backgroundMusicPlayer.dispose();
     correctSoundPlayer.dispose();
     wrongSoundPlayer.dispose();

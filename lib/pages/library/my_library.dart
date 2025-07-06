@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import 'package:websonix/components/music_player_bar.dart';
 import 'package:websonix/pages/playlist_detail.dart';
 import 'package:websonix/providers/music_player_provider.dart';
+import 'package:websonix/providers/playlist_provider.dart';
+import 'package:websonix/providers/artist_provider.dart';
 
 class MyLibrary extends StatefulWidget {
   const MyLibrary({super.key});
@@ -16,37 +18,20 @@ class MyLibrary extends StatefulWidget {
 class _MyLibraryState extends State<MyLibrary> {
   int _selectedIndex = 0;
   final List<String> _tabs = ['Playlist', 'Songs', 'Artist'];
-  List<Map<String, dynamic>> playlists = [];
 
   @override
   void initState() {
     super.initState();
-    fetchPlaylists();
-  }
-
-  Future<void> fetchPlaylists() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      final snapshot = await FirebaseFirestore.instance
-          .collection('playlists')
-          .where('createdBy', isEqualTo: user.email)
-          .get();
-
-      setState(() {
-        playlists = snapshot.docs.map((doc) {
-          return {
-            'id': doc.id,
-            'name': doc['name'],
-            'image': 'lib/assets/goa.jpg', // Or however you store the image
-            'songs': doc['songs'] ?? [], // <-- Include the array of song IDs
-          };
-        }).toList();
-      });
-    }
+    // No need to fetch playlists here; will be handled in build
   }
 
   @override
   Widget build(BuildContext context) {
+    final playlistProvider = Provider.of<PlaylistProvider>(context);
+    if (!playlistProvider.hasLoaded && !playlistProvider.isLoading) {
+      final user = FirebaseAuth.instance.currentUser;
+      playlistProvider.fetchPlaylists(userEmail: user?.email);
+    }
     return Scaffold(
       backgroundColor: const Color(0xFF140A20),
       body: SafeArea(
@@ -92,7 +77,9 @@ class _MyLibraryState extends State<MyLibrary> {
                 ),
               ),
               Expanded(
-                child: _buildSelectedView(),
+                child: playlistProvider.isLoading && !playlistProvider.hasLoaded
+                    ? const Center(child: CircularProgressIndicator())
+                    : _buildSelectedView(playlistProvider.playlists),
               ),
             ],
           ),
@@ -122,7 +109,7 @@ class _MyLibraryState extends State<MyLibrary> {
     );
   }
 
-  Widget _buildSelectedView() {
+  Widget _buildSelectedView(List<Map<String, dynamic>> playlists) {
     switch (_selectedIndex) {
       case 0: // Playlist
         return PlaylistView(playlists: playlists);
@@ -244,7 +231,7 @@ class PlaylistView extends StatelessWidget {
           _buildSectionHeader('Recently Played'),
           _buildPlaylistGrid(2),
           _buildSectionHeader('My Collection'),
-          _buildMyCollection(context), // Pass context here
+          _buildMyCollection(context),
           _buildLikedSongsSection(),
           SizedBox(height: 16),
         ],
@@ -319,6 +306,7 @@ class PlaylistView extends StatelessWidget {
   }
 
   Widget _buildMyCollection(BuildContext context) {
+    final artistProvider = Provider.of<ArtistProvider>(context, listen: false);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -337,8 +325,6 @@ class PlaylistView extends StatelessWidget {
                     ),
                   );
                 }
-
-                // Use Image.asset as fallback for any error or null data
                 return ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: snapshot.hasData && snapshot.data != null
@@ -369,9 +355,20 @@ class PlaylistView extends StatelessWidget {
               playlist['name'],
               style: const TextStyle(color: Colors.white),
             ),
-            subtitle: Text(
-              'Playlist | ${playlist['songs'].length} songs',
-              style: const TextStyle(color: Colors.grey),
+            subtitle: Builder(
+              builder: (context) {
+                // Show artist info for the first song in the playlist
+                final firstSong = (playlist['songs'] as List).isNotEmpty
+                    ? playlist['songs'][0]
+                    : null;
+                if (firstSong == null) {
+                  return Text('Playlist | 0 songs',
+                      style: const TextStyle(color: Colors.grey));
+                }
+                // You may want to fetch the NFT and get the username, but for now, just show song count
+                return Text('Playlist | ${playlist['songs'].length} songs',
+                    style: const TextStyle(color: Colors.grey));
+              },
             ),
             onTap: () {
               Navigator.push(

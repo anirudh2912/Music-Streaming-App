@@ -5,9 +5,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'blend_success_screen.dart';
 import 'package:websonix/pages/blend/magnifying_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-
-
-
+import 'package:provider/provider.dart';
+import 'package:websonix/providers/user_provider.dart';
 
 class JoinBlendScreen extends StatefulWidget {
   final String? username;
@@ -32,21 +31,20 @@ class _JoinBlendScreenState extends State<JoinBlendScreen> {
     }
   }
 
-Future<void> fetchSenderEmail() async {
-  final snapshot = await FirebaseFirestore.instance
-      .collection('users')
-      .where('username', isEqualTo: widget.username)
-      .get();
+  Future<void> fetchSenderEmail() async {
+    final snapshot = await FirebaseFirestore.instance
+        .collection('users')
+        .where('username', isEqualTo: widget.username)
+        .get();
 
-  if (snapshot.docs.isNotEmpty) {
-    senderEmail = snapshot.docs.first['email'];
-    matchPercentage = await calculateMatchPercentage(senderEmail);
-    if (mounted) {
-      setState(() {});
+    if (snapshot.docs.isNotEmpty) {
+      senderEmail = snapshot.docs.first['email'];
+      matchPercentage = await calculateMatchPercentage(senderEmail);
+      if (mounted) {
+        setState(() {});
+      }
     }
   }
-}
-
 
   Future<double> calculateMatchPercentage(String email) async {
     // Simulate a network call or calculation delay
@@ -107,10 +105,28 @@ Future<void> fetchSenderEmail() async {
                         children: [
                           Align(
                             alignment: Alignment.centerRight,
-                            child: ProfileAvatar(
-                              letter: "A",
-                              color: Colors.green,
-                              radius: 50,
+                            child: Builder(
+                              builder: (context) {
+                                final userProvider =
+                                    Provider.of<UserProvider>(context);
+                                final profileImage =
+                                    userProvider.profileImage ?? '';
+                                final username = userProvider.username ?? '';
+                                if (profileImage.isNotEmpty) {
+                                  return CircleAvatar(
+                                    backgroundImage: NetworkImage(profileImage),
+                                    radius: 50,
+                                  );
+                                } else {
+                                  return ProfileAvatar(
+                                    letter: username.isNotEmpty
+                                        ? username[0].toUpperCase()
+                                        : "A",
+                                    color: Colors.green,
+                                    radius: 50,
+                                  );
+                                }
+                              },
                             ),
                           ),
                           Align(

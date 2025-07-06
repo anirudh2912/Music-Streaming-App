@@ -36,17 +36,17 @@ class _BecomesuperfanPageState extends State<BecomesuperfanPage> {
             .get();
         if (query.docs.isNotEmpty) {
           final artistData = query.docs.first.data();
-          Navigator.push(
-            context,
-            MaterialPageRoute(
+      Navigator.push(
+        context,
+        MaterialPageRoute(
               builder: (context) => SuperfandescriptionPage(
                 image: artistData['profilePicture'] ?? 'lib/assets/singer.jpeg',
                 artistName: artistData['stageName'] ?? artistId,
                 artistId: artistId,
                 artistData: artistData,
               ),
-            ),
-          );
+        ),
+      );
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(

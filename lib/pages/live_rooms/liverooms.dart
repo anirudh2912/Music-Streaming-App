@@ -4,6 +4,8 @@ import 'package:websonix/pages/live_rooms/highlights.dart';
 import 'package:websonix/pages/live_rooms/live_stream_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:stream_video/stream_video.dart';
+import 'package:websonix/providers/artist_provider.dart';
+import 'package:provider/provider.dart';
 
 class InteractiveRoomsScreen extends StatefulWidget {
   const InteractiveRoomsScreen({super.key});
@@ -105,34 +107,23 @@ class _InteractiveRoomsScreenState extends State<InteractiveRoomsScreen> {
                           return SizedBox.shrink();
                         }
                         final username = data['username'];
-                        return FutureBuilder<QuerySnapshot>(
-                          future: FirebaseFirestore.instance
-                              .collection('artists')
-                              .where('username', isEqualTo: username)
-                              .limit(1)
-                              .get(),
-                          builder: (context, artistSnap) {
-                            if (!artistSnap.hasData ||
-                                artistSnap.data!.docs.isEmpty) {
-                              // fallback UI if artist not found
-                              return SizedBox.shrink();
-                            }
-                            final artist = artistSnap.data!.docs.first;
-                            final profilePic = artist['profilePicture'] ?? '';
-                            final stageName = artist['stageName'] ?? 'Artist';
-                            final viewers = 0;
-                            final title = room['title'] ?? 'Live Show';
-                            return _buildRoomCard(
-                              context,
-                              profilePic,
-                              viewers,
-                              stageName,
-                              title,
-                              room['isLive'] == true,
-                              room.id,
-                              _joiningRoomId == room.id,
-                            );
-                          },
+                        final artistProvider =
+                            Provider.of<ArtistProvider>(context, listen: false);
+                        final artist =
+                            artistProvider.getArtistByUsername(username);
+                        final profilePic = artist?['profilePicture'] ?? '';
+                        final stageName = artist?['stageName'] ?? 'Artist';
+                        final viewers = 0;
+                        final title = room['title'] ?? 'Live Show';
+                        return _buildRoomCard(
+                          context,
+                          profilePic,
+                          viewers,
+                          stageName,
+                          title,
+                          room['isLive'] == true,
+                          room.id,
+                          _joiningRoomId == room.id,
                         );
                       },
                     );

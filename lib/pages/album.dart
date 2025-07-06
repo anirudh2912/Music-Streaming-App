@@ -1,7 +1,17 @@
 import 'package:flutter/material.dart';
 
 class MusicPlayerScreen extends StatefulWidget {
-  const MusicPlayerScreen({super.key});
+  final String title;
+  final String artist;
+  final String? coverUrl;
+  final String musicFileUrl;
+  const MusicPlayerScreen({
+    Key? key,
+    required this.title,
+    required this.artist,
+    this.coverUrl,
+    required this.musicFileUrl,
+  }) : super(key: key);
 
   @override
   State<MusicPlayerScreen> createState() => _MusicPlayerScreenState();
@@ -24,16 +34,29 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
               const SizedBox(height: 40),
               ClipRRect(
                 borderRadius: BorderRadius.circular(20),
-                child: Image.asset(
-                  'lib/assets/goa.jpg', // Replace with actual asset path
-                  height: 220,
-                  width: 220,
-                  fit: BoxFit.cover,
-                ),
+                child: (widget.coverUrl != null && widget.coverUrl!.isNotEmpty)
+                    ? Image.network(
+                        widget.coverUrl!,
+                        height: 220,
+                        width: 220,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) => Container(
+                          height: 220,
+                          width: 220,
+                          color: Colors.grey,
+                          child: Icon(Icons.music_note, color: Colors.white, size: 60),
+                        ),
+                      )
+                    : Image.asset(
+                        'lib/assets/goa.jpg',
+                        height: 220,
+                        width: 220,
+                        fit: BoxFit.cover,
+                      ),
               ),
               const SizedBox(height: 20),
-              const Text(
-                "Kabira (Encore)",
+              Text(
+                widget.title,
                 style: TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.bold,
@@ -41,8 +64,8 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
                 ),
               ),
               const SizedBox(height: 4),
-              const Text(
-                "Arijit Singh, Harshdeep Kaur",
+              Text(
+                widget.artist,
                 style: TextStyle(
                   fontSize: 14,
                   color: Colors.white70,

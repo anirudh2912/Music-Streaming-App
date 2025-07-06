@@ -7,6 +7,313 @@ import '../providers/music_player_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../components/music_player_bar.dart';
 import '../services/artist_stats_service.dart';
+import 'package:websonix/providers/playlist_provider.dart';
+
+class AddSongsToPlaylist extends StatefulWidget {
+  final String playlistName;
+  final String playlistId;
+  const AddSongsToPlaylist(
+      {Key? key, required this.playlistName, required this.playlistId})
+      : super(key: key);
+
+  @override
+  State<AddSongsToPlaylist> createState() => _AddSongsToPlaylistState();
+}
+
+class _AddSongsToPlaylistState extends State<AddSongsToPlaylist> {
+  List<Map<String, String>> songs = [
+    {"title": "On My Way", "artist": "Alan Walker, Sabrina Carpenter, Farruko"},
+    {"title": "On My Way", "artist": "Alan Walker, Sabrina Carpenter, Farruko"},
+    {"title": "On My Way", "artist": "Alan Walker, Sabrina Carpenter, Farruko"},
+    {"title": "On My Way", "artist": "Alan Walker, Sabrina Carpenter, Farruko"},
+    {"title": "On My Way", "artist": "Alan Walker, Sabrina Carpenter, Farruko"},
+  ];
+  Set<int> addedSongs = {};
+  bool showTopNotification = false;
+  bool playlistCreated = false;
+
+  void _showTopNotification() {
+    setState(() {
+      showTopNotification = true;
+      playlistCreated = true;
+    });
+    Future.delayed(Duration(seconds: 2), () {
+      setState(() {
+        showTopNotification = false;
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Color(0xFF140A20),
+      body: Stack(
+        children: [
+          SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                      vertical: 16.0, horizontal: 16),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        icon: Icon(Icons.arrow_back, color: Colors.white),
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                      SizedBox(width: 8),
+                      Image.asset('lib/assets/add_to_play.png',
+                          height: 28, width: 28),
+                      SizedBox(width: 8),
+                      Text("Make Playlist",
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 20)),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                  child: Center(
+                    child: SizedBox(
+                      width: 120,
+                      height: 32,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.blue,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20)),
+                          padding: EdgeInsets.zero,
+                        ),
+                        onPressed: () {},
+                        child: Text("Add Playlist",
+                            style:
+                                TextStyle(color: Colors.white, fontSize: 13)),
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24.0),
+                  child: Row(
+                    children: [
+                      Text("Saved",
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        backgroundColor: Colors.white,
+                        child: Icon(Icons.favorite, color: Colors.pink),
+                      ),
+                      SizedBox(width: 12),
+                      Expanded(
+                          child: Text("Liked Song",
+                              style: TextStyle(color: Colors.white))),
+                      Radio<int>(value: 1, groupValue: 1, onChanged: (_) {}),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8),
+                  child: Row(
+                    children: [
+                      Text("Songs",
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: FutureBuilder<QuerySnapshot>(
+                    future: FirebaseFirestore.instance.collection('nfts').get(),
+                    builder: (context, snapshot) {
+                      if (!snapshot.hasData) {
+                        return Center(child: CircularProgressIndicator());
+                      }
+                      final songs = snapshot.data!.docs;
+                      return ListView.builder(
+                        itemCount: songs.length,
+                        itemBuilder: (context, index) {
+                          final data =
+                              songs[index].data() as Map<String, dynamic>;
+                          final metadata =
+                              data['metadata'] as Map<String, dynamic>?;
+                          final songTitle = metadata?['name'] ?? 'Unknown Song';
+                          final artist = data['username'] ?? 'Unknown Artist';
+                          String imageUrl = metadata?['image'] ?? '';
+                          if (imageUrl.startsWith('ipfs://')) {
+                            imageUrl = imageUrl.replaceFirst(
+                                'ipfs://', 'https://ipfs.io/ipfs/');
+                          }
+                          void openPlayback() {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => SongPlaybackPage(
+                                  songTitle: songTitle,
+                                  artistName: artist,
+                                  albumArtPath: imageUrl.isNotEmpty
+                                      ? imageUrl
+                                      : 'lib/assets/starboy.png',
+                                ),
+                              ),
+                            );
+                          }
+
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 24.0, vertical: 4),
+                            child: Row(
+                              children: [
+                                GestureDetector(
+                                  onTap: openPlayback,
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: imageUrl.isNotEmpty
+                                        ? Image.network(
+                                            imageUrl,
+                                            width: 40,
+                                            height: 40,
+                                            fit: BoxFit.cover,
+                                            errorBuilder:
+                                                (context, error, stackTrace) {
+                                              return Container(
+                                                  width: 40,
+                                                  height: 40,
+                                                  color: Colors.white24);
+                                            },
+                                          )
+                                        : Container(
+                                            width: 40,
+                                            height: 40,
+                                            color: Colors.white24),
+                                  ),
+                                ),
+                                SizedBox(width: 12),
+                                Expanded(
+                                  child: GestureDetector(
+                                    onTap: openPlayback,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(songTitle,
+                                            style: TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.bold)),
+                                        Text(artist,
+                                            style: TextStyle(
+                                                color: Colors.white70,
+                                                fontSize: 12)),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                playlistCreated && addedSongs.contains(index)
+                                    ? IconButton(
+                                        icon: Icon(Icons.play_arrow,
+                                            color: Colors.blue),
+                                        onPressed: openPlayback,
+                                      )
+                                    : IconButton(
+                                        icon: Icon(
+                                          addedSongs.contains(index)
+                                              ? Icons.check
+                                              : Icons.add_circle_outline,
+                                          color: Colors.pink,
+                                        ),
+                                        onPressed: () {
+                                          setState(() {
+                                            if (addedSongs.contains(index)) {
+                                              addedSongs.remove(index);
+                                            } else {
+                                              addedSongs.add(index);
+                                            }
+                                          });
+                                        },
+                                      ),
+                              ],
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16.0),
+                  child: SizedBox(
+                    width: 200,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.pink,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20)),
+                      ),
+                      onPressed: () {
+                        _showTopNotification();
+                      },
+                      child:
+                          Text("Done", style: TextStyle(color: Colors.white)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (showTopNotification)
+            Positioned(
+              top: 20,
+              left: 20,
+              right: 20,
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black26,
+                        blurRadius: 8,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Image.asset('lib/assets/Bell.png', height: 24, width: 24),
+                      SizedBox(width: 12),
+                      Text(
+                        "Your playlist is successfully created!",
+                        style: TextStyle(
+                            color: Colors.black, fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
 
 class PlaylistDetail extends StatefulWidget {
   final String? playlistName; // For newly created playlists
@@ -39,6 +346,8 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
   }
 
   Future<void> _initializePlaylist() async {
+    final playlistProvider =
+        Provider.of<PlaylistProvider>(context, listen: false);
     // Determine if we're working with a new or existing playlist
     if (widget.playlist != null) {
       // Existing playlist from library
@@ -46,26 +355,35 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
       _playlistId = widget.playlist!['id'];
       await _fetchSongs(widget.playlist!['songs'] ?? []);
     } else if (widget.playlistId != null) {
-      // Case 2: Only playlistId is passed (deep link)
-      final docSnapshot = await FirebaseFirestore.instance
-          .collection('playlists')
-          .doc(widget.playlistId)
-          .get();
-
-      if (docSnapshot.exists) {
-        final playlistData = docSnapshot.data();
-        _playlistName = playlistData?['name'] ?? 'Playlist';
-        _playlistId = widget.playlistId;
-        await _fetchSongs(playlistData?['songs'] ?? []);
+      // Try to find the playlist in the provider first
+      final providerPlaylist = playlistProvider.playlists.firstWhere(
+        (p) => p['id'] == widget.playlistId,
+        orElse: () => {},
+      );
+      if (providerPlaylist.isNotEmpty) {
+        _playlistName = providerPlaylist['name'];
+        _playlistId = providerPlaylist['id'];
+        await _fetchSongs(providerPlaylist['songs'] ?? []);
       } else {
-        debugPrint('Playlist not found');
+        // Fallback: fetch from Firestore
+        final docSnapshot = await FirebaseFirestore.instance
+            .collection('playlists')
+            .doc(widget.playlistId)
+            .get();
+        if (docSnapshot.exists) {
+          final playlistData = docSnapshot.data();
+          _playlistName = playlistData?['name'] ?? 'Playlist';
+          _playlistId = widget.playlistId;
+          await _fetchSongs(playlistData?['songs'] ?? []);
+        } else {
+          debugPrint('Playlist not found');
+        }
       }
     } else {
       // New playlist from CreatePlaylist
       _playlistName = widget.playlistName!;
       await _createNewPlaylist();
     }
-
     setState(() {
       _isLoading = false;
     });
@@ -942,5 +1260,181 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
     );
 
     return selectedSongs;
+  }
+}
+
+class SongPlaybackPage extends StatelessWidget {
+  final String songTitle;
+  final String artistName;
+  final String albumArtPath;
+  const SongPlaybackPage(
+      {Key? key,
+      required this.songTitle,
+      required this.artistName,
+      required this.albumArtPath})
+      : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    Widget albumArtWidget;
+    if (albumArtPath.startsWith('http')) {
+      albumArtWidget = Image.network(
+        albumArtPath,
+        width: 220,
+        height: 220,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) {
+          return Image.asset('lib/assets/starboy.png',
+              width: 220, height: 220, fit: BoxFit.cover);
+        },
+      );
+    } else {
+      albumArtWidget = Image.asset(
+        albumArtPath,
+        width: 220,
+        height: 220,
+        fit: BoxFit.cover,
+      );
+    }
+    return Scaffold(
+      backgroundColor: Color(0xFF140A20),
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Top bar
+            Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  IconButton(
+                    icon: Icon(Icons.keyboard_arrow_down,
+                        color: Colors.white, size: 32),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                  Text(
+                    'Discover Weekly',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16),
+                  ),
+                  Icon(Icons.more_horiz, color: Colors.white, size: 28),
+                ],
+              ),
+            ),
+            // Album Art
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8.0),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: albumArtWidget,
+              ),
+            ),
+            // Song name, artist, add_to_play icon
+            Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () {},
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            songTitle,
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 22),
+                          ),
+                          Text(
+                            artistName,
+                            style:
+                                TextStyle(color: Colors.white70, fontSize: 16),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Image.asset('lib/assets/add_to_play.png',
+                      height: 28, width: 28),
+                ],
+              ),
+            ),
+            // Progress bar
+            Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8),
+              child: Slider(
+                value: 0.3,
+                onChanged: (v) {},
+                activeColor: Colors.orange,
+                inactiveColor: Colors.white24,
+              ),
+            ),
+            // Playback controls
+            Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  IconButton(
+                    icon: Icon(Icons.shuffle, color: Colors.white),
+                    onPressed: () {},
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.skip_previous,
+                        color: Colors.white, size: 36),
+                    onPressed: () {},
+                  ),
+                  GestureDetector(
+                    onTap: () {},
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                      padding: EdgeInsets.all(8),
+                      child:
+                          Icon(Icons.play_arrow, color: Colors.blue, size: 40),
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.skip_next, color: Colors.white, size: 36),
+                    onPressed: () {},
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.share, color: Colors.white),
+                    onPressed: () {},
+                  ),
+                ],
+              ),
+            ),
+            // Speaker image in pink box below shuffle, left-aligned
+            Padding(
+              padding:
+                  const EdgeInsets.only(left: 24.0, top: 8.0, bottom: 24.0),
+              child: Row(
+                children: [
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.pink,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    padding: EdgeInsets.all(8),
+                    child: Image.asset('lib/assets/Speaker.png', height: 32),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

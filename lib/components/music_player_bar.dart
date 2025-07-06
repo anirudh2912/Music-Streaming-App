@@ -5,8 +5,8 @@ import 'package:provider/provider.dart';
 import '../providers/music_player_provider.dart';
 import './full_music_player.dart';
 import '../globals.dart'; // Import globals.dart to access navigatorKey
-import '../services/like_song_service.dart'; // Import the like service
 import '../services/artist_stats_service.dart'; // Import the artist stats service
+import 'package:websonix/providers/liked_songs_provider.dart';
 
 class MusicPlayerBar extends StatefulWidget {
   final String songName;
@@ -43,16 +43,14 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
   late AnimationController _textScrollController;
   ListeningTracker? _listeningTracker;
   String? _currentTrackingId;
-  final LikeSongService _likeSongService =
-      LikeSongService(); // Initialize the like service
-  bool _isLikeLoading = false; // Track like/unlike operation status
+  bool _isLikeLoading = false;
 
   @override
   void initState() {
     super.initState();
 
     _setupTrackerForCurrentSong();
-    _checkIfSongIsLiked(); // Check if the current song is liked
+    _checkIfSongIsLiked();
 
     widget.audioPlayer.playerStateStream.listen((state) {
       if (mounted) {
@@ -95,19 +93,13 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
   }
 
   // Check if the current song is liked by the user
-  Future<void> _checkIfSongIsLiked() async {
+  void _checkIfSongIsLiked() {
     if (widget.songId == null) return;
-
-    try {
-      final liked = await _likeSongService.isSongLiked(widget.songId!);
-      if (mounted) {
-        setState(() {
-          isLiked = liked;
-        });
-      }
-    } catch (e) {
-      print('Error checking if song is liked: $e');
-    }
+    final likedSongsProvider =
+        Provider.of<LikedSongsProvider>(context, listen: false);
+    setState(() {
+      isLiked = likedSongsProvider.isSongLiked(widget.songId!);
+    });
   }
 
   // Handle like/unlike action
@@ -117,22 +109,19 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
       _isLikeLoading = true;
     });
     try {
+      final likedSongsProvider =
+          Provider.of<LikedSongsProvider>(context, listen: false);
       final artistStatsService = ArtistStatsService();
-      if (isLiked) {
-        await _likeSongService.removeSongFromLikes(widget.songId!);
-        setState(() {
-          isLiked = false;
-        });
-        // Decrement saves count for the artist
-        artistStatsService.updateAnalytics(widget.username, 'saves', delta: -1);
-      } else {
-        await _likeSongService.addSongToLikes(widget.songId!);
-        setState(() {
-          isLiked = true;
-        });
-        // Increment saves count for the artist
-        artistStatsService.updateAnalytics(widget.username, 'saves', delta: 1);
-      }
+      await likedSongsProvider.toggleLike(widget.songId!);
+      setState(() {
+        isLiked = likedSongsProvider.isSongLiked(widget.songId!);
+      });
+      // Update artist stats
+      artistStatsService.updateAnalytics(
+        widget.username,
+        'saves',
+        delta: isLiked ? 1 : -1,
+      );
     } catch (e) {
       print('Error toggling like: $e');
     } finally {

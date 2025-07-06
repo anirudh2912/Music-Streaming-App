@@ -173,7 +173,8 @@ class _CustomdrawerState extends State<Customdrawer> {
             //   },
             // ),
             Theme(
-              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              data:
+                  Theme.of(context).copyWith(dividerColor: Colors.transparent),
               child: ExpansionTile(
                 title: const Text(
                   "Super Fan",

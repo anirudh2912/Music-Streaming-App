@@ -27,6 +27,11 @@ import 'package:websonix/pages/shared_profile_view.dart';
 import 'package:websonix/providers/playlist_manager.dart';
 import 'package:websonix/pages/playlist_detail.dart';
 import 'package:websonix/globals.dart';
+import 'package:websonix/providers/user_provider.dart';
+import 'package:websonix/providers/nft_provider.dart';
+import 'package:websonix/providers/playlist_provider.dart';
+import 'package:websonix/providers/liked_songs_provider.dart';
+import 'package:websonix/providers/artist_provider.dart';
 
 // Global online status service
 class OnlineStatusService {
@@ -61,7 +66,7 @@ class OnlineStatusService {
 
   void _setOnlineStatus(bool isOnline) async {
     if (_currentUserId == null) return;
-    
+
     try {
       await FirebaseFirestore.instance
           .collection('users')
@@ -182,7 +187,7 @@ void handleDeepLink(Uri uri) {
     else if (uri.scheme == 'websonix' && uri.host == 'playlist') {
       final playlistId = uri.queryParameters['playlistId'];
       if (playlistId != null) {
-        navigateToPlaylist(playlistId); 
+        navigateToPlaylist(playlistId);
       }
     }
     // Handle http/https links
@@ -337,8 +342,9 @@ final SimplePreferences prefs = SimplePreferences();
 
 class MyApp extends StatelessWidget {
   static FirebaseAnalytics analytics = FirebaseAnalytics.instance;
-  static FirebaseAnalyticsObserver observer =
-      FirebaseAnalyticsObserver(analytics: analytics);
+  static FirebaseAnalyticsObserver observer = FirebaseAnalyticsObserver(
+    analytics: analytics,
+  );
   const MyApp({super.key});
 
   @override
@@ -364,11 +370,7 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       builder: (context, child) {
         return Scaffold(
-          body: Stack(
-            children: [
-              child ?? const SizedBox.shrink(),
-            ],
-          ),
+          body: Stack(children: [child ?? const SizedBox.shrink()]),
         );
       },
       home: FutureBuilder<Widget>(
@@ -376,7 +378,8 @@ class MyApp extends StatelessWidget {
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(
-                child: CircularProgressIndicator()); // Show loading indicator
+              child: CircularProgressIndicator(),
+            ); // Show loading indicator
           } else if (snapshot.hasError) {
             return const Center(child: Text('Error loading screen'));
           } else {
@@ -433,8 +436,9 @@ class MyApp extends StatelessWidget {
           prefs.remove('pendingAudioRoomId');
           return AudioRoomScreen(initialRoomId: pendingRoomId);
         }
-        final pendingRoomIdForView =
-            prefs.getString('pendingAudioRoomIdForView');
+        final pendingRoomIdForView = prefs.getString(
+          'pendingAudioRoomIdForView',
+        );
         if (pendingRoomIdForView != null) {
           prefs.remove('pendingAudioRoomIdForView');
           return JoinAudioRoomLoadingScreen(roomId: pendingRoomIdForView);
@@ -444,8 +448,9 @@ class MyApp extends StatelessWidget {
           prefs.remove('pendingBlendUsername');
           return JoinBlendScreen(username: pendingBlendUsername);
         }
-        final pendingProfileUsername =
-            prefs.getString('pendingProfileUsername');
+        final pendingProfileUsername = prefs.getString(
+          'pendingProfileUsername',
+        );
         if (pendingProfileUsername != null) {
           prefs.remove('pendingProfileUsername');
           return SharedProfileView(username: pendingProfileUsername);
@@ -455,7 +460,7 @@ class MyApp extends StatelessWidget {
     }
   }
 
-// Helper function to map URI to the corresponding screen
+  // Helper function to map URI to the corresponding screen
   Widget _getScreenFromLink(Uri uri) {
     if (uri.scheme == 'websonix' && uri.host == 'joinaudio') {
       final roomId = uri.queryParameters['roomId'];
@@ -473,63 +478,68 @@ class MyApp extends StatelessWidget {
     return TabsScreen();
   }
 
-Future<void> _authenticateWithStream(firebase_auth.User user, {String role = 'host'}) async {
-  String userId = user.uid;
-  String userName = user.displayName ?? 'Test User';
+  Future<void> _authenticateWithStream(
+    firebase_auth.User user, {
+    String role = 'host',
+  }) async {
+    String userId = user.uid;
+    String userName = user.displayName ?? 'Test User';
 
-  // Generate a valid custom JWT
-  final customToken = StreamTokenService.generateStreamToken(
-    userId: userId,
-    apiKey: '4qn5ju5appyz',
-    apiSecret: 'hzr4a6wysytn9aakke6wr2e4vducs8jgxzhgvsgv43dttzc3x8ampydcdxj9ny27',
-    role: role,
-  );
+    // Generate a valid custom JWT
+    final customToken = StreamTokenService.generateStreamToken(
+      userId: userId,
+      apiKey: '4qn5ju5appyz',
+      apiSecret:
+          'hzr4a6wysytn9aakke6wr2e4vducs8jgxzhgvsgv43dttzc3x8ampydcdxj9ny27',
+      role: role,
+    );
 
-  // Initialize Stream Video client using constructor
-  try {
-    final client = stream_video.StreamVideo(
+    // Initialize Stream Video client using constructor
+    try {
+      final client = stream_video.StreamVideo(
+        '4qn5ju5appyz',
+        user: stream_video.User(
+          info: stream_video.UserInfo(name: userName, id: userId, role: role),
+        ),
+        userToken: customToken,
+      );
+      print(
+        'Initialized Stream Video as user: $userName (ID: $userId, Role: $role)',
+      );
+    } catch (e) {
+      print('Error initializing Stream Video: $e');
+      rethrow; // Rethrow to handle in _getInitialScreen if needed
+    }
+  }
+
+  // New method to refresh token with a specific role
+  Future<void> refreshStreamToken(
+    String userId,
+    String userName,
+    String role,
+  ) async {
+    final customToken = StreamTokenService.generateStreamToken(
+      userId: userId,
+      apiKey: '4qn5ju5appyz',
+      apiSecret:
+          'hzr4a6wysytn9aakke6wr2e4vducs8jgxzhgvsgv43dttzc3x8ampydcdxj9ny27',
+      role: role,
+    );
+
+    final client = stream_video.StreamVideo.instance;
+    // Disconnect and reinitialize to apply new token
+    await client.disconnect();
+    stream_video.StreamVideo(
       '4qn5ju5appyz',
       user: stream_video.User(
-        info: stream_video.UserInfo(
-          name: userName,
-          id: userId,
-          role: role,
-        ),
+        info: stream_video.UserInfo(name: userName, id: userId, role: role),
       ),
       userToken: customToken,
     );
-    print('Initialized Stream Video as user: $userName (ID: $userId, Role: $role)');
-  } catch (e) {
-    print('Error initializing Stream Video: $e');
-    rethrow; // Rethrow to handle in _getInitialScreen if needed
+    print(
+      'Refreshed Stream Video token for user: $userName (ID: $userId, Role: $role)',
+    );
   }
-}
-
-// New method to refresh token with a specific role
-Future<void> refreshStreamToken(String userId, String userName, String role) async {
-  final customToken = StreamTokenService.generateStreamToken(
-    userId: userId,
-    apiKey: '4qn5ju5appyz',
-    apiSecret: 'hzr4a6wysytn9aakke6wr2e4vducs8jgxzhgvsgv43dttzc3x8ampydcdxj9ny27',
-    role: role,
-  );
-
-  final client = stream_video.StreamVideo.instance;
-  // Disconnect and reinitialize to apply new token
-  await client.disconnect();
-  stream_video.StreamVideo(
-    '4qn5ju5appyz',
-    user: stream_video.User(
-      info: stream_video.UserInfo(
-        name: userName,
-        id: userId,
-        role: role,
-      ),
-    ),
-    userToken: customToken,
-  );
-  print('Refreshed Stream Video token for user: $userName (ID: $userId, Role: $role)');
-}
 }
 
 // Custom token service
@@ -562,7 +572,8 @@ Future<void> main() async {
     MultiProvider(
       providers: [
         ChangeNotifierProvider(
-            create: (_) => MusicPlayerProvider(audioHandler)),
+          create: (_) => MusicPlayerProvider(audioHandler),
+        ),
         Provider.value(value: playlistManager),
       ],
       child: const MyApp(),
