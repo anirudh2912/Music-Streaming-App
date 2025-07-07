@@ -20,9 +20,11 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:websonix/pages/buzz3.dart';
 import 'package:websonix/pages/buzz1.dart';
-
-final List<_BuzzCardData> _buzzCardQueue = [];
-bool _isBuzzCardShowing = false;
+import 'dart:async';
+import 'dart:math';
+import '../components/music_player_bar.dart';
+import 'package:provider/provider.dart';
+import '../providers/music_player_provider.dart';
 
 class TabsScreen extends StatefulWidget {
   final int selectedIndex;
@@ -35,13 +37,30 @@ class TabsScreen extends StatefulWidget {
 
 class _TabsScreenState extends State<TabsScreen> {
   late int _selectedIndex;
-  Set<String> _buzzedUserIds = {};
+  Set<String> _processedUserIds = {};
+  bool _alreadyBuzzedToday = false;
 
   @override
   void initState() {
     super.initState();
     _selectedIndex = widget.selectedIndex;
     _startBuzzListener();
+    buzzCardManager.setBuzzedCallback(_onBuzzedStatusChanged);
+    buzzCardManager.start(context);
+  }
+
+  void _onBuzzedStatusChanged(bool buzzed) {
+    if (mounted) {
+      setState(() {
+        _alreadyBuzzedToday = buzzed;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    buzzCardManager.stop();
+    super.dispose();
   }
 
   void _startBuzzListener() {
@@ -58,7 +77,7 @@ class _TabsScreenState extends State<TabsScreen> {
       if (myArtists.length < 3 || myGenres.length < 3) return;
 
       for (final doc in snapshot.docs) {
-        if (doc.id == userId || _buzzedUserIds.contains(doc.id)) continue;
+        if (doc.id == userId || _processedUserIds.contains(doc.id)) continue;
         final data = doc.data();
         final List<dynamic> otherArtists = data['selectedArtists'] ?? [];
         final List<dynamic> otherGenres = data['selectedGenres'] ?? [];
@@ -66,21 +85,23 @@ class _TabsScreenState extends State<TabsScreen> {
         final artistMatches = myArtists.toSet().intersection(otherArtists.toSet()).length;
         final genreMatches = myGenres.toSet().intersection(otherGenres.toSet()).length;
         if (artistMatches >= 3 && genreMatches >= 3) {
-          // Fetch name
+          // Fetch name and online status
           String otherName = 'Another user';
+          bool isOnline = false;
           try {
             final userDoc = await FirebaseFirestore.instance.collection('users').doc(doc.id).get();
             if (userDoc.exists) {
               final userData = userDoc.data() as Map<String, dynamic>;
               otherName = userData['username'] ?? userData['email'] ?? 'Another user';
+              isOnline = userData['online'] == true;
             }
           } catch (e) {}
+          if (!isOnline) continue;
           if (mounted) {
-            Future.delayed(Duration.zero, () {
-              showSlidingBuzzCard(context, otherName, doc.id);
-            });
+            // Add to time window manager
+            buzzCardManager.addAvailableCard(_BuzzCardData(context, otherName, doc.id));
+            _processedUserIds.add(doc.id); // Mark as processed
           }
-          _buzzedUserIds.add(doc.id); // Mark as buzzed
         }
       }
     });
@@ -200,117 +221,135 @@ class _TabsScreenState extends State<TabsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-        appBar: AppBar(
-          leadingWidth: 150,
-          toolbarHeight: 70,
-          backgroundColor: Color(0xFF140A20),
-          leading: Padding(
-            padding: const EdgeInsets.only(top: 8, bottom: 8, left: 8),
-            child: Row(
-              children: [
-                Image.asset(
-                  'lib/assets/logo.png',
-                  fit: BoxFit.fitHeight, // Replace with your actual logo path
-                  // height: 30,
-                ),
-                Image.asset(
-                  'lib/assets/websonix.png',
-                  fit: BoxFit.contain, // Replace with your actual logo path
-                  height: 14,
-                ),
-              ],
-            ),
+      appBar: AppBar(
+        leadingWidth: 150,
+        toolbarHeight: 70,
+        backgroundColor: Color(0xFF140A20),
+        leading: Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 8, left: 8),
+          child: Row(
+            children: [
+              Image.asset(
+                'lib/assets/logo.png',
+                fit: BoxFit.fitHeight,
+              ),
+              Image.asset(
+                'lib/assets/websonix.png',
+                fit: BoxFit.contain,
+                height: 14,
+              ),
+            ],
           ),
-          actions: [
-            // Text('Premium', style: TextStyle(color: Colors.white, fontSize: 18),),
-            PremiumButton(),
-            SizedBox(
-              width: 10,
-            ),
-            IconButton(
-                onPressed: () {
-                  Navigator.push(context,
-                      MaterialPageRoute(builder: (context) => RewardPage()));
-                },
-                icon: Icon(Icons.card_giftcard_outlined)),
-            Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: Builder(builder: (context) {
-                return IconButton(
-                  onPressed: () {
-                    Scaffold.of(context).openEndDrawer();
-                    print("prs");
-                  },
-                  icon: Icon(
-                    Icons.person,
-                    color: Colors.white,
-                    size: 32,
-                  ),
-                );
-              }),
-            ),
-          ],
         ),
-        endDrawer: Customdrawer(),
-        // body: MusicApp(),
-        body: Screens[_selectedIndex],
-        bottomNavigationBar: BottomNavigationBar(
-          backgroundColor: Color(0xff140A20),
-          currentIndex: _selectedIndex,
-          onTap: _onItemTapped,
-          items: [
-            BottomNavigationBarItem(
-              icon: Image.asset(
-                'lib/assets/icons/home.png',
-                height: 24,
-                width: 24,
+        actions: [
+          PremiumButton(),
+          SizedBox(width: 10),
+          IconButton(
+              onPressed: () {
+                Navigator.push(context,
+                    MaterialPageRoute(builder: (context) => RewardPage()));
+              },
+              icon: Icon(Icons.card_giftcard_outlined)),
+          Padding(
+            padding: const EdgeInsets.all(8.0),
+            child: Builder(builder: (context) {
+              return IconButton(
+                onPressed: () {
+                  Scaffold.of(context).openEndDrawer();
+                  print("prs");
+                },
+                icon: Icon(
+                  Icons.person,
+                  color: Colors.white,
+                  size: 32,
+                ),
+              );
+            }),
+          ),
+        ],
+      ),
+      endDrawer: Customdrawer(),
+      body: Column(
+        children: [
+          if (_alreadyBuzzedToday)
+            Container(
+              width: double.infinity,
+              color: Colors.orange.shade100,
+              padding: EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+              child: Row(
+                children: [
+                  Icon(Icons.info, color: Colors.orange),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'You have already buzzed today. Come back tomorrow!',
+                      style: TextStyle(color: Colors.orange[900], fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
               ),
-              activeIcon: Image.asset(
-                'lib/assets/icons/home_active.png',
-                height: 24,
-                width: 24,
-              ),
-              backgroundColor: Color(0xFF140A20),
-              label: 'Home',
             ),
-            BottomNavigationBarItem(
-              icon: Icon(
-                Icons.search,
-                color: const Color(0xFF786F8C),
-              ),
-              activeIcon: Icon(
-                Icons.search,
-              ),
-              backgroundColor: Color(0xFF140A20),
-              label: 'Search',
+          Expanded(child: Screens[_selectedIndex]),
+        ],
+      ),
+      bottomNavigationBar: BottomNavigationBar(
+        backgroundColor: Color(0xff140A20),
+        currentIndex: _selectedIndex,
+        onTap: _onItemTapped,
+        items: [
+          BottomNavigationBarItem(
+            icon: Image.asset(
+              'lib/assets/icons/home.png',
+              height: 24,
+              width: 24,
             ),
-            BottomNavigationBarItem(
-              icon: Image.asset(
-                'lib/assets/icons/vibe.png',
-                height: 24,
-                width: 24,
-              ),
-              activeIcon: Image.asset(
-                'lib/assets/icons/vibe_active.png',
-                height: 24,
-                width: 24,
-              ),
-              backgroundColor: Color(0xFF362551),
-              label: 'Vibe',
+            activeIcon: Image.asset(
+              'lib/assets/icons/home_active.png',
+              height: 24,
+              width: 24,
             ),
-            BottomNavigationBarItem(
-              icon: Icon(
-                Icons.library_add,
-                color: const Color(0xFF786F8C),
-              ),
-              activeIcon: Icon(
-                Icons.library_add,
-              ),
-              backgroundColor: Color(0xFF140A20),
-              label: 'Library',
+            backgroundColor: Color(0xFF140A20),
+            label: 'Home',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(
+              Icons.search,
+              color: const Color(0xFF786F8C),
             ),
-          ],
-        ));
+            activeIcon: Icon(
+              Icons.search,
+            ),
+            backgroundColor: Color(0xFF140A20),
+            label: 'Search',
+          ),
+          BottomNavigationBarItem(
+            icon: Image.asset(
+              'lib/assets/icons/vibe.png',
+              height: 24,
+              width: 24,
+            ),
+            activeIcon: Image.asset(
+              'lib/assets/icons/vibe_active.png',
+              height: 24,
+              width: 24,
+            ),
+            backgroundColor: Color(0xFF362551),
+            label: 'Vibe',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(
+              Icons.library_add,
+              color: const Color(0xFF786F8C),
+            ),
+            activeIcon: Icon(
+              Icons.library_add,
+            ),
+            backgroundColor: Color(0xFF140A20),
+            label: 'Library',
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -321,51 +360,12 @@ class _BuzzCardData {
   _BuzzCardData(this.context, this.otherName, this.matchedUserId);
 }
 
-void showSlidingBuzzCard(BuildContext context, String otherName, String matchedUserId) {
-  _buzzCardQueue.add(_BuzzCardData(context, otherName, matchedUserId));
-  _showNextBuzzCard();
-}
-
-void _showNextBuzzCard() {
-  if (_isBuzzCardShowing || _buzzCardQueue.isEmpty) return;
-  _isBuzzCardShowing = true;
-  final data = _buzzCardQueue.removeAt(0);
-  final overlay = Overlay.of(data.context);
-  late OverlayEntry entry;
-  entry = OverlayEntry(
-    builder: (context) {
-      return _SlidingBuzzCard(
-        otherName: data.otherName,
-        onConnect: () {
-          entry.remove();
-          _isBuzzCardShowing = false;
-          Navigator.push(
-            data.context,
-            MaterialPageRoute(
-              builder: (context) => BuzzScreen3(
-                userName: data.otherName,
-                matchedUserId: data.matchedUserId,
-              ),
-            ),
-          );
-          Future.delayed(Duration(milliseconds: 300), _showNextBuzzCard);
-        },
-        onDismiss: () {
-          entry.remove();
-          _isBuzzCardShowing = false;
-          Future.delayed(Duration(milliseconds: 300), _showNextBuzzCard);
-        },
-      );
-    },
-  );
-  overlay.insert(entry);
-}
-
 class _SlidingBuzzCard extends StatefulWidget {
   final String otherName;
   final VoidCallback onConnect;
   final VoidCallback onDismiss;
-  const _SlidingBuzzCard({required this.otherName, required this.onConnect, required this.onDismiss});
+  final String matchedUserId;
+  const _SlidingBuzzCard({required this.otherName, required this.onConnect, required this.onDismiss, required this.matchedUserId});
 
   @override
   State<_SlidingBuzzCard> createState() => _SlidingBuzzCardState();
@@ -374,6 +374,11 @@ class _SlidingBuzzCard extends StatefulWidget {
 class _SlidingBuzzCardState extends State<_SlidingBuzzCard> with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<Offset> _offsetAnimation;
+
+  String? lastMessageText;
+  bool _loadingLastMessage = true;
+  List<String> _genres = [];
+  bool _loadingGenres = true;
 
   @override
   void initState() {
@@ -387,6 +392,60 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard> with SingleTickerPro
       end: Offset(0, 0),
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
     _controller.forward();
+    _fetchLastMessage();
+    _fetchGenres();
+  }
+
+  void _fetchGenres() async {
+    setState(() => _loadingGenres = true);
+    try {
+      final prefsDoc = await FirebaseFirestore.instance.collection('preferences').doc(widget.matchedUserId).get();
+      final data = prefsDoc.data() as Map<String, dynamic>? ?? {};
+      final genres = (data['selectedGenres'] as List<dynamic>?)?.cast<String>() ?? [];
+      setState(() {
+        _genres = genres;
+        _loadingGenres = false;
+      });
+    } catch (e) {
+      setState(() {
+        _genres = [];
+        _loadingGenres = false;
+      });
+    }
+  }
+
+  void _fetchLastMessage() async {
+    setState(() => _loadingLastMessage = true);
+    try {
+      final currentUserId = FirebaseAuth.instance.currentUser!.uid;
+      final ids = [currentUserId, widget.matchedUserId]..sort();
+      final sessionId = 'session_${ids[0]}_${ids[1]}';
+
+      final messagesSnap = await FirebaseFirestore.instance
+          .collection('buzz_sessions')
+          .doc(sessionId)
+          .collection('messages')
+          .orderBy('timestamp', descending: true)
+          .limit(20)
+          .get();
+
+      String? lastMsgText;
+      for (final doc in messagesSnap.docs) {
+        if (doc['senderId'] == widget.matchedUserId) {
+          lastMsgText = doc['text'] ?? '';
+          break;
+        }
+      }
+      setState(() {
+        lastMessageText = lastMsgText;
+        _loadingLastMessage = false;
+      });
+    } catch (e) {
+      setState(() {
+        lastMessageText = null;
+        _loadingLastMessage = false;
+      });
+    }
   }
 
   @override
@@ -411,124 +470,180 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard> with SingleTickerPro
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 40, left: 16, right: 16),
                     child: Material(
-                      elevation: 12,
-                      borderRadius: BorderRadius.circular(20),
+                      elevation: 24,
+                      borderRadius: BorderRadius.circular(28),
+                      color: Colors.transparent,
                       child: Container(
-                        width: 320,
-                        padding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                        width: 340,
+                        padding: EdgeInsets.symmetric(horizontal: 24, vertical: 22),
                         decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(20),
+                          color: Colors.black.withOpacity(0.85),
+                          borderRadius: BorderRadius.circular(28),
+                          border: Border.all(color: Colors.white24, width: 1.5),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.35),
+                              blurRadius: 32,
+                              offset: Offset(0, 16),
+                            ),
+                          ],
                         ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             // BUZZ title
                             Text(
                               'BUZZ',
-                              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: 2),
+                              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: 2, color: Colors.white),
                             ),
-                            SizedBox(height: 8),
-                            // Time
-                            Text(
-                              '10:00',
-                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                            ),
-                            SizedBox(height: 4),
-                            Text(
-                              'The session will be missed after 10 min',
-                              style: TextStyle(fontSize: 12, color: Colors.black54),
-                            ),
-                            SizedBox(height: 12),
+                            SizedBox(height: 16),
                             // You've Been Buzzed!
                             Text(
                               "You've Been Buzzed!",
-                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
                             ),
-                            SizedBox(height: 8),
+                            SizedBox(height: 12),
                             // Profile image
                             CircleAvatar(
-                              radius: 24,
-                              backgroundColor: Colors.grey[300],
-                              child: Icon(Icons.person, size: 24, color: Colors.grey[600]),
+                              radius: 28,
+                              backgroundColor: Colors.white24,
+                              child: Icon(Icons.person, size: 28, color: Colors.white),
                             ),
                             SizedBox(height: 8),
                             // Name (make prominent)
                             Text(
                               widget.otherName,
-                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black),
+                              style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: Colors.white),
                             ),
                             SizedBox(height: 4),
                             Text(
                               'is recommended based on your interests.',
-                              style: TextStyle(fontSize: 12, color: Colors.black54),
+                              style: TextStyle(fontSize: 13, color: Colors.white70),
                               textAlign: TextAlign.center,
                             ),
                             SizedBox(height: 12),
                             // Tags
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Container(
-                                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: Color(0xFFE3E3E3),
-                                    borderRadius: BorderRadius.circular(12),
+                            _loadingGenres
+                              ? Center(child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                              : _genres.isEmpty
+                                ? Text('No genres set', style: TextStyle(fontSize: 11, color: Colors.white70))
+                                : Wrap(
+                                    spacing: 6,
+                                    children: _genres.take(3).map((genre) => Container(
+                                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: Color(0xFF2D1E4A),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        '#${genre.toLowerCase()}',
+                                        style: TextStyle(fontSize: 11, color: Colors.white),
+                                      ),
+                                    )).toList(),
                                   ),
-                                  child: Text(
-                                    '#bollywood',
-                                    style: TextStyle(fontSize: 11),
-                                  ),
-                                ),
-                                SizedBox(width: 6),
-                                Container(
-                                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: Color(0xFFE3E3E3),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Text(
-                                    '#Romantic',
-                                    style: TextStyle(fontSize: 11),
-                                  ),
-                                ),
-                              ],
-                            ),
                             SizedBox(height: 16),
+                            // LAST MESSAGE FLASH CARD
+                            if (_loadingLastMessage)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Center(child: CircularProgressIndicator(color: Colors.white)),
+                              )
+                            else if (lastMessageText != null && lastMessageText!.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.10),
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(color: Colors.white24),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                children: [
+                                          Icon(Icons.format_quote, color: Colors.white70, size: 20),
+                                          SizedBox(width: 8),
+                                          Text(
+                                            'Last message from previous Buzz:',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: Colors.white70,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      SizedBox(height: 8),
+                                      Text(
+                                        lastMessageText!,
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          color: Colors.white,
+                                          fontStyle: FontStyle.italic,
+                                        ),
+                                        maxLines: 6,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                ],
+                              ),
+                            ),
+                              )
+                            else
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.10),
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(color: Colors.white24),
+                                  ),
+                                  child: Text(
+                                    'No feedback from previous users yet.',
+                                    style: TextStyle(fontSize: 14, color: Colors.white, fontStyle: FontStyle.italic),
+                                  ),
+                                ),
+                              ),
                             // Connect and Dismiss buttons
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                               children: [
                                 Expanded(
                                   child: ElevatedButton(
-                                    onPressed: widget.onConnect,
+                                  onPressed: widget.onConnect,
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: Color(0xFF1976D2),
+                                      backgroundColor: Colors.white,
+                                      foregroundColor: Colors.black,
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(8),
                                       ),
-                                      padding: EdgeInsets.symmetric(vertical: 10),
+                                      padding: EdgeInsets.symmetric(vertical: 12),
                                     ),
                                     child: Text(
                                       'Connect',
-                                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                                     ),
                                   ),
                                 ),
                                 SizedBox(width: 12),
                                 Expanded(
                                   child: OutlinedButton(
-                                    onPressed: widget.onDismiss,
+                                  onPressed: widget.onDismiss,
                                     style: OutlinedButton.styleFrom(
-                                      side: BorderSide(color: Color(0xFFBDBDBD)),
+                                      side: BorderSide(color: Colors.white54),
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(8),
                                       ),
-                                      padding: EdgeInsets.symmetric(vertical: 10),
+                                      padding: EdgeInsets.symmetric(vertical: 12),
                                     ),
                                     child: Text(
                                       'Dismiss',
-                                      style: TextStyle(fontSize: 14, color: Colors.black87),
+                                      style: TextStyle(fontSize: 15, color: Colors.white, fontWeight: FontWeight.bold),
                                     ),
                                   ),
                                 ),
@@ -548,3 +663,198 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard> with SingleTickerPro
     );
   }
 }
+
+// Time-window based flash card system
+class TimeWindowBuzzCardManager {
+  static final TimeWindowBuzzCardManager _instance = TimeWindowBuzzCardManager._internal();
+  factory TimeWindowBuzzCardManager() => _instance;
+  TimeWindowBuzzCardManager._internal();
+
+  Timer? _timer;
+  List<_BuzzCardData> _availableCards = [];
+  Set<String> _dailyBuzzedUsers = {};
+  bool _isCardShowing = false;
+  bool _isActive = false;
+  int _cardsShownInCurrentWindow = 0;
+  DateTime? _lastCardTime;
+  List<DateTime> _scheduledFlashTimes = [];
+  int _flashesScheduled = 0;
+
+  // Callback for UI
+  void Function(bool buzzed)? _buzzedCallback;
+  void setBuzzedCallback(void Function(bool buzzed) callback) {
+    _buzzedCallback = callback;
+  }
+
+  Timer? _delayedShowTimer;
+  Timer? _repeatShowTimer;
+
+  void start(BuildContext context) {
+    if (_isActive) return;
+    _isActive = true;
+    _loadDailyBuzzedUsers();
+    print('TimeWindowBuzzCardManager: Starting');
+    _delayedShowTimer?.cancel();
+    _delayedShowTimer = Timer(const Duration(seconds: 30), () {
+      _showRandomCard(context);
+    });
+  }
+
+  void stop() {
+    _isActive = false;
+    _timer?.cancel();
+    _timer = null;
+    _delayedShowTimer?.cancel();
+    _delayedShowTimer = null;
+    _repeatShowTimer?.cancel();
+    _repeatShowTimer = null;
+    print('TimeWindowBuzzCardManager: Stopped');
+  }
+
+  void addAvailableCard(_BuzzCardData card) {
+    if (_dailyBuzzedUsers.contains(card.matchedUserId)) {
+      print('TimeWindowBuzzCardManager: Skipping ${card.otherName} - already buzzed today');
+      return;
+    }
+    _availableCards.add(card);
+    print('TimeWindowBuzzCardManager: Added available card for ${card.otherName} (Total: ${_availableCards.length})');
+  }
+
+  void _loadDailyBuzzedUsers() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    try {
+      final today = DateTime.now().toIso8601String().split('T')[0];
+      final doc = await FirebaseFirestore.instance
+          .collection('daily_buzz_history')
+          .doc(user.uid)
+          .collection(today)
+          .get();
+      _dailyBuzzedUsers = doc.docs.map((doc) => doc.id).toSet();
+      print('TimeWindowBuzzCardManager: Loaded ${_dailyBuzzedUsers.length} daily buzzed users');
+      _buzzedCallback?.call(_dailyBuzzedUsers.isNotEmpty);
+    } catch (e) {
+      print('TimeWindowBuzzCardManager: Error loading daily history: $e');
+      _buzzedCallback?.call(false);
+    }
+  }
+
+  void _markUserAsBuzzedToday(String userId) async {
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null) return;
+    _dailyBuzzedUsers.add(userId);
+    try {
+      final today = DateTime.now().toIso8601String().split('T')[0];
+      await FirebaseFirestore.instance
+          .collection('daily_buzz_history')
+          .doc(currentUser.uid)
+          .collection(today)
+          .doc(userId)
+          .set({'timestamp': FieldValue.serverTimestamp()});
+      print('TimeWindowBuzzCardManager: Marked $userId as buzzed today');
+      _buzzedCallback?.call(true);
+    } catch (e) {
+      print('TimeWindowBuzzCardManager: Error marking user as buzzed: $e');
+    }
+  }
+
+  void _showRandomCard(BuildContext context) {
+    if (_isCardShowing) {
+      print('TimeWindowBuzzCardManager: Card already showing, skipping flash');
+      return;
+    }
+    if (_availableCards.isEmpty) {
+      print('TimeWindowBuzzCardManager: No cards available');
+      return;
+    }
+    if (_dailyBuzzedUsers.isNotEmpty) {
+      print('TimeWindowBuzzCardManager: User already buzzed today, not showing more cards');
+      return;
+    }
+    final random = Random();
+    final selectedIndex = random.nextInt(_availableCards.length);
+    final selectedCard = _availableCards[selectedIndex];
+    _availableCards.removeAt(selectedIndex);
+    _isCardShowing = true;
+    _lastCardTime = DateTime.now();
+    _cardsShownInCurrentWindow++;
+    print('TimeWindowBuzzCardManager: Flashing card for ${selectedCard.otherName}');
+    _showCard(selectedCard);
+  }
+
+  void _showCard(_BuzzCardData card) {
+    final overlay = Overlay.of(card.context);
+    late OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (context) {
+        return _SlidingBuzzCard(
+          otherName: card.otherName,
+          onConnect: () {
+            entry.remove();
+            _isCardShowing = false;
+            Navigator.push(
+              card.context,
+              MaterialPageRoute(
+                builder: (context) => BuzzScreen3(
+                  userName: card.otherName,
+                  matchedUserId: card.matchedUserId,
+                ),
+              ),
+            );
+          },
+          onDismiss: () {
+            entry.remove();
+            _isCardShowing = false;
+            print('TimeWindowBuzzCardManager: User dismissed [36mcard.otherName[0m');
+            // Schedule next card after 30 minutes
+            _repeatShowTimer?.cancel();
+            _repeatShowTimer = Timer(const Duration(minutes: 30), () {
+              if (_availableCards.isNotEmpty && _dailyBuzzedUsers.isEmpty) {
+                _showRandomCard(card.context);
+              }
+            });
+          },
+          matchedUserId: card.matchedUserId,
+        );
+      },
+    );
+    overlay.insert(entry);
+  }
+
+  void clearCards() {
+    _availableCards.clear();
+    print('TimeWindowBuzzCardManager: Cleared all cards');
+  }
+
+  void printStatus() {
+    final now = DateTime.now();
+    print('TimeWindowBuzzCardManager Status:');
+    print('  Active: $_isActive');
+    print('  Card showing: $_isCardShowing');
+    print('  Available cards: ${_availableCards.length}');
+    print('  Cards shown in current window: $_cardsShownInCurrentWindow');
+    print('  Daily buzzed users: ${_dailyBuzzedUsers.length}');
+    print('  Current time: ${now.hour}:${now.minute.toString().padLeft(2, '0')}');
+    print('  Last card time: $_lastCardTime');
+    print('  Timer active: ${_timer?.isActive}');
+    print('  Scheduled flashes: $_scheduledFlashTimes');
+    print('  Flashes scheduled: $_flashesScheduled');
+  }
+
+  // Public method to mark as buzzed from outside
+  void markUserAsBuzzedToday(String userId) => _markUserAsBuzzedToday(userId);
+}
+
+class TimeWindow {
+  final TimeOfDay startTime;
+  final TimeOfDay endTime;
+  final int maxCards;
+  
+  TimeWindow({
+    required this.startTime,
+    required this.endTime,
+    required this.maxCards,
+  });
+}
+
+final TimeWindowBuzzCardManager buzzCardManager = TimeWindowBuzzCardManager();

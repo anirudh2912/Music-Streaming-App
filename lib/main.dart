@@ -340,7 +340,16 @@ class SimplePreferences {
 
 final SimplePreferences prefs = SimplePreferences();
 
-class MyApp extends StatelessWidget {
+Future<void> setUserOnlineStatusInPreferences(bool online) async {
+  final user = firebase_auth.FirebaseAuth.instance.currentUser;
+  if (user == null) return;
+  await FirebaseFirestore.instance
+      .collection('preferences')
+      .doc(user.uid)
+      .set({'isOnline': online}, SetOptions(merge: true));
+}
+
+class MyApp extends StatefulWidget {
   static FirebaseAnalytics analytics = FirebaseAnalytics.instance;
   static FirebaseAnalyticsObserver observer = FirebaseAnalyticsObserver(
     analytics: analytics,
@@ -348,10 +357,40 @@ class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
   @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    setUserOnlineStatusInPreferences(true);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    setUserOnlineStatusInPreferences(false);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      setUserOnlineStatusInPreferences(true);
+    } else if (state == AppLifecycleState.paused ||
+               state == AppLifecycleState.inactive ||
+               state == AppLifecycleState.detached) {
+      setUserOnlineStatusInPreferences(false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: navigatorKey,
-      navigatorObservers: [observer],
+      navigatorObservers: [MyApp.observer],
       theme: ThemeData(
         scaffoldBackgroundColor: const Color(0xFF140A20),
         textTheme: const TextTheme(

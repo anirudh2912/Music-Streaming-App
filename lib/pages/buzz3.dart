@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'buzz_waiting_screen.dart';
 import 'dart:async';
+import 'package:websonix/pages/tabs2.dart';
 
 class BuzzScreen3 extends StatefulWidget {
   final String userName;
@@ -19,8 +20,8 @@ class _BuzzScreen3State extends State<BuzzScreen3> {
   Map<String, dynamic> activeStatus = {};
   Timer? _heartbeatTimer;
   Map<String, dynamic>? lastMessage;
-  bool chatEnded = false;
-  StreamSubscription<DocumentSnapshot>? _sessionSub;
+  List<String> _genres = [];
+  bool _loadingGenres = true;
 
   @override
   void initState() {
@@ -31,75 +32,67 @@ class _BuzzScreen3State extends State<BuzzScreen3> {
     _startHeartbeat();
     _listenToBuzzScreenStatus();
     _fetchLastMessage();
-    _listenToEndChat();
+    _fetchGenres();
   }
 
   Future<void> _fetchLastMessage() async {
     try {
-      final userDoc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(widget.matchedUserId)
+      // Query the last 20 messages in the session, ordered by timestamp descending
+      final messagesSnap = await FirebaseFirestore.instance
+          .collection('buzz_sessions')
+          .doc(sessionId)
+          .collection('messages')
+          .orderBy('timestamp', descending: true)
+          .limit(20)
           .get();
 
-      if (userDoc.exists) {
-        final data = userDoc.data() as Map<String, dynamic>? ?? {};
-        final lastMsg = data['lastBuzzMessage'];
-        if (lastMsg != null) {
+      // Find the most recent message sent by the matched user
+      QueryDocumentSnapshot<Map<String, dynamic>>? msgDoc;
+      for (final doc in messagesSnap.docs) {
+        if (doc['senderId'] == widget.matchedUserId) {
+          msgDoc = doc;
+          break;
+        }
+      }
+
+      if (msgDoc != null) {
           setState(() {
-            lastMessage = Map<String, dynamic>.from(lastMsg);
+          lastMessage = Map<String, dynamic>.from(msgDoc!.data());
           });
         } else {
           setState(() {
             lastMessage = null;
           });
-        }
       }
     } catch (e) {
       print('Error fetching last message: $e');
+      setState(() {
+        lastMessage = null;
+      });
     }
   }
 
-  void _listenToEndChat() {
-    _sessionSub = FirebaseFirestore.instance.collection('buzz_sessions').doc(sessionId).snapshots().listen((doc) {
-      if (doc.exists) {
-        final data = doc.data() as Map<String, dynamic>? ?? {};
-        if (data['ended'] == true && !chatEnded) {
-          setState(() { chatEnded = true; });
-          _showChatEndedDialog();
-        }
-      }
-    });
-  }
-
-  void _endChatForBoth() async {
-    await FirebaseFirestore.instance.collection('buzz_sessions').doc(sessionId).set({'ended': true}, SetOptions(merge: true));
-  }
-
-  void _showChatEndedDialog() {
-    if (!mounted) return;
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: Text('Chat Ended'),
-        content: Text('This chat has been ended by one of the users.'),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              Navigator.of(context).pop();
-            },
-            child: Text('OK'),
-          ),
-        ],
-      ),
-    );
+  void _fetchGenres() async {
+    setState(() => _loadingGenres = true);
+    try {
+      final prefsDoc = await FirebaseFirestore.instance.collection('preferences').doc(widget.matchedUserId).get();
+      final data = prefsDoc.data() as Map<String, dynamic>? ?? {};
+      final genres = (data['selectedGenres'] as List<dynamic>?)?.cast<String>() ?? [];
+      setState(() {
+        _genres = genres;
+        _loadingGenres = false;
+      });
+    } catch (e) {
+      setState(() {
+        _genres = [];
+        _loadingGenres = false;
+      });
+    }
   }
 
   @override
   void dispose() {
     _stopHeartbeat();
-    _sessionSub?.cancel();
     super.dispose();
   }
 
@@ -178,34 +171,6 @@ class _BuzzScreen3State extends State<BuzzScreen3> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         automaticallyImplyLeading: false,
-        actions: [
-          IconButton(
-            icon: Icon(Icons.stop_circle, color: Colors.red, size: 28),
-            tooltip: 'End Chat',
-            onPressed: () async {
-              final confirm = await showDialog<bool>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: Text('End Chat?'),
-                  content: Text('Are you sure you want to end this chat for both users?'),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(false),
-                      child: Text('Cancel'),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(true),
-                      child: Text('End'),
-                    ),
-                  ],
-                ),
-              );
-              if (confirm == true) {
-                _endChatForBoth();
-              }
-            },
-          ),
-        ],
       ),
       body: Center(
         child: SingleChildScrollView(
@@ -290,19 +255,16 @@ class _BuzzScreen3State extends State<BuzzScreen3> {
                 ),
                 const SizedBox(height: 12),
                 // Tags
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Chip(
-                      label: Text('#bollywood'),
+                _loadingGenres
+                  ? Center(child: CircularProgressIndicator(strokeWidth: 2))
+                  : _genres.isEmpty
+                    ? Text('No genres set', style: TextStyle(fontSize: 11, color: Colors.black54))
+                    : Wrap(
+                        spacing: 8,
+                        children: _genres.take(3).map((genre) => Chip(
+                          label: Text('#${genre.toLowerCase()}'),
                       backgroundColor: Color(0xFFE3E3E3),
-                    ),
-                    SizedBox(width: 8),
-                    Chip(
-                      label: Text('#Romantic'),
-                      backgroundColor: Color(0xFFE3E3E3),
-                    ),
-                  ],
+                        )).toList(),
                 ),
                 // Last message from previous session
                 if (lastMessage != null) ...[
@@ -396,7 +358,9 @@ class _BuzzScreen3State extends State<BuzzScreen3> {
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton(
-                    onPressed: () {},
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                    },
                     style: OutlinedButton.styleFrom(
                       side: BorderSide(color: Color(0xFFBDBDBD)),
                       shape: RoundedRectangleBorder(

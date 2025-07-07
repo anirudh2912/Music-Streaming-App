@@ -68,6 +68,18 @@ class _BuzzFeedbackScreenState extends State<BuzzFeedbackScreen> {
     }
     // Store feedback about the other user for future sessions
     try {
+      // Save emoji and recommendation to session feedback
+      await FirebaseFirestore.instance
+        .collection('buzz_sessions')
+        .doc(widget.sessionId)
+        .collection('feedback')
+        .doc(currentUserId)
+        .set({
+          'emoji': _vibeEmojis[_selectedVibeIndex!],
+          'recommend': _recommendation,
+          'timestamp': FieldValue.serverTimestamp(),
+        });
+
       // Fetch the matched userId (the other user in the session)
       final sessionDoc = await FirebaseFirestore.instance.collection('buzz_sessions').doc(widget.sessionId).get();
       final data = sessionDoc.data() as Map<String, dynamic>? ?? {};

@@ -63,7 +63,16 @@ class _BuzzWaitingScreenState extends State<BuzzWaitingScreen> {
     await sessionRef.set({
       'users': [currentUserId, widget.matchedUserId],
       'joined': FieldValue.arrayUnion([currentUserId]),
+      'ended': FieldValue.delete(),
     }, SetOptions(merge: true));
+
+    // After joining, check if both users have joined and set canStart
+    final doc = await sessionRef.get();
+    final data = doc.data() as Map<String, dynamic>? ?? {};
+    final joined = List<String>.from(data['joined'] ?? []);
+    if (joined.contains(currentUserId) && joined.contains(widget.matchedUserId)) {
+      await sessionRef.set({'canStart': true}, SetOptions(merge: true));
+    }
   }
 
   Future<void> _setActiveStatus(bool isActive) async {
@@ -95,22 +104,13 @@ class _BuzzWaitingScreenState extends State<BuzzWaitingScreen> {
         }
         final data = snapshot.data!.data() as Map<String, dynamic>? ?? {};
         final joined = List<String>.from(data['joined'] ?? []);
-        final bothJoined = joined.contains(currentUserId) && joined.contains(widget.matchedUserId);
         final active = Map<String, dynamic>.from(data['active'] ?? {});
         final bothActive = (active[currentUserId] == true) && (active[widget.matchedUserId] == true);
         final readyForChat = Map<String, dynamic>.from(data['readyForChat'] ?? {});
         final bothReady = (readyForChat[currentUserId] == true) && (readyForChat[widget.matchedUserId] == true);
+        final canNavigate = joined.contains(currentUserId) && joined.contains(widget.matchedUserId) && bothActive && bothReady;
 
-        // Only navigate if both users are joined, both are active, and both are on the waiting screen
-        final canNavigate = bothJoined && bothActive && bothReady;
-
-        return Scaffold(
-          backgroundColor: Colors.white,
-          body: Center(
-            child: canNavigate
-                ? Builder(
-                    builder: (context) {
-                      if (!_navigated) {
+        if (canNavigate && !_navigated) {
                         _navigated = true;
                         final minDelay = Duration(milliseconds: 1500);
                         final elapsed = DateTime.now().difference(_screenOpenedAt!);
@@ -126,15 +126,18 @@ class _BuzzWaitingScreenState extends State<BuzzWaitingScreen> {
                           }
                         });
                       }
-                      return Column(
+
+        return Scaffold(
+          backgroundColor: Colors.white,
+          body: Center(
+            child: canNavigate
+                ? Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(Icons.check_circle, color: Colors.green, size: 64),
                           SizedBox(height: 16),
                           Text('Connected! You and $matchedUserName are both here.', style: TextStyle(fontSize: 20)),
                         ],
-                      );
-                    },
                   )
                 : Column(
                     mainAxisAlignment: MainAxisAlignment.center,

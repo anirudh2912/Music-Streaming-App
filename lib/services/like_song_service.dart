@@ -23,6 +23,13 @@ class LikeSongService {
         throw Exception('Song not found in nfts collection');
       }
 
+      final data = songDoc.data()!;
+      final metadata = data['metadata'] as Map<String, dynamic>?;
+      String imageUrl = metadata?['image'] ?? '';
+      if (imageUrl.startsWith('ipfs://')) {
+        imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+      }
+
       final userLikeRef = _firestore
           .collection('users')
           .doc(userId)
@@ -30,7 +37,8 @@ class LikeSongService {
           .doc(songId);
 
       await userLikeRef.set({
-        ...songDoc.data()!,
+        ...data,
+        'image': imageUrl,
         'likedAt': FieldValue.serverTimestamp(),
       });
 
