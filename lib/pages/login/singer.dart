@@ -1,7 +1,7 @@
 // singer.dart
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:websonix/pages/tabs2.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class SingerPage extends StatefulWidget {
   final String email;
@@ -20,27 +20,54 @@ class SingerPage extends StatefulWidget {
 class _SingerPageState extends State<SingerPage> {
   List<int> selectedArtists = [];
   final List<String> artists = [
-    "Artist 1", "Artist 2", "Artist 3", "Artist 4", "Artist 5",
-    "Artist 6", "Artist 7", "Artist 8", "Artist 9", "Artist 10",
-    "Artist 11", "Artist 12", "Artist 13", "Artist 14", "See More",
+    "Artist 1",
+    "Artist 2",
+    "Artist 3",
+    "Artist 4",
+    "Artist 5",
+    "Artist 6",
+    "Artist 7",
+    "Artist 8",
+    "Artist 9",
+    "Artist 10",
+    "Artist 11",
+    "Artist 12",
+    "Artist 13",
+    "Artist 14",
+    "See More",
   ];
 
   Future<void> _saveSelectedArtists() async {
     try {
-      await FirebaseFirestore.instance
-          .collection('preferences')
-          .doc(widget.userId)
-          .update({
+      final cosmos = CosmosRestService(); // Use .env config
+      // Update the preferences document by id
+      await cosmos.updateOne('preferences', widget.userId, {
         'selectedArtists':
             selectedArtists.map((index) => artists[index]).toList(),
       });
-
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const TabsScreen()),
-      );
+      // After saving, check if both user and preferences exist, then go to homepage
+      print(
+          '[DEBUG] Fetching user for id: \'${widget.userId}\' from users collection');
+      final user = await cosmos.findOne('users', widget.userId);
+      print('[DEBUG] Query result for user: ' + user.toString());
+      print(
+          '[DEBUG] Fetching preferences for id: \'${widget.userId}\' from preferences collection');
+      final prefs = await cosmos.findOne('preferences', widget.userId);
+      print('[DEBUG] Query result for preferences: ' + prefs.toString());
+      if (user != null && prefs != null) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const TabsScreen()),
+        );
+      } else {
+        // fallback: just go to homepage
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const TabsScreen()),
+        );
+      }
     } catch (e) {
-      print(e);
+      print('[DEBUG] Error saving artists or fetching user/prefs: $e');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("Saving artists failed: $e")),
       );
@@ -132,7 +159,8 @@ class _SingerPageState extends State<SingerPage> {
                         onPressed: _saveSelectedArtists,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Color(0xFFE817BB),
-                          padding: EdgeInsets.symmetric(horizontal: 40, vertical: 12),
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 40, vertical: 12),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(30),
                           ),

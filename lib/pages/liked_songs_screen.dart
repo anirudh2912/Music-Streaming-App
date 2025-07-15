@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 import 'package:provider/provider.dart';
 import 'package:websonix/providers/music_player_provider.dart';
 import 'package:websonix/providers/liked_songs_provider.dart';
@@ -59,7 +59,7 @@ class LikedSongsScreen extends StatelessWidget {
                     ],
                   ),
                 )
-              : FutureBuilder<List<DocumentSnapshot>>(
+              : FutureBuilder<List<Map<String, dynamic>>>(
                   future: _fetchLikedSongDocs(likedSongIds),
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
@@ -85,26 +85,19 @@ class LikedSongsScreen extends StatelessWidget {
     );
   }
 
-  Future<List<DocumentSnapshot>> _fetchLikedSongDocs(
+  Future<List<Map<String, dynamic>>> _fetchLikedSongDocs(
       List<String> songIds) async {
     if (songIds.isEmpty) return [];
-    List<DocumentSnapshot> allDocs = [];
-    for (int i = 0; i < songIds.length; i += 10) {
-      final batchIds =
-          songIds.sublist(i, i + 10 > songIds.length ? songIds.length : i + 10);
-      final querySnapshot = await FirebaseFirestore.instance
-          .collection('nfts')
-          .where(FieldPath.documentId, whereIn: batchIds)
-          .get();
-      allDocs.addAll(querySnapshot.docs);
-    }
-    return allDocs;
+    final cosmosService = CosmosRestService();
+    final docs = await cosmosService.find('nfts', {
+      '_id': {'\$in': songIds}
+    });
+    return docs;
   }
 
-  Widget _buildSongListTile(BuildContext context, DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+  Widget _buildSongListTile(BuildContext context, Map<String, dynamic> data) {
     final metadata = data['metadata'] as Map<String, dynamic>? ?? {};
-    final songId = doc.id;
+    final songId = data['_id'] ?? '';
     String imageUrl = metadata['image'] ?? data['image'] ?? '';
     String songName = metadata['name'] ?? 'Unknown';
     String username = data['username'] ?? 'Unknown Artist';
@@ -215,7 +208,17 @@ class _LikeButtonState extends State<LikeButton> {
   bool _isLoading = false;
 
   @override
+  void initState() {
+    super.initState();
+    final likedSongsProvider =
+        Provider.of<LikedSongsProvider>(context, listen: false);
+    _isLiked = likedSongsProvider.isSongLiked(widget.songId);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final likedSongsProvider = Provider.of<LikedSongsProvider>(context);
+    _isLiked = likedSongsProvider.isSongLiked(widget.songId);
     return IconButton(
       icon: _isLoading
           ? const SizedBox(
@@ -237,7 +240,7 @@ class _LikeButtonState extends State<LikeButton> {
                 _isLoading = true;
               });
               try {
-                // Implementation of toggleLike method
+                await likedSongsProvider.toggleLike(widget.songId);
               } catch (e) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(

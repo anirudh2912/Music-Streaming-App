@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/exclusive_drops/your_exclusive_streams_screen.dart';
@@ -13,6 +12,8 @@ import 'package:websonix/pages/setttings/settings_page.dart';
 import 'package:websonix/pages/Recent.dart';
 import 'package:websonix/pages/reward/becomesuperfan.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
+import 'package:provider/provider.dart';
+import 'package:websonix/providers/user_provider.dart';
 
 class Customdrawer extends StatefulWidget {
   const Customdrawer({super.key});
@@ -22,34 +23,6 @@ class Customdrawer extends StatefulWidget {
 }
 
 class _CustomdrawerState extends State<Customdrawer> {
-  var username = 'Loading...';
-  String profileImage =
-      'https://via.placeholder.com/150'; // fallback in case of no image
-
-  @override
-  void initState() {
-    super.initState();
-    fetchUserData();
-  }
-
-  Future<void> fetchUserData() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      final doc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .get();
-
-      if (doc.exists) {
-        setState(() {
-          username = doc.data()?['username'] ?? 'User';
-          profileImage =
-              doc.data()?['profileImage'] ?? 'https://via.placeholder.com/150';
-        });
-      }
-    }
-  }
-
   // Change the disposeStreamClient to an async function that awaits disposal.
   Future<void> disposeStreamClient() async {
     try {
@@ -63,51 +36,63 @@ class _CustomdrawerState extends State<Customdrawer> {
 
   @override
   Widget build(BuildContext context) {
+    final userProvider = Provider.of<UserProvider>(context);
+    final username = userProvider.username ?? 'Loading...';
+    final profileImage = (userProvider.profileImage?.isNotEmpty ?? false)
+        ? userProvider.profileImage!
+        : 'https://via.placeholder.com/150';
+    if (userProvider.username == null && !userProvider.isLoading) {
+      // Trigger fetch if not already loading and no username
+      userProvider.fetchUserData();
+    }
     return Drawer(
       child: Container(
         color: const Color(0xFF140A20),
         child: ListView(
           padding: const EdgeInsets.only(top: 40),
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      username,
-                      style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white),
-                    ),
-                    GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => MyProfile(),
-                            ));
-                      },
-                      child: const Text(
-                        "View Profile",
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.white70,
+            if (userProvider.isLoading)
+              const Center(child: CircularProgressIndicator()),
+            if (!userProvider.isLoading)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        username,
+                        style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white),
+                      ),
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => MyProfile(),
+                              ));
+                        },
+                        child: const Text(
+                          "View Profile",
+                          style: TextStyle(
+                            fontSize: 16,
+                            color: Colors.white70,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 10),
-                CircleAvatar(
-                  radius: 25,
-                  backgroundImage: NetworkImage(profileImage),
-                ),
-                const SizedBox(width: 16),
-              ],
-            ),
+                    ],
+                  ),
+                  const SizedBox(width: 10),
+                  CircleAvatar(
+                    radius: 25,
+                    backgroundImage: NetworkImage(profileImage),
+                  ),
+                  const SizedBox(width: 16),
+                ],
+              ),
             const SizedBox(height: 10),
             const Divider(color: Colors.grey, thickness: 1),
             ListTile(

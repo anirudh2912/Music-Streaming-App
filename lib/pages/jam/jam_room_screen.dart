@@ -3,9 +3,9 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:websonix/pages/jam/add_music_screen.dart';
 import 'package:websonix/pages/jam/jam_music_screen.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class JamRoomScreen extends StatefulWidget {
   final String roomName;
@@ -141,21 +141,18 @@ class _JamRoomScreenState extends State<JamRoomScreen> {
   Future<void> _initializeRoom() async {
     if (widget.autoCreate) {
       // Generate a unique room ID
-      roomId = FirebaseFirestore.instance.collection('jam_rooms').doc().id;
-
-      // Create the room in Firestore
       final user = FirebaseAuth.instance.currentUser;
       if (user != null) {
-        await FirebaseFirestore.instance
-            .collection('jam_rooms')
-            .doc(roomId)
-            .set({
+        final cosmos = CosmosRestService();
+        final roomDoc = {
           'name': widget.roomName,
           'hostId': user.uid,
           'hostName': user.displayName ?? user.email?.split('@')[0] ?? 'User',
-          'createdAt': FieldValue.serverTimestamp(),
+          'createdAt': DateTime.now().toIso8601String(),
           'active': true,
-        });
+        };
+        final insertResult = await cosmos.insertOne('jam_rooms', roomDoc);
+        roomId = insertResult['insertedId']?.toString() ?? '';
       }
     }
   }

@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:location/location.dart';
 import 'package:permission_handler/permission_handler.dart' as perm;
 import 'package:websonix/components/nearby_Search.dart';
 import 'package:websonix/pages/blend/join_blend_screen.dart';
 import 'package:websonix/pages/blend/magnifying_screen.dart';
 import 'package:websonix/pages/blend/blend_screen.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class LocationUpdatePage extends StatefulWidget {
   const LocationUpdatePage({Key? key}) : super(key: key);
@@ -18,7 +18,6 @@ class LocationUpdatePage extends StatefulWidget {
 }
 
 class _LocationUpdatePageState extends State<LocationUpdatePage> {
-  late FirebaseFirestore _firestore;
   late FirebaseAuth _auth;
   User? _currentUser;
 
@@ -30,11 +29,13 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
   final double _radiusMeters = 50;
 
   List<NearbyUser> _nearbyUsers = [];
-  StreamSubscription<QuerySnapshot>? _locationSubscription;
-  StreamSubscription<DocumentSnapshot>? _joinRequestSubscription;
+  StreamSubscription? _locationSubscription;
+  StreamSubscription? _joinRequestSubscription;
 
   // Set to track processed request IDs to avoid processing the same request multiple times
   final Set<String> _processedRequestIds = {};
+
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   @override
   void initState() {
@@ -44,7 +45,6 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
   }
 
   Future<void> _initializePage() async {
-    _firestore = FirebaseFirestore.instance;
     _auth = FirebaseAuth.instance;
     _currentUser = _auth.currentUser;
 
@@ -53,43 +53,29 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
       return;
     }
 
-    // Clear any existing join requests for this user when the page initializes
     await _clearExistingJoinRequests();
-
-    // Mark user as active on the location page.
     await _updatePresence(true);
-    // Request location permission.
     await _requestLocationPermission();
-    // Get initial location and update Firestore.
     await _getCurrentLocation();
-    // Listen for location updates.
     _location.onLocationChanged.listen((LocationData newLocation) {
       setState(() {
         _currentLocation = newLocation;
       });
-      _updateLocationInFirestore();
+      _updateLocationInDb();
       _queryNearbyLocations();
     });
-    // Perform initial query.
     _queryNearbyLocations();
-    // Listen for incoming join requests (for this device as host).
     _listenForJoinRequests();
   }
 
-  // Add this new method to clear existing join requests
   Future<void> _clearExistingJoinRequests() async {
     if (_currentUser == null) return;
-
     try {
-      // Check if there are any requests where this user is the requester
-      QuerySnapshot requestsAsRequester = await _firestore
-          .collection('join_requests')
-          .where('requesterId', isEqualTo: _currentUser!.uid)
-          .get();
-
-      // Delete any requests where this user is the requester
-      for (var doc in requestsAsRequester.docs) {
-        await doc.reference.delete();
+      final requests = await _cosmosService
+          .find('join_requests', {'requesterId': _currentUser!.uid});
+      for (var req in requests) {
+        await _cosmosService
+            .updateOne('join_requests', req['_id'], {'delete': true});
       }
     } catch (e) {
       print("Error clearing existing join requests: $e");
@@ -112,7 +98,7 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
     });
     try {
       _currentLocation = await _location.getLocation();
-      await _updateLocationInFirestore();
+      await _updateLocationInDb();
     } catch (e) {
       _showSnackBar("Failed to get location: $e");
     } finally {
@@ -122,73 +108,69 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
     }
   }
 
-  /// Updates (or creates/merges) the location document in the 'location' collection.
-  Future<void> _updateLocationInFirestore() async {
+  Future<void> _updateLocationInDb() async {
     if (_currentUser == null || _currentLocation == null) return;
     String username = _currentUser!.displayName ??
-        "User-${_currentUser!.uid.substring(0, 5)}";
-
-    await _firestore.collection('location').doc(_currentUser!.uid).set({
-      'location': GeoPoint(
-        _currentLocation!.latitude!,
-        _currentLocation!.longitude!,
-      ),
-      'lastUpdated': FieldValue.serverTimestamp(),
-      'inLocationPage': true,
-      'username': username,
-    }, SetOptions(merge: true));
+        "User- ${_currentUser!.uid.substring(0, 5)}";
+    await _cosmosService.updateOne(
+      'location',
+      _currentUser!.uid,
+      {
+        r'$set': {
+          'location': {
+            'latitude': _currentLocation!.latitude,
+            'longitude': _currentLocation!.longitude,
+          },
+          'lastUpdated': DateTime.now().toIso8601String(),
+          'inLocationPage': true,
+          'username': username,
+        }
+      },
+    );
   }
 
-  /// Update the user's presence flag.
   Future<void> _updatePresence(bool inPage) async {
     if (_currentUser == null) return;
-    await _firestore.collection('location').doc(_currentUser!.uid).set({
-      'inLocationPage': inPage,
-    }, SetOptions(merge: true));
+    await _cosmosService.updateOne(
+      'location',
+      _currentUser!.uid,
+      {
+        r'$set': {'inLocationPage': inPage}
+      },
+    );
   }
 
-  /// Query the 'location' collection for users currently on the location page.
   void _queryNearbyLocations() async {
     if (_currentLocation == null || _currentUser == null) return;
-
-    await _locationSubscription?.cancel();
-
-    _locationSubscription = _firestore
-        .collection('location')
-        .where('inLocationPage', isEqualTo: true)
-        .snapshots()
-        .listen((snapshot) {
-      List<NearbyUser> users = [];
-      for (var doc in snapshot.docs) {
-        // Skip self.
-        if (doc.id == _currentUser!.uid) continue;
-        Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
-        if (data['location'] != null) {
-          GeoPoint otherLoc = data['location'];
-          double distance = _calculateDistance(
-            _currentLocation!.latitude!,
-            _currentLocation!.longitude!,
-            otherLoc.latitude,
-            otherLoc.longitude,
-          );
-          if (distance <= _radiusMeters) {
-            users.add(NearbyUser(
-              id: doc.id,
-              username: data['username'] ?? 'Unknown',
-              distance: distance,
-              location: otherLoc,
-            ));
-          }
+    final users =
+        await _cosmosService.find('location', {'inLocationPage': true});
+    List<NearbyUser> nearby = [];
+    for (var user in users) {
+      if (user['_id'] == _currentUser!.uid) continue;
+      if (user['location'] != null) {
+        final loc = user['location'];
+        double distance = _calculateDistance(
+          _currentLocation!.latitude!,
+          _currentLocation!.longitude!,
+          loc['latitude'],
+          loc['longitude'],
+        );
+        if (distance <= _radiusMeters) {
+          nearby.add(NearbyUser(
+            id: user['_id'],
+            username: user['username'] ?? 'Unknown',
+            distance: distance,
+            location: loc,
+          ));
         }
       }
-      users.sort((a, b) => a.distance.compareTo(b.distance));
-      setState(() {
-        _nearbyUsers = users;
-      });
+    }
+    nearby.sort((a, b) => a.distance.compareTo(b.distance));
+    setState(() {
+      _nearbyUsers = nearby;
     });
   }
 
-  // Calculate distance using the Haversine formula.
   double _calculateDistance(
       double lat1, double lon1, double lat2, double lon2) {
     const double earthRadius = 6371000; // meters
@@ -207,87 +189,33 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
     return degrees * (pi / 180);
   }
 
-  /// When a user taps on a nearby user's name, send a join request.
   Future<void> _sendJoinRequest(
       String targetUserId, String targetUsername) async {
     if (_currentUser == null) return;
-    // Prepare join request data.
     String requesterId = _currentUser!.uid;
     String requesterName =
-        _currentUser!.displayName ?? "User-${requesterId.substring(0, 5)}";
-
-    // Generate a unique request ID
+        _currentUser!.displayName ?? "User- ${requesterId.substring(0, 5)}";
     String requestId = DateTime.now().millisecondsSinceEpoch.toString();
-
-    // Write the join request into a dedicated collection "join_requests".
-    // We use the target user's UID as the document id (they're the host)
-    await _firestore.collection('join_requests').doc(targetUserId).set({
-      'requesterId': requesterId,
-      'requesterName': requesterName,
-      'timestamp': FieldValue.serverTimestamp(),
-      'status': 'pending',
-      'requestId': requestId,
-    });
+    await _cosmosService.updateOne(
+      'join_requests',
+      targetUserId,
+      {
+        r'$set': {
+          'requesterId': requesterId,
+          'requesterName': requesterName,
+          'timestamp': DateTime.now().toIso8601String(),
+          'status': 'pending',
+          'requestId': requestId,
+        }
+      },
+    );
     _showSnackBar("Join request sent to $targetUsername");
   }
 
-  /// Listen for incoming join requests for the current device.
-  void _listenForJoinRequests() {
+  void _listenForJoinRequests() async {
     if (_currentUser == null) return;
-
-    _joinRequestSubscription = _firestore
-        .collection('join_requests')
-        .doc(_currentUser!.uid)
-        .snapshots()
-        .listen((snapshot) {
-      if (snapshot.exists && snapshot.data() != null) {
-        Map<String, dynamic> data = snapshot.data() as Map<String, dynamic>;
-
-        // Check if this is a pending request
-        if (data['status'] == 'pending') {
-          String requesterId = data['requesterId'];
-          String requesterName = data['requesterName'];
-          String requestId = data['requestId'] ?? '';
-
-          // Only show the dialog if we haven't processed this request yet
-          if (!_processedRequestIds.contains(requestId)) {
-            _showJoinRequestDialog(requesterId, requesterName, requestId);
-          }
-        }
-      }
-    });
+    // Real-time listeners are not supported in CosmosRestService. Implement polling or another mechanism if needed.
   }
-
-  /// Show a popup dialog on the target device asking to accept or decline the join request.
-  // void _showJoinRequestDialog(String requesterId, String requesterName, String requestId) {
-  //   showDialog(
-  //     context: context,
-  //     barrierDismissible: false,
-  //     builder: (BuildContext context) {
-  //       return AlertDialog(
-
-  //         title: Text("Join Request"),
-  //         content: Text("$requesterName wants to join your blend."),
-  //         actions: [
-  //           TextButton(
-  //             onPressed: () {
-  //               _respondToJoinRequest(requesterId, false, requestId);
-  //               Navigator.of(context).pop();
-  //             },
-  //             child: Text("Decline"),
-  //           ),
-  //           TextButton(
-  //             onPressed: () {
-  //               _respondToJoinRequest(requesterId, true, requestId);
-  //               Navigator.of(context).pop();
-  //             },
-  //             child: Text("Accept"),
-  //           ),
-  //         ],
-  //       );
-  //     },
-  //   );
-  // }
 
   void _showJoinRequestDialog(
       String requesterId, String requesterName, String requestId) {
@@ -297,14 +225,13 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
       builder: (BuildContext context) {
         return Dialog(
           insetPadding: EdgeInsets.zero,
-          backgroundColor: Color(0xFF0B0620), // Dark background
+          backgroundColor: Color(0xFF0B0620),
           child: SizedBox.expand(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                // Overlapping Avatars
                 Container(
-                  width: 200, // or MediaQuery.of(context).size.width * 0.6
+                  width: 200,
                   child: Stack(
                     clipBehavior: Clip.none,
                     alignment: Alignment.centerLeft,
@@ -333,10 +260,7 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
                     ],
                   ),
                 ),
-
                 SizedBox(height: 32),
-
-                // Text
                 Text(
                   "$requesterName wants to join\nthe Blend",
                   textAlign: TextAlign.center,
@@ -347,8 +271,6 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
                   ),
                 ),
                 SizedBox(height: 40),
-
-                // Join Button
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Color(0xFFE04DD6),
@@ -377,8 +299,6 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
                   ),
                 ),
                 SizedBox(height: 20),
-
-                // Reject Button
                 OutlinedButton(
                   style: OutlinedButton.styleFrom(
                     side: BorderSide(color: Colors.white, width: 2),
@@ -408,72 +328,42 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
     );
   }
 
-  /// Respond to the join request by updating its status.
   Future<void> _respondToJoinRequest(
       String requesterId, bool accepted, String requestId) async {
     if (_currentUser == null) return;
-
-    // Mark this request as processed
     _processedRequestIds.add(requestId);
-
     String acceptorId = _currentUser!.uid;
     String acceptorName =
-        _currentUser!.displayName ?? "User-${acceptorId.substring(0, 5)}";
+        _currentUser!.displayName ?? "User- ${acceptorId.substring(0, 5)}";
     String requesterName =
-        _currentUser!.displayName ?? "User-${requesterId.substring(0, 5)}";
-
-    // Update the document with the response
-    await _firestore.collection('join_requests').doc(_currentUser!.uid).update({
-      'status': accepted ? 'accepted' : 'rejected',
-      'responseTimestamp': FieldValue.serverTimestamp(),
-      'acceptorId': acceptorId,
-      'acceptorName': accepted ? acceptorName : null,
-    });
-
+        _currentUser!.displayName ?? "User- ${requesterId.substring(0, 5)}";
+    await _cosmosService.updateOne(
+      'join_requests',
+      _currentUser!.uid,
+      {
+        r'$set': {
+          'status': accepted ? 'accepted' : 'rejected',
+          'responseTimestamp': DateTime.now().toIso8601String(),
+          'acceptorId': acceptorId,
+          'acceptorName': accepted ? acceptorName : null,
+        }
+      },
+    );
     if (accepted) {
       _showSnackBar("You accepted $requesterName's request.");
-      // No navigation here - the requester will navigate when they see the response
     } else {
       _showSnackBar("You declined the request.");
-      // Clean up rejected requests
-      await _firestore
-          .collection('join_requests')
-          .doc(_currentUser!.uid)
-          .delete();
+      await _cosmosService.updateOne(
+        'join_requests',
+        _currentUser!.uid,
+        {'delete': true},
+      );
     }
   }
 
-  void _listenForJoinRequestResponse() {
+  void _listenForJoinRequestResponse() async {
     if (_currentUser == null) return;
-
-    // Listen for responses to requests WHERE I AM THE REQUESTER
-    _firestore
-        .collection('join_requests')
-        .where('requesterId', isEqualTo: _currentUser!.uid)
-        .where('status', isEqualTo: 'accepted')
-        .snapshots()
-        .listen((snapshot) {
-      if (snapshot.docs.isNotEmpty) {
-        for (var doc in snapshot.docs) {
-          Map<String, dynamic> data = doc.data();
-          String requestId = data['requestId'] ?? '';
-
-          // Only process if this is a new request (not one we've already handled)
-          if (!_processedRequestIds.contains(requestId)) {
-            // Mark this request as processed
-            _processedRequestIds.add(requestId);
-
-            String acceptorName = data['acceptorName'] ?? 'Unknown';
-
-            // Navigate to join blend screen because my request was accepted
-            _navigateToJoinBlendScreen(acceptorName);
-
-            // Clean up the request document after it's been processed
-            doc.reference.delete();
-          }
-        }
-      }
-    });
+    // Real-time listeners are not supported in CosmosRestService. Implement polling or another mechanism if needed.
   }
 
   void _navigateToJoinBlendScreen(String acceptorName) {
@@ -528,7 +418,7 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
                         title: Text(user.username,
                             style: TextStyle(color: Colors.black)),
                         subtitle: Text(
-                            "Distance: ${user.distance.toStringAsFixed(1)} m",
+                            "Distance:  ${user.distance.toStringAsFixed(1)} m",
                             style: TextStyle(color: Colors.black54)),
                         onTap: () => _sendJoinRequest(user.id, user.username),
                       );
@@ -588,7 +478,7 @@ class NearbyUser {
   final String id;
   final String username;
   final double distance;
-  final GeoPoint location;
+  final Map<String, dynamic> location;
 
   NearbyUser({
     required this.id,

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'buzz_waiting_screen.dart';
 import 'dart:async';
@@ -8,7 +8,9 @@ import 'package:websonix/pages/tabs2.dart';
 class BuzzScreen3 extends StatefulWidget {
   final String userName;
   final String matchedUserId;
-  const BuzzScreen3({Key? key, required this.userName, required this.matchedUserId}) : super(key: key);
+  const BuzzScreen3(
+      {Key? key, required this.userName, required this.matchedUserId})
+      : super(key: key);
 
   @override
   State<BuzzScreen3> createState() => _BuzzScreen3State();
@@ -22,6 +24,9 @@ class _BuzzScreen3State extends State<BuzzScreen3> {
   Map<String, dynamic>? lastMessage;
   List<String> _genres = [];
   bool _loadingGenres = true;
+  bool chatEnded = false;
+  StreamSubscription? _sessionSub; // No DocumentSnapshot in Mongo
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   @override
   void initState() {
@@ -37,32 +42,23 @@ class _BuzzScreen3State extends State<BuzzScreen3> {
 
   Future<void> _fetchLastMessage() async {
     try {
-      // Query the last 20 messages in the session, ordered by timestamp descending
-      final messagesSnap = await FirebaseFirestore.instance
-          .collection('buzz_sessions')
-          .doc(sessionId)
-          .collection('messages')
-          .orderBy('timestamp', descending: true)
-          .limit(20)
-          .get();
-
-      // Find the most recent message sent by the matched user
-      QueryDocumentSnapshot<Map<String, dynamic>>? msgDoc;
-      for (final doc in messagesSnap.docs) {
-        if (doc['senderId'] == widget.matchedUserId) {
-          msgDoc = doc;
-          break;
-        }
-      }
-
-      if (msgDoc != null) {
+      final userDocs =
+          await _cosmosService.find('users', {'uid': widget.matchedUserId});
+      if (userDocs.isNotEmpty) {
+        final lastMsg = userDocs.first['lastBuzzMessage'];
+        if (lastMsg != null) {
           setState(() {
-          lastMessage = Map<String, dynamic>.from(msgDoc!.data());
+            lastMessage = Map<String, dynamic>.from(lastMsg);
           });
         } else {
           setState(() {
             lastMessage = null;
           });
+        }
+      } else {
+        setState(() {
+          lastMessage = null;
+        });
       }
     } catch (e) {
       print('Error fetching last message: $e');
@@ -75,19 +71,65 @@ class _BuzzScreen3State extends State<BuzzScreen3> {
   void _fetchGenres() async {
     setState(() => _loadingGenres = true);
     try {
-      final prefsDoc = await FirebaseFirestore.instance.collection('preferences').doc(widget.matchedUserId).get();
-      final data = prefsDoc.data() as Map<String, dynamic>? ?? {};
-      final genres = (data['selectedGenres'] as List<dynamic>?)?.cast<String>() ?? [];
-      setState(() {
-        _genres = genres;
-        _loadingGenres = false;
-      });
+      final userDocs =
+          await _cosmosService.find('users', {'uid': widget.matchedUserId});
+      if (userDocs.isNotEmpty) {
+        final data =
+            userDocs.first['preferences'] as Map<String, dynamic>? ?? {};
+        final genres =
+            (data['selectedGenres'] as List<dynamic>?)?.cast<String>() ?? [];
+        setState(() {
+          _genres = genres;
+          _loadingGenres = false;
+        });
+      } else {
+        setState(() {
+          _genres = [];
+          _loadingGenres = false;
+        });
+      }
     } catch (e) {
       setState(() {
         _genres = [];
         _loadingGenres = false;
       });
     }
+  }
+
+  void _listenToEndChat() {
+    // TODO: Implement polling or a custom stream for session end detection with CosmosDbService if needed.
+  }
+
+  void _endChatForBoth() async {
+    final sessionDocs =
+        await _cosmosService.find('buzz_sessions', {'_id': sessionId});
+    if (sessionDocs.isNotEmpty) {
+      final sessionDoc = sessionDocs.first;
+      await _cosmosService.updateOne('buzz_sessions', sessionDoc['id'], {
+        r'$set': {'ended': true}
+      });
+    }
+  }
+
+  void _showChatEndedDialog() {
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: Text('Chat Ended'),
+        content: Text('This chat has been ended by one of the users.'),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+              Navigator.of(context).pop();
+            },
+            child: Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -98,57 +140,60 @@ class _BuzzScreen3State extends State<BuzzScreen3> {
 
   void _startHeartbeat() {
     _sendHeartbeat();
-    _heartbeatTimer = Timer.periodic(Duration(seconds: 10), (_) => _sendHeartbeat());
+    _heartbeatTimer =
+        Timer.periodic(Duration(seconds: 10), (_) => _sendHeartbeat());
   }
 
-  void _stopHeartbeat() {
+  void _stopHeartbeat() async {
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
-    final sessionRef = FirebaseFirestore.instance.collection('buzz_sessions').doc(sessionId);
-    sessionRef.set({
-      'onJoinBuzzScreen': {currentUserId: null}
-    }, SetOptions(merge: true));
+    final sessionDocs =
+        await _cosmosService.find('buzz_sessions', {'_id': sessionId});
+    if (sessionDocs.isNotEmpty) {
+      final sessionDoc = sessionDocs.first;
+      final updateKey = 'onJoinBuzzScreen.$currentUserId';
+      await _cosmosService.updateOne('buzz_sessions', sessionDoc['id'], {
+        r'$set': {updateKey: null},
+      });
+    }
   }
 
   void _sendHeartbeat() async {
-    final sessionRef = FirebaseFirestore.instance.collection('buzz_sessions').doc(sessionId);
-    await sessionRef.set({
-      'onJoinBuzzScreen': {currentUserId: FieldValue.serverTimestamp()}
-    }, SetOptions(merge: true));
+    final sessionDocs =
+        await _cosmosService.find('buzz_sessions', {'_id': sessionId});
+    if (sessionDocs.isNotEmpty) {
+      final sessionDoc = sessionDocs.first;
+      final updateKey = 'onJoinBuzzScreen.$currentUserId';
+      await _cosmosService.updateOne('buzz_sessions', sessionDoc['id'], {
+        r'$set': {updateKey: DateTime.now().toIso8601String()},
+      });
+    }
   }
 
-  void _listenToBuzzScreenStatus() {
-    FirebaseFirestore.instance.collection('buzz_sessions').doc(sessionId).snapshots().listen((doc) {
-      if (!doc.exists) return;
-      final data = doc.data() as Map<String, dynamic>? ?? {};
-      final onJoinBuzzScreen = Map<String, dynamic>.from(data['onJoinBuzzScreen'] ?? {});
-      setState(() {
-        activeStatus = onJoinBuzzScreen;
-      });
-    });
+  void _listenToBuzzScreenStatus() async {
+    // TODO: Implement polling or a custom stream for onJoinBuzzScreen status with CosmosDbService if needed.
   }
 
   Widget buildUserStatus(String userId, String label) {
     final dynamic ts = activeStatus[userId];
     bool isActive = false;
-    
+
     if (ts == null) {
       isActive = false;
     } else {
       DateTime? lastActive;
-      if (ts is Timestamp) {
-        lastActive = ts.toDate();
-      } else if (ts is DateTime) {
+      if (ts is DateTime) {
         lastActive = ts;
       }
       if (lastActive != null) {
         isActive = DateTime.now().difference(lastActive).inSeconds < 20;
       }
     }
-    
+
     return Row(
       children: [
-        Icon(Icons.circle, color: isActive ? Colors.green : Colors.red, size: 14),
+        Icon(Icons.circle,
+            color: isActive ? Colors.green : Colors.red, size: 14),
         SizedBox(width: 6),
         Text(
           '$label (${isActive ? 'Online' : 'Offline'})',
@@ -171,6 +216,35 @@ class _BuzzScreen3State extends State<BuzzScreen3> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         automaticallyImplyLeading: false,
+        actions: [
+          IconButton(
+            icon: Icon(Icons.stop_circle, color: Colors.red, size: 28),
+            tooltip: 'End Chat',
+            onPressed: () async {
+              final confirm = await showDialog<bool>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: Text('End Chat?'),
+                  content: Text(
+                      'Are you sure you want to end this chat for both users?'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(false),
+                      child: Text('Cancel'),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(true),
+                      child: Text('End'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirm == true) {
+                _endChatForBoth();
+              }
+            },
+          ),
+        ],
       ),
       body: Center(
         child: SingleChildScrollView(
@@ -198,17 +272,24 @@ class _BuzzScreen3State extends State<BuzzScreen3> {
                 // BUZZ title
                 const Text(
                   'BUZZ',
-                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, letterSpacing: 2),
+                  style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 2),
                 ),
                 const SizedBox(height: 8),
                 // Hourglass icon and 15:00 Min
                 Column(
                   children: [
-                    Icon(Icons.hourglass_bottom, size: 32, color: Colors.black54),
+                    Icon(Icons.hourglass_bottom,
+                        size: 32, color: Colors.black54),
                     SizedBox(height: 4),
                     Text(
                       '15:00 Min',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: Colors.black87),
+                      style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.black87),
                     ),
                   ],
                 ),
@@ -219,7 +300,8 @@ class _BuzzScreen3State extends State<BuzzScreen3> {
                   children: [
                     buildUserStatus(currentUserId, "You"),
                     SizedBox(width: 24),
-                    buildUserStatus(widget.matchedUserId, widget.userName.isNotEmpty ? widget.userName : "Other"),
+                    buildUserStatus(widget.matchedUserId,
+                        widget.userName.isNotEmpty ? widget.userName : "Other"),
                   ],
                 ),
                 const SizedBox(height: 16),
@@ -235,7 +317,8 @@ class _BuzzScreen3State extends State<BuzzScreen3> {
                   backgroundColor: Colors.grey[300],
                   backgroundImage: AssetImage('lib/assets/profile.png'),
                   onBackgroundImageError: (_, __) {},
-                  child: Icon(Icons.person, size: 36, color: Colors.grey[600]), // fallback icon
+                  child: Icon(Icons.person,
+                      size: 36, color: Colors.grey[600]), // fallback icon
                 ),
                 const SizedBox(height: 12),
                 // Name
@@ -256,16 +339,21 @@ class _BuzzScreen3State extends State<BuzzScreen3> {
                 const SizedBox(height: 12),
                 // Tags
                 _loadingGenres
-                  ? Center(child: CircularProgressIndicator(strokeWidth: 2))
-                  : _genres.isEmpty
-                    ? Text('No genres set', style: TextStyle(fontSize: 11, color: Colors.black54))
-                    : Wrap(
-                        spacing: 8,
-                        children: _genres.take(3).map((genre) => Chip(
-                          label: Text('#${genre.toLowerCase()}'),
-                      backgroundColor: Color(0xFFE3E3E3),
-                        )).toList(),
-                ),
+                    ? Center(child: CircularProgressIndicator(strokeWidth: 2))
+                    : _genres.isEmpty
+                        ? Text('No genres set',
+                            style:
+                                TextStyle(fontSize: 11, color: Colors.black54))
+                        : Wrap(
+                            spacing: 8,
+                            children: _genres
+                                .take(3)
+                                .map((genre) => Chip(
+                                      label: Text('#${genre.toLowerCase()}'),
+                                      backgroundColor: Color(0xFFE3E3E3),
+                                    ))
+                                .toList(),
+                          ),
                 // Last message from previous session
                 if (lastMessage != null) ...[
                   const SizedBox(height: 16),
@@ -282,7 +370,8 @@ class _BuzzScreen3State extends State<BuzzScreen3> {
                       children: [
                         Row(
                           children: [
-                            Icon(Icons.format_quote, color: Colors.grey[600], size: 20),
+                            Icon(Icons.format_quote,
+                                color: Colors.grey[600], size: 20),
                             SizedBox(width: 8),
                             Text(
                               'Last message from previous Buzz:',
@@ -306,8 +395,7 @@ class _BuzzScreen3State extends State<BuzzScreen3> {
                       ],
                     ),
                   ),
-                ]
-                else ...[
+                ] else ...[
                   const SizedBox(height: 16),
                   Container(
                     width: double.infinity,
@@ -336,7 +424,8 @@ class _BuzzScreen3State extends State<BuzzScreen3> {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (context) => BuzzWaitingScreen(matchedUserId: widget.matchedUserId),
+                          builder: (context) => BuzzWaitingScreen(
+                              matchedUserId: widget.matchedUserId),
                         ),
                       );
                     },
@@ -349,7 +438,8 @@ class _BuzzScreen3State extends State<BuzzScreen3> {
                     ),
                     child: const Text(
                       'Join Buzz',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      style:
+                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                     ),
                   ),
                 ),

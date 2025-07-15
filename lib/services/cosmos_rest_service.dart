@@ -1,0 +1,220 @@
+import 'dart:io';
+import 'dart:convert';
+import 'dart:async';
+import 'package:crypto/crypto.dart';
+import 'package:hex/hex.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+
+class CosmosRestService {
+  final String masterKey;
+  final String baseUrl;
+
+  CosmosRestService({String? masterKey, String? baseUrl})
+      : masterKey = masterKey ?? dotenv.env['COSMOSDB_PRIMARY_KEY']!,
+        baseUrl =
+            _normalizeBaseUrl(baseUrl ?? dotenv.env['COSMOSDB_BASE_URL']!);
+
+  static String _normalizeBaseUrl(String url) {
+    if (url.startsWith('http')) return url;
+    // If it's just the account name, convert to full URL
+    return 'https://$url.documents.azure.com:443/';
+  }
+
+  Future<dynamic> queryCosmos(
+      {required String url,
+      required String method,
+      Map<String, dynamic>? body}) async {
+    String auth;
+    method = method.trim(); // GET, POST, PUT, DEL
+    url = url.trim();
+    String utcString = HttpDate.format(DateTime.now().toUtc());
+
+    String strippedurl =
+        url.replaceAllMapped(RegExp(r'^https?://[^/]+/'), (match) {
+      return '/';
+    });
+    List strippedparts = strippedurl.split('/');
+    int truestrippedcount = strippedparts.length - 1;
+
+    String? resourceId;
+    String? resType;
+
+    if (truestrippedcount % 2 != 0) {
+      resType = strippedparts[truestrippedcount];
+      if (truestrippedcount > 1) {
+        int lastPart = strippedurl.lastIndexOf('/');
+        resourceId = strippedurl.substring(1, lastPart);
+      }
+    } else {
+      resType = strippedparts[truestrippedcount - 1];
+      strippedurl = strippedurl.substring(1);
+      resourceId = strippedurl;
+    }
+
+    String verb = method.toLowerCase();
+    String date = utcString.toLowerCase();
+    Base64Codec base64 = const Base64Codec();
+    var key = base64.decode(masterKey);
+    String text = (verb).toLowerCase() +
+        '\n' +
+        (resType ?? '').toLowerCase() +
+        '\n' +
+        (resourceId ?? '') +
+        '\n' +
+        (date) +
+        '\n' +
+        '' +
+        '\n';
+    var hmacSha256 = Hmac(sha256, key);
+    List<int> utf8Text = utf8.encode(text);
+    var hashSignature = hmacSha256.convert(utf8Text);
+    String base64Bits = base64.encode(hashSignature.bytes);
+    var masterToken = "master";
+    var tokenVersion = "1.0";
+    auth = Uri.encodeComponent(
+        'type=' + masterToken + '&ver=' + tokenVersion + '&sig=' + base64Bits);
+
+    Map<String, String> headers = {
+      'Accept': 'application/json',
+      'x-ms-version': '2020-07-15',
+      'Authorization': auth,
+      'x-ms-date': utcString,
+      'x-ms-documentdb-isquery': 'true',
+      'Content-Type': 'application/query+json',
+      'x-ms-documentdb-query-enablecrosspartition': 'true',
+    };
+
+    Future<String> readResponse(HttpClientResponse response) {
+      final completer = Completer<String>();
+      final contents = StringBuffer();
+      response.transform(utf8.decoder).listen((data) {
+        contents.write(data);
+      }, onDone: () => completer.complete(contents.toString()));
+      return completer.future;
+    }
+
+    HttpClientRequest request;
+    HttpClient httpClient = HttpClient();
+    if (method == 'GET') {
+      request = await httpClient.getUrl(Uri.parse(url));
+    } else if (method == 'POST') {
+      request = await httpClient.postUrl(Uri.parse(url));
+    } else if (method == 'PUT') {
+      request = await httpClient.putUrl(Uri.parse(url));
+    } else if (method == 'DEL') {
+      request = await httpClient.deleteUrl(Uri.parse(url));
+    } else {
+      throw Exception('Unsupported HTTP method: $method');
+    }
+    headers.forEach((key, value) {
+      request.headers.set(key, value);
+    });
+    if (body != null) {
+      request.add(utf8.encode(json.encode(body)));
+    }
+    HttpClientResponse aresponse = await request.close();
+    httpClient.close();
+    String aresponseString = await readResponse(aresponse);
+    return jsonDecode(aresponseString);
+  }
+
+  // Helper methods for common operations
+  Future<Map<String, dynamic>> insertOne(
+      String collection, Map<String, dynamic> document) async {
+    final url =
+        '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs';
+    final result = await queryCosmos(url: url, method: 'POST', body: document);
+    return result as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>?> findOne(String collection, String id) async {
+    final url =
+        '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs/$id';
+    try {
+      final result = await queryCosmos(url: url, method: 'GET');
+      return result as Map<String, dynamic>;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> find(String collection,
+      [Map<String, dynamic>? query]) async {
+    String sqlQuery = 'SELECT * FROM c';
+    if (query != null && query.isNotEmpty) {
+      final conditions =
+          query.entries.map((e) => "c.${e.key} = '${e.value}'").join(' AND ');
+      sqlQuery += ' WHERE $conditions';
+    }
+
+    final url =
+        '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs';
+    final body = {'query': sqlQuery, 'parameters': []};
+
+    final result = await queryCosmos(url: url, method: 'POST', body: body);
+    final documents = result['Documents'] as List? ?? [];
+    return documents.cast<Map<String, dynamic>>();
+  }
+
+  Future<void> updateOne(
+      String collection, String id, Map<String, dynamic> updateData) async {
+    // First get the current document
+    final currentDoc = await findOne(collection, id);
+    if (currentDoc == null) {
+      throw Exception('Document not found');
+    }
+
+    // Apply updates
+    Map<String, dynamic> updatedDoc = Map.from(currentDoc);
+    for (var entry in updateData.entries) {
+      if (entry.key.startsWith(r'$')) {
+        // Handle MongoDB-style operators
+        switch (entry.key) {
+          case r'$inc':
+            final incData = entry.value as Map<String, dynamic>;
+            for (var incEntry in incData.entries) {
+              updatedDoc[incEntry.key] =
+                  (updatedDoc[incEntry.key] ?? 0) + incEntry.value;
+            }
+            break;
+          case r'$set':
+            final setData = entry.value as Map<String, dynamic>;
+            updatedDoc.addAll(setData);
+            break;
+          case r'$push':
+            final pushData = entry.value as Map<String, dynamic>;
+            for (var pushEntry in pushData.entries) {
+              if (updatedDoc[pushEntry.key] == null) {
+                updatedDoc[pushEntry.key] = [];
+              }
+              (updatedDoc[pushEntry.key] as List).add(pushEntry.value);
+            }
+            break;
+          case r'$pull':
+            final pullData = entry.value as Map<String, dynamic>;
+            for (var pullEntry in pullData.entries) {
+              if (updatedDoc[pullEntry.key] != null) {
+                (updatedDoc[pullEntry.key] as List).removeWhere((item) =>
+                    item is Map &&
+                    item[pullEntry.value.keys.first] ==
+                        pullEntry.value.values.first);
+              }
+            }
+            break;
+        }
+      } else {
+        updatedDoc[entry.key] = entry.value;
+      }
+    }
+
+    final url =
+        '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs/$id';
+    await queryCosmos(url: url, method: 'PUT', body: updatedDoc);
+  }
+
+  Future<void> deleteOne(String collection, String id) async {
+    final url =
+        '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs/$id';
+    await queryCosmos(url: url, method: 'DEL');
+  }
+}

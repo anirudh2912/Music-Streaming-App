@@ -1,9 +1,9 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/reward/reward.common.dart';
 import 'package:websonix/pages/reward/reward.superfan.dart';
 import 'package:websonix/pages/reward/shops_screen.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class RewardPage extends StatefulWidget {
   const RewardPage({super.key});
@@ -59,20 +59,33 @@ class _RewardPageState extends State<RewardPage> {
                     height: 20,
                   ),
                   SizedBox(width: 4),
-                  StreamBuilder<DocumentSnapshot>(
-                    stream: FirebaseFirestore.instance
-                        .collection('coins')
-                        .doc(user!.email)
-                        .snapshots(),
+                  FutureBuilder<Map<String, dynamic>?>(
+                    future: (() async {
+                      final cosmos = CosmosRestService();
+                      final result = await cosmos.queryCosmos(
+                        url: '/coins/${Uri.encodeComponent(user!.email!)}',
+                        method: 'GET',
+                      );
+                      if (result is Map<String, dynamic>?) {
+                        return result;
+                      } else if (result is Map<String, dynamic>) {
+                        return result;
+                      } else if (result is List && result.isNotEmpty) {
+                        return Map<String, dynamic>.from(result.first);
+                      }
+                      return null;
+                    })(),
                     builder: (context, snapshot) {
-                      if (!snapshot.hasData || !snapshot.data!.exists) {
+                      if (!snapshot.hasData || snapshot.data == null) {
                         return Text("0",
                             style: TextStyle(
                                 fontWeight: FontWeight.w600, fontSize: 15));
                       }
-
-                      int coins = snapshot.data!.get('coins') ?? 0;
-
+                      int coins = 0;
+                      if (snapshot.data is Map<String, dynamic> &&
+                          snapshot.data!.containsKey('coins')) {
+                        coins = snapshot.data!['coins'] ?? 0;
+                      }
                       return Text(
                         "$coins",
                         style: TextStyle(
@@ -91,32 +104,45 @@ class _RewardPageState extends State<RewardPage> {
                   //   color: Colors.deepOrange,
                   //   size: 20,
                   // ),
-                  Image.asset('lib/assets/coin2.png', height: 20,),
+                  Image.asset(
+                    'lib/assets/coin2.png',
+                    height: 20,
+                  ),
                   SizedBox(width: 4),
                   // Fetching the user's document to get the uid
-StreamBuilder<DocumentSnapshot>(
-  stream: FirebaseFirestore.instance
-      .collection('users')
-      .doc(user!.uid) // Change from email to uid
-      .snapshots(),
-  builder: (context, userSnapshot) {
-    if (!userSnapshot.hasData || !userSnapshot.data!.exists) {
-      return Text("0",
-          style: TextStyle(
-              fontWeight: FontWeight.w600, fontSize: 15));
-    }
-
-    // Get the exclusive_coins directly from the user's document
-    int exclusiveCoins =
-        userSnapshot.data!.get('exclusive_coins') ?? 0;
-
-    return Text(
-      "$exclusiveCoins",
-      style: TextStyle(
-          fontWeight: FontWeight.w600, fontSize: 15),
-    );
-  },
-)
+                  FutureBuilder<Map<String, dynamic>?>(
+                    future: (() async {
+                      final cosmos = CosmosRestService();
+                      final result = await cosmos.queryCosmos(
+                        url: '/users?uid=${user!.uid}',
+                        method: 'GET',
+                      );
+                      if (result is List && result.isNotEmpty) {
+                        return Map<String, dynamic>.from(result.first);
+                      } else if (result is Map<String, dynamic>) {
+                        return result;
+                      }
+                      return null;
+                    })(),
+                    builder: (context, userSnapshot) {
+                      if (!userSnapshot.hasData || userSnapshot.data == null) {
+                        return Text("0",
+                            style: TextStyle(
+                                fontWeight: FontWeight.w600, fontSize: 15));
+                      }
+                      final userData = userSnapshot.data;
+                      int exclusiveCoins = 0;
+                      if (userData is Map<String, dynamic> &&
+                          userData.containsKey('exclusive_coins')) {
+                        exclusiveCoins = userData['exclusive_coins'] ?? 0;
+                      }
+                      return Text(
+                        "$exclusiveCoins",
+                        style: TextStyle(
+                            fontWeight: FontWeight.w600, fontSize: 15),
+                      );
+                    },
+                  ),
                 ],
               ),
             ),

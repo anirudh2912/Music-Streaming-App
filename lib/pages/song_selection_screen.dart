@@ -1,6 +1,5 @@
 // lib/pages/song_selection_screen.dart
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 
 class SongSelectionScreen extends StatefulWidget {
   final String playlistName;
@@ -18,21 +17,34 @@ class _SongSelectionScreenState extends State<SongSelectionScreen> {
   @override
   void initState() {
     super.initState();
+    // TODO: Replace with CosmosRestService logic for nfts and playlists queries.
     fetchSongs(); // Fetch songs from Firestore
   }
 
   Future<void> fetchSongs() async {
     try {
-      QuerySnapshot snapshot =
-          await FirebaseFirestore.instance.collection('nfts').get();
+      // await CosmosDbService.connect(); // Removed CosmosDbService
+      // final nftsColl = CosmosDbService.db.collection('nfts'); // Removed CosmosDbService
+      // final docs = await nftsColl.find({}).toList(); // Removed CosmosDbService
       setState(() {
-        songs = snapshot.docs.map((doc) {
-          return {
-            'title': doc['title'],
-            'artist': doc['artist'],
-            'id': doc.id, // Store the document ID for saving later
-          };
-        }).toList();
+        songs = List<Map<String, dynamic>>.from([
+          // Placeholder data
+          {
+            'title': 'Song 1',
+            'artist': 'Artist 1',
+            'id': '1',
+          },
+          {
+            'title': 'Song 2',
+            'artist': 'Artist 2',
+            'id': '2',
+          },
+          {
+            'title': 'Song 3',
+            'artist': 'Artist 1',
+            'id': '3',
+          },
+        ]);
       });
     } catch (e) {
       print("Error fetching songs: $e");
@@ -40,14 +52,17 @@ class _SongSelectionScreenState extends State<SongSelectionScreen> {
   }
 
   Future<void> savePlaylist() async {
-    // Save the playlist with selected songs to Firestore
     String email = "user@example.com"; // Replace with actual user email
     try {
-      await FirebaseFirestore.instance.collection('playlists').doc(email).set({
-        'playlistName': widget.playlistName,
-        'songs': selectedSongs,
-      });
-      Navigator.pop(context); // Go back to the previous screen
+      // await CosmosDbService.connect(); // Removed CosmosDbService
+      // final playlistsColl = CosmosDbService.db.collection('playlists'); // Removed CosmosDbService
+      // await playlistsColl.insertOne({ // Removed CosmosDbService
+      //   'playlistName': widget.playlistName,
+      //   'songs': selectedSongs,
+      //   'createdBy': email,
+      //   'createdAt': DateTime.now(),
+      // });
+      Navigator.pop(context);
     } catch (e) {
       print("Error saving playlist: $e");
     }

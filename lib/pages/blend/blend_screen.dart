@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:websonix/components/profile_avatar.dart';
 import 'package:websonix/pages/blend/join_blend_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class BlendScreen extends StatefulWidget {
   const BlendScreen({super.key});
@@ -30,12 +30,10 @@ class _BlendScreenState extends State<BlendScreen> {
   void _prepareInviteLink() {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
-      FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .get()
-          .then((doc) {
-        if (doc.exists && doc.data()!.containsKey('username')) {
+      final cosmos = CosmosRestService();
+      cosmos.find('users', {'_id': user.uid}).then((docs) {
+        final doc = docs.isNotEmpty ? docs.first : null;
+        if (doc != null && doc.containsKey('username')) {
           String username = doc['username'];
           _inviteLink = 'https://websonix.world/joinblend?username=$username';
           setState(() {}); // Store the link for later use
@@ -59,15 +57,14 @@ class _BlendScreenState extends State<BlendScreen> {
         );
 
         // Get username and show dialog when ready
-        FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .get()
-            .then((doc) {
-          if (doc.exists && doc.data()!.containsKey('username')) {
+        final cosmos = CosmosRestService();
+        cosmos.find('users', {'_id': user.uid}).then((docs) {
+          final doc = docs.isNotEmpty ? docs.first : null;
+          if (doc != null && doc.containsKey('username')) {
             String username = doc['username'];
             setState(() {
-              _inviteLink = 'https://websonix.world/joinblend?username=$username';
+              _inviteLink =
+                  'https://websonix.world/joinblend?username=$username';
             });
             // Now show the dialog with the link
             _displayInviteLinkDialog(context);
@@ -318,15 +315,14 @@ class _BlendScreenState extends State<BlendScreen> {
       // Prepare link and share when ready
       final user = FirebaseAuth.instance.currentUser;
       if (user != null) {
-        FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .get()
-            .then((doc) {
-          if (doc.exists && doc.data()!.containsKey('username')) {
+        final cosmos = CosmosRestService();
+        cosmos.find('users', {'_id': user.uid}).then((docs) {
+          final doc = docs.isNotEmpty ? docs.first : null;
+          if (doc != null && doc.containsKey('username')) {
             String username = doc['username'];
             setState(() {
-              _inviteLink = 'https://websonix.world/joinblend?username=$username';
+              _inviteLink =
+                  'https://websonix.world/joinblend?username=$username';
             });
             // Now share the prepared link
             _shareInviteLink();
@@ -351,14 +347,13 @@ class _BlendScreenState extends State<BlendScreen> {
   void _generateInviteLink(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
-      FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .get()
-          .then((doc) {
-        if (doc.exists) {
+      final cosmos = CosmosRestService();
+      cosmos.find('users', {'_id': user.uid}).then((docs) {
+        final doc = docs.isNotEmpty ? docs.first : null;
+        if (doc != null) {
           String username = doc['username'];
-          final inviteLink = 'https://websonix.world/joinblend?username=$username';
+          final inviteLink =
+              'https://websonix.world/joinblend?username=$username';
 
           // Show dialog instead of directly copying to clipboard
           showDialog(

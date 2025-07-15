@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart';
 import 'package:websonix/pages/voicechat.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class WaitingScreen extends StatefulWidget {
   final String roomId;
@@ -26,6 +26,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
   final currentUser = FirebaseAuth.instance.currentUser;
   bool _isNavigated = false;
   bool _autoJoinCalled = false;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   @override
   Widget build(BuildContext context) {
@@ -43,11 +44,8 @@ class _WaitingScreenState extends State<WaitingScreen> {
           ),
         ],
       ),
-      body: StreamBuilder<DocumentSnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('voice_chat_rooms')
-            .doc(widget.roomId)
-            .snapshots(),
+      body: FutureBuilder<Map<String, dynamic>?>(
+        future: _fetchRoomData(),
         builder: (context, snapshot) {
           if (!snapshot.hasData) {
             return const Center(
@@ -55,7 +53,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
               valueColor: AlwaysStoppedAnimation<Color>(Colors.deepPurple),
             ));
           }
-          final data = snapshot.data!.data() as Map<String, dynamic>?;
+          final data = snapshot.data;
 
           // Retrieve waiting and approved lists.
           final List<dynamic> waitingParticipants =
@@ -75,7 +73,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
             _isNavigated = true; // Set flag to prevent multiple navigations
 
             // Wait for the UI to update, then navigate
-            Future.delayed(Duration(milliseconds: 500), () {
+            Future.delayed(Duration(milliseconds: 500), () async {
               // Create Stream client and call instance
               final client = StreamVideo.instance;
               final call = client.makeCall(
@@ -91,47 +89,45 @@ class _WaitingScreenState extends State<WaitingScreen> {
               );
 
               // Join the call and navigate to VoiceChatView
-              call.join().then((result) async {
-                if (result.isSuccess) {
-                  try {
-                    final doc = await FirebaseFirestore.instance
-                                .collection('voice_chat_rooms')
-                                .doc(widget.roomId)
-                                .get();                         
+              final result = await call.join();
+              if (result.isSuccess) {
+                try {
+                  final doc = await _cosmosService
+                      .find('voice_chat_rooms', {'_id': widget.roomId});
 
-                    List<Map<String, dynamic>> joinedParticipants = [];
+                  List<Map<String, dynamic>> joinedParticipants = [];
 
-                    if (doc.exists && doc.data()?['joinedParticipants'] != null) {
-                      joinedParticipants = List<Map<String, dynamic>>.from(
-                        doc.data()!['joinedParticipants'],
-                      );
-                    }
-                    // Navigate with the fetched participants
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => VoiceChatView(
-                          call: call,
-                          roomId: widget.roomId,
-                          roomName: widget.roomName,
-                          isCreator: false,
-                          accessType: widget.accessType,
-                          joinedParticipants: joinedParticipants,
-                        ),
-                      ),
+                  if (doc.isNotEmpty &&
+                      doc.first['joinedParticipants'] != null) {
+                    joinedParticipants = List<Map<String, dynamic>>.from(
+                      doc.first['joinedParticipants'],
                     );
-                  } catch (e) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Error fetching participants: $e')),
-                    );    
-                  }                  
-                } else {
+                  }
+                  // Navigate with the fetched participants
+                  Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => VoiceChatView(
+                        call: call,
+                        roomId: widget.roomId,
+                        roomName: widget.roomName,
+                        isCreator: false,
+                        accessType: widget.accessType,
+                        joinedParticipants: joinedParticipants,
+                      ),
+                    ),
+                  );
+                } catch (e) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                        content: Text('Failed to join: ${result.toString()}')),
+                    SnackBar(content: Text('Error fetching participants: $e')),
                   );
                 }
-              });
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                      content: Text('Failed to join:  {result.toString()}')),
+                );
+              }
             });
           }
 
@@ -184,23 +180,31 @@ class _WaitingScreenState extends State<WaitingScreen> {
     );
   }
 
+  Future<Map<String, dynamic>?> _fetchRoomData() async {
+    final docs =
+        await _cosmosService.find('voice_chat_rooms', {'_id': widget.roomId});
+    if (docs.isEmpty) return null;
+    return Map<String, dynamic>.from(docs.first);
+  }
+
   /// Called when the user taps the cancel button.
   void _cancelJoinRequest() async {
     if (currentUser == null) return;
     try {
       debugPrint("Cancelled joining request");
-      await FirebaseFirestore.instance
-          .collection('voice_chat_rooms')
-          .doc(widget.roomId)
-          .update({
-        'waitingParticipants': FieldValue.arrayRemove([
-          {
-            'uid': currentUser!.uid,
-            'name': currentUser!.displayName ?? 'Anonymous',
-            'avatarIndex': widget.avatarIndex
+      await _cosmosService.updateOne(
+        'voice_chat_rooms',
+        widget.roomId,
+        {
+          r'$pull': {
+            'waitingParticipants': {
+              'uid': currentUser!.uid,
+              'name': currentUser!.displayName ?? 'Anonymous',
+              'avatarIndex': widget.avatarIndex
+            }
           }
-        ]),
-      });
+        },
+      );
       Navigator.of(context).pop();
     } catch (e) {
       ScaffoldMessenger.of(context)
@@ -209,54 +213,49 @@ class _WaitingScreenState extends State<WaitingScreen> {
   }
 
   Future<void> _approveParticipant(Map<String, dynamic> participant) async {
-    final roomRef = FirebaseFirestore.instance
-        .collection('voice_chat_rooms')
-        .doc(widget.roomId);
     try {
-      // Update Firestore to remove from waiting and add to joined
       debugPrint("Participant : $participant");
-      await roomRef.update({
-        'waitingParticipants': FieldValue.arrayRemove([participant]),
-        'joinedParticipants': FieldValue.arrayUnion([participant]),
-        'participants': FieldValue.arrayUnion([participant]),
-        'participantCount': FieldValue.increment(1),
-      });
-
-      final roomSnapshot = await roomRef.get();
-      final joinedParticipants = List<Map<String, dynamic>>.from(
-        roomSnapshot.data()?['joinedParticipants'] ?? [],
+      await _cosmosService.updateOne(
+        'voice_chat_rooms',
+        widget.roomId,
+        {
+          r'$pull': {'waitingParticipants': participant},
+          r'$addToSet': {
+            'joinedParticipants': participant,
+            'participants': participant
+          },
+          r'$inc': {'participantCount': 1},
+        },
       );
-
-      // Create a call instance for the approved participant
+      final roomDocs =
+          await _cosmosService.find('voice_chat_rooms', {'_id': widget.roomId});
+      final joinedParticipants =
+          roomDocs.isNotEmpty && roomDocs.first['joinedParticipants'] != null
+              ? List<Map<String, dynamic>>.from(
+                  roomDocs.first['joinedParticipants'])
+              : <Map<String, dynamic>>[];
       final client = StreamVideo.instance;
       final call = client.makeCall(
         callType: StreamCallType.audioRoom(),
         id: widget.roomId,
       );
-
-      // Set call options
       call.connectOptions = CallConnectOptions(
         camera: TrackOption.disabled(),
         microphone: TrackOption.enabled(),
         screenShare: TrackOption.disabled(),
       );
-
-      // Join the call for the approved participant
       final joinResult = await call.join();
       if (joinResult.isSuccess) {
-        // Navigate to the VoiceChatView for the approved participant
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
-            builder: (context) => VoiceChatView(
-              call: call,
-              roomId: widget.roomId,
-              roomName: widget.roomName,
-              isCreator: false,
-              accessType: widget.accessType,
-              joinedParticipants: joinedParticipants
-            )
-          ),
+              builder: (context) => VoiceChatView(
+                  call: call,
+                  roomId: widget.roomId,
+                  roomName: widget.roomName,
+                  isCreator: false,
+                  accessType: widget.accessType,
+                  joinedParticipants: joinedParticipants)),
         );
         ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Approved ${participant['name']}')));
@@ -273,13 +272,14 @@ class _WaitingScreenState extends State<WaitingScreen> {
 
   // Reject a waiting participant
   Future<void> _rejectParticipant(Map<String, dynamic> participant) async {
-    final roomRef = FirebaseFirestore.instance
-        .collection('voice_chat_rooms')
-        .doc(widget.roomId);
     try {
-      await roomRef.update({
-        'waitingParticipants': FieldValue.arrayRemove([participant]),
-      });
+      await _cosmosService.updateOne(
+        'voice_chat_rooms',
+        widget.roomId,
+        {
+          r'$pull': {'waitingParticipants': participant},
+        },
+      );
       ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Rejected ${participant['name']}')));
     } catch (e) {
@@ -289,11 +289,9 @@ class _WaitingScreenState extends State<WaitingScreen> {
   }
 
   void _showWaitingParticipants() async {
-    final roomDoc = await FirebaseFirestore.instance
-        .collection('voice_chat_rooms')
-        .doc(widget.roomId)
-        .get();
-    final data = roomDoc.data();
+    final roomDocs =
+        await _cosmosService.find('voice_chat_rooms', {'_id': widget.roomId});
+    final data = roomDocs.isNotEmpty ? roomDocs.first : null;
     final waitingParticipants =
         data?['waitingParticipants'] as List<dynamic>? ?? [];
 

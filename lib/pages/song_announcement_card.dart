@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class SongAnnouncementCard extends StatefulWidget {
   final Map<String, dynamic> artistData;
@@ -15,13 +15,8 @@ class _SongAnnouncementCardState extends State<SongAnnouncementCard> {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('announcements')
-          .where('username', isEqualTo: widget.artistData['username'])
-          .orderBy('timestamp', descending: true)
-          .limit(1)
-          .snapshots(),
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: _fetchLatestAnnouncement(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return Center(child: CircularProgressIndicator());
@@ -29,21 +24,20 @@ class _SongAnnouncementCardState extends State<SongAnnouncementCard> {
         if (snapshot.hasError) {
           return Center(child: Text('Error fetching announcements'));
         }
-
-        final announcements = snapshot.data?.docs ?? [];
+        final announcements = snapshot.data ?? [];
         final announcementData = announcements.isNotEmpty
-            ? announcements.first.data() as Map<String, dynamic>
+            ? announcements.first
             : {
                 'title': 'New Song is releasing Soon',
                 'imageUrl': 'lib/assets/dragons.jpg',
-                'timestamp': Timestamp.now(),
+                'timestamp': DateTime.now(),
                 'comments': []
               };
-
         return Card(
           clipBehavior: Clip.antiAlias,
           color: const Color(0xFF25114D),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           child: Column(
             children: [
               Padding(
@@ -118,73 +112,80 @@ class _SongAnnouncementCardState extends State<SongAnnouncementCard> {
                         ],
                       ),
                     ),
-                    ...(announcementData['comments'] as List<dynamic>?)?.map(
-                          (comment) => Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 8),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                CircleAvatar(
-                                  radius: 20,
-                                  backgroundImage:
-                                      AssetImage('assets/user.jpg'),
-                                ),
-                                SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        comment['userName'] ?? 'Unknown',
-                                        style: TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.bold),
-                                      ),
-                                      Text(
-                                        _formatTimestamp(comment['timestamp']),
-                                        style: TextStyle(
-                                            color: Colors.white54,
-                                            fontSize: 12),
-                                      ),
-                                      SizedBox(height: 8),
-                                      Text(
-                                        comment['text'] ?? '',
-                                        style: TextStyle(color: Colors.white),
-                                      ),
-                                      SizedBox(height: 8),
-                                      Row(
+                    ...(announcementData['comments'] as List<dynamic>?)
+                            ?.map(
+                              (comment) => Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 16, vertical: 8),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 20,
+                                      backgroundImage:
+                                          AssetImage('assets/user.jpg'),
+                                    ),
+                                    SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
-                                          Icon(Icons.favorite_border,
-                                              size: 18, color: Colors.white70),
-                                          SizedBox(width: 6),
                                           Text(
-                                            '${comment['likes'] ?? 0}',
+                                            comment['userName'] ?? 'Unknown',
+                                            style: TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.bold),
+                                          ),
+                                          Text(
+                                            _formatTimestamp(
+                                                comment['timestamp']),
+                                            style: TextStyle(
+                                                color: Colors.white54,
+                                                fontSize: 12),
+                                          ),
+                                          SizedBox(height: 8),
+                                          Text(
+                                            comment['text'] ?? '',
                                             style:
                                                 TextStyle(color: Colors.white),
                                           ),
-                                          SizedBox(width: 16),
-                                          Icon(Icons.mode_comment_outlined,
-                                              size: 18, color: Colors.white70),
-                                          SizedBox(width: 6),
-                                          Text(
-                                            '${comment['replies']?.length ?? 0}',
-                                            style:
-                                                TextStyle(color: Colors.white),
+                                          SizedBox(height: 8),
+                                          Row(
+                                            children: [
+                                              Icon(Icons.favorite_border,
+                                                  size: 18,
+                                                  color: Colors.white70),
+                                              SizedBox(width: 6),
+                                              Text(
+                                                '${comment['likes'] ?? 0}',
+                                                style: TextStyle(
+                                                    color: Colors.white),
+                                              ),
+                                              SizedBox(width: 16),
+                                              Icon(Icons.mode_comment_outlined,
+                                                  size: 18,
+                                                  color: Colors.white70),
+                                              SizedBox(width: 6),
+                                              Text(
+                                                '${comment['replies']?.length ?? 0}',
+                                                style: TextStyle(
+                                                    color: Colors.white),
+                                              ),
+                                              SizedBox(width: 16),
+                                              Icon(Icons.share,
+                                                  size: 18,
+                                                  color: Colors.white70),
+                                            ],
                                           ),
-                                          SizedBox(width: 16),
-                                          Icon(Icons.share,
-                                              size: 18, color: Colors.white70),
                                         ],
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                          ),
-                        )?.toList() ??
+                              ),
+                            )
+                            ?.toList() ??
                         [],
                     const SizedBox(height: 12),
                     Padding(
@@ -207,27 +208,28 @@ class _SongAnnouncementCardState extends State<SongAnnouncementCard> {
                                 ),
                                 onSubmitted: (value) async {
                                   if (value.trim().isNotEmpty) {
-                                    await FirebaseFirestore.instance
-                                        .collection('announcements')
-                                        .doc(announcements.first.id)
-                                        .update({
-                                      'comments': FieldValue.arrayUnion([
-                                        {
-                                          'userName': 'Current User',
-                                          'text': value.trim(),
-                                          'timestamp': FieldValue.serverTimestamp(),
-                                          'likes': 0,
-                                          'replies': [],
-                                        }
-                                      ])
-                                    });
+                                    // await FirebaseFirestore.instance
+                                    //     .collection('announcements')
+                                    //     .doc(announcements.first.id)
+                                    //     .update({
+                                    //   'comments': FieldValue.arrayUnion([
+                                    //     {
+                                    //       'userName': 'Current User',
+                                    //       'text': value.trim(),
+                                    //       'timestamp': FieldValue.serverTimestamp(),
+                                    //       'likes': 0,
+                                    //       'replies': [],
+                                    //     }
+                                    //   ])
+                                    // });
                                   }
                                 },
                               ),
                             ),
                             IconButton(
                               onPressed: () {},
-                              icon: const Icon(Icons.send, color: Colors.purple),
+                              icon:
+                                  const Icon(Icons.send, color: Colors.purple),
                             ),
                             IconButton(
                               onPressed: () {},
@@ -249,9 +251,16 @@ class _SongAnnouncementCardState extends State<SongAnnouncementCard> {
     );
   }
 
-  String _formatTimestamp(Timestamp? timestamp) {
+  String _formatTimestamp(dynamic timestamp) {
     if (timestamp == null) return 'Unknown time';
-    final date = timestamp.toDate();
+    DateTime date;
+    if (timestamp is DateTime) {
+      date = timestamp;
+    } else if (timestamp is String) {
+      date = DateTime.tryParse(timestamp) ?? DateTime.now();
+    } else {
+      date = DateTime.now();
+    }
     final now = DateTime.now();
     final difference = now.difference(date);
     if (difference.inDays > 0) {
@@ -261,5 +270,27 @@ class _SongAnnouncementCardState extends State<SongAnnouncementCard> {
     } else {
       return '${difference.inMinutes}m ago';
     }
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchLatestAnnouncement() async {
+    final cosmos = CosmosRestService();
+    final docs = await cosmos.queryCosmos(
+      url:
+          '/announcements?username=${Uri.encodeComponent(widget.artistData['username'])}',
+      method: 'GET',
+    );
+    final List<Map<String, dynamic>> announcements =
+        List<Map<String, dynamic>>.from(docs);
+    // Sort in Dart by timestamp descending and take the first
+    announcements.sort((a, b) {
+      final at = a['timestamp'] is DateTime
+          ? a['timestamp']
+          : DateTime.tryParse(a['timestamp'].toString()) ?? DateTime(1970);
+      final bt = b['timestamp'] is DateTime
+          ? b['timestamp']
+          : DateTime.tryParse(b['timestamp'].toString()) ?? DateTime(1970);
+      return bt.compareTo(at);
+    });
+    return announcements.isNotEmpty ? [announcements.first] : [];
   }
 }

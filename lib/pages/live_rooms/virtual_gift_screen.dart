@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
 import 'live_stream_screen.dart'; // For the Gift class
 import 'floating_gift_picker.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class VirtualGiftScreen extends StatefulWidget {
   final String roomId;
@@ -31,16 +31,18 @@ class _VirtualGiftScreenState extends State<VirtualGiftScreen> {
       return;
     }
     final username = user.displayName ?? 'Anonymous';
-    await FirebaseFirestore.instance
-        .collection('live_rooms')
-        .doc(widget.roomId)
-        .collection('gifts')
-        .add({
-          'senderName': username,
-          'icon': gift.icon,
-          'coins': gift.coins,
-          'timestamp': FieldValue.serverTimestamp(),
-        });
+    final cosmos = CosmosRestService();
+    await cosmos.queryCosmos(
+      url: '/gifts',
+      method: 'POST',
+      body: {
+        'roomId': widget.roomId,
+        'senderName': username,
+        'icon': gift.icon,
+        'coins': gift.coins,
+        'timestamp': DateTime.now().toIso8601String(),
+      },
+    );
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -84,20 +86,13 @@ class _VirtualGiftScreenState extends State<VirtualGiftScreen> {
           Column(
             children: [
               Expanded(
-                child: StreamBuilder<QuerySnapshot>(
-                  stream:
-                      FirebaseFirestore.instance
-                          .collection('live_rooms')
-                          .doc(widget.roomId)
-                          .collection('gifts')
-                          .orderBy('timestamp', descending: true)
-                          .snapshots(),
+                child: FutureBuilder<List<Map<String, dynamic>>>(
+                  future: _fetchGifts(),
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
                       return const Center(child: CircularProgressIndicator());
                     }
-                    if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                      // Show dummy data for UI preview if no real gifts are present
+                    if (!snapshot.hasData || snapshot.data!.isEmpty) {
                       final dummyGifts = _getDummyGifts();
                       return ListView.builder(
                         padding: const EdgeInsets.all(8.0),
@@ -108,13 +103,12 @@ class _VirtualGiftScreenState extends State<VirtualGiftScreen> {
                         },
                       );
                     }
-                    final gifts = snapshot.data!.docs;
+                    final gifts = snapshot.data!;
                     return ListView.builder(
                       padding: const EdgeInsets.all(8.0),
                       itemCount: gifts.length,
                       itemBuilder: (context, index) {
-                        final data =
-                            gifts[index].data() as Map<String, dynamic>;
+                        final data = gifts[index];
                         return _buildGiftCard(data);
                       },
                     );
@@ -141,14 +135,11 @@ class _VirtualGiftScreenState extends State<VirtualGiftScreen> {
   Widget _buildGiftCard(Map<String, dynamic> data) {
     final sender = data['senderName'] ?? 'Anonymous';
     final icon = data['icon'] ?? '';
-    final timestamp = data['timestamp'] as Timestamp?;
-
+    final timestamp = data['timestamp'];
     final giftName = icon.split('/').last.split('.').first.replaceAll('_', ' ');
-    final capitalizedGiftName =
-        giftName.isEmpty
-            ? ''
-            : '${giftName[0].toUpperCase()}${giftName.substring(1)}';
-
+    final capitalizedGiftName = giftName.isEmpty
+        ? ''
+        : '${giftName[0].toUpperCase()}${giftName.substring(1)}';
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       elevation: 2,
@@ -161,12 +152,11 @@ class _VirtualGiftScreenState extends State<VirtualGiftScreen> {
               icon,
               width: 48,
               height: 48,
-              errorBuilder:
-                  (context, error, stackTrace) => const Icon(
-                    Icons.image_not_supported_outlined,
-                    size: 48,
-                    color: Colors.grey,
-                  ),
+              errorBuilder: (context, error, stackTrace) => const Icon(
+                Icons.image_not_supported_outlined,
+                size: 48,
+                color: Colors.grey,
+              ),
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -190,7 +180,7 @@ class _VirtualGiftScreenState extends State<VirtualGiftScreen> {
             ),
             if (timestamp != null)
               Text(
-                DateFormat('h:mm a').format(timestamp.toDate()),
+                _formatGiftTime(timestamp),
                 style: const TextStyle(fontSize: 12, color: Colors.grey),
               ),
           ],
@@ -199,37 +189,69 @@ class _VirtualGiftScreenState extends State<VirtualGiftScreen> {
     );
   }
 
+  Future<List<Map<String, dynamic>>> _fetchGifts() async {
+    final cosmos = CosmosRestService();
+    final gifts = await cosmos.queryCosmos(
+      url: '/gifts?roomId=${widget.roomId}',
+      method: 'GET',
+    );
+    final List<Map<String, dynamic>> giftList = List<Map<String, dynamic>>.from(gifts);
+    giftList.sort((a, b) {
+      final at = a['timestamp'];
+      final bt = b['timestamp'];
+      if (at is DateTime && bt is DateTime) {
+        return bt.compareTo(at);
+      }
+      return 0;
+    });
+    return giftList;
+  }
+
+  String _formatGiftTime(dynamic ts) {
+    if (ts == null) return '';
+    DateTime dt;
+    if (ts is DateTime) {
+      dt = ts;
+    } else if (ts is String) {
+      dt = DateTime.tryParse(ts) ?? DateTime.now();
+    } else {
+      return '';
+    }
+    return DateFormat('h:mm a').format(dt);
+  }
+
   List<Map<String, dynamic>> _getDummyGifts() {
+    final now = DateTime.now();
     return [
       {
         'senderName': 'Alice',
         'icon': 'assets/giftpack/heart.png',
-        'timestamp': Timestamp.now(),
+        'timestamp': now,
       },
       {
         'senderName': 'Bob',
         'icon': 'assets/giftpack/piano.png',
-        'timestamp': Timestamp.now(),
+        'timestamp': now,
       },
       {
         'senderName': 'Charlie',
         'icon': 'assets/giftpack/shark.png',
-        'timestamp': Timestamp.now(),
+        'timestamp': now,
       },
       {
         'senderName': 'Diana',
         'icon': 'assets/giftpack/mic.png',
-        'timestamp': Timestamp.now(),
+        'timestamp': now,
       },
       {
         'senderName': 'Eve',
         'icon': 'assets/giftpack/sloth.png',
-        'timestamp': Timestamp.now(),
+        'timestamp': now,
       },
       {
         'senderName': 'Frank',
         'icon': 'assets/giftpack/yo.png',
-        'timestamp': Timestamp.now(),
+        'timestamp': now,
       },
     ];
   }

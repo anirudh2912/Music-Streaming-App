@@ -1,10 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:math';
 import 'package:websonix/services/notification_service.dart';
 import 'package:provider/provider.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class MusicPlayerProvider extends ChangeNotifier {
   final AudioPlayerHandler _audioHandler;
@@ -70,13 +71,21 @@ class MusicPlayerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Load available songs from Firestore
+  // Load available songs from Cosmos DB
   Future<void> _loadAvailableSongs() async {
     try {
-      final snapshot =
-          await FirebaseFirestore.instance.collection('nfts').get();
-      _availableSongs = snapshot.docs.map((doc) {
-        final data = doc.data();
+      final cosmos = CosmosRestService();
+      final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
+      final db = dotenv.env['COSMOSDB_DATABASE'];
+      final collection = dotenv.env['COSMOSDB_NFT_COLLECTION'] ?? 'nfts';
+      final url =
+          'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
+      final body = {"query": "SELECT * FROM c"};
+      final result =
+          await cosmos.queryCosmos(url: url, method: 'POST', body: body);
+      final docs = (result['Documents'] ?? result['documents'] ?? []) as List;
+      _availableSongs = docs.map((doc) {
+        final data = doc;
         final metadata = data['metadata'] as Map<String, dynamic>;
 
         String imageUrl = metadata['image'] ?? '';
@@ -86,9 +95,9 @@ class MusicPlayerProvider extends ChangeNotifier {
 
         // Get lyrics from metadata and provide a default value if it's null
         String songLyrics = metadata['lyrics'] ?? 'No lyrics available';
-        String nftId = doc.id;
+        String nftId = data['id'] ?? data['_id']?.toString() ?? '';
         debugPrint(
-            "Loaded lyrics for ${metadata['name']}: ${songLyrics.substring(0, min(50, songLyrics.length))}...");
+            "Loaded lyrics for  [1m${metadata['name']} [0m: ${songLyrics.substring(0, min(50, songLyrics.length))}...");
 
         return {
           'songName': metadata['name'] ?? 'Unknown',
@@ -100,7 +109,8 @@ class MusicPlayerProvider extends ChangeNotifier {
         };
       }).toList();
 
-      debugPrint("Loaded ${_availableSongs.length} songs for auto-play");
+      debugPrint(
+          "Loaded  [1m${_availableSongs.length} [0m songs for auto-play");
     } catch (e) {
       debugPrint("Error loading available songs: $e");
     }

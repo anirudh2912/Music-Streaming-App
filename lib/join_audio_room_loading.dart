@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import 'package:websonix/pages/voicechat.dart'; // Adjust path as needed
+import 'package:websonix/services/cosmos_rest_service.dart'; // Updated import for CosmosRestService
 
 class JoinAudioRoomLoadingScreen extends StatefulWidget {
   final String roomId;
@@ -14,7 +14,10 @@ class JoinAudioRoomLoadingScreen extends StatefulWidget {
       _JoinAudioRoomLoadingScreenState();
 }
 
-class _JoinAudioRoomLoadingScreenState extends State<JoinAudioRoomLoadingScreen> {
+class _JoinAudioRoomLoadingScreenState
+    extends State<JoinAudioRoomLoadingScreen> {
+  final CosmosRestService _cosmosService = CosmosRestService();
+
   @override
   void initState() {
     super.initState();
@@ -33,12 +36,10 @@ class _JoinAudioRoomLoadingScreenState extends State<JoinAudioRoomLoadingScreen>
       }
 
       // Fetch room details from Firestore
-      final roomDoc = await FirebaseFirestore.instance
-          .collection('voice_chat_rooms')
-          .doc(widget.roomId)
-          .get();
+      final roomDoc =
+          await _cosmosService.findOne('voice_chat_rooms', widget.roomId);
 
-      if (!roomDoc.exists) {
+      if (roomDoc == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Room does not exist')),
         );
@@ -46,14 +47,13 @@ class _JoinAudioRoomLoadingScreenState extends State<JoinAudioRoomLoadingScreen>
         return;
       }
 
-      final roomData = roomDoc.data() as Map<String, dynamic>;
+      final roomData = roomDoc['data'] as Map<String, dynamic>;
       final roomName = roomData['name'] ?? 'Antakshari';
       final accessType = roomData['accessType'] ?? 'public';
 
       final joinedParticipants = List<Map<String, dynamic>>.from(
         roomData['joinedParticipants'] ?? [],
       );
-
 
       // Create a call instance
       final client = stream_video.StreamVideo.instance;
@@ -73,12 +73,9 @@ class _JoinAudioRoomLoadingScreenState extends State<JoinAudioRoomLoadingScreen>
       final joinResult = await call.join();
       if (joinResult.isSuccess) {
         // Update Firestore participant data
-        await FirebaseFirestore.instance
-            .collection('voice_chat_rooms')
-            .doc(widget.roomId)
-            .update({
-          'participantCount': FieldValue.increment(1),
-          'participants': FieldValue.arrayUnion([user.uid]),
+        await _cosmosService.updateOne('voice_chat_rooms', widget.roomId, {
+          'participantCount': (roomDoc['participantCount'] ?? 0) + 1,
+          'participants': [...(roomDoc['participants'] ?? []), user.uid],
           'playerScores.${user.uid}': 0, // Initialize player score
         });
 
@@ -101,7 +98,8 @@ class _JoinAudioRoomLoadingScreenState extends State<JoinAudioRoomLoadingScreen>
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text('Failed to join the call: ${joinResult.toString()}')),
+              content:
+                  Text('Failed to join the call: ${joinResult.toString()}')),
         );
         Navigator.of(context).pop();
       }

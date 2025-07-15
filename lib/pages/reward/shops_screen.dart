@@ -1,6 +1,6 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class ShopsScreen extends StatefulWidget {
   const ShopsScreen({super.key});
@@ -23,171 +23,174 @@ class _ShopsScreenState extends State<ShopsScreen> {
 }
 
 class CouponUtil {
-  static Future<void> handleCouponRedeem(BuildContext context, ProductModel product) async {
+  static Future<void> handleCouponRedeem(
+      BuildContext context, ProductModel product) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please log in to redeem coupons'))
-      );
+          const SnackBar(content: Text('Please log in to redeem coupons')));
       return;
     }
 
     // Show enhanced dialog with coupon details
     bool confirm = await showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Colors.black,
-        title: Text(
-          '${product.brandName} Coupon',
-          style: const TextStyle(color: Colors.white),
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Do you want to redeem the ${product.name} coupon for ${product.bitcoinCost} coins?',
-                style: const TextStyle(color: Colors.white),
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                'Coupon Details:',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade900,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.grey.shade700),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Your Coupon Code:',
-                      style: TextStyle(color: Colors.white70),
+          context: context,
+          builder: (context) => AlertDialog(
+            backgroundColor: Colors.black,
+            title: Text(
+              '${product.brandName} Coupon',
+              style: const TextStyle(color: Colors.white),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Do you want to redeem the ${product.name} coupon for ${product.bitcoinCost} coins?',
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'Coupon Details:',
+                    style: TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade900,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.grey.shade700),
                     ),
-                    const SizedBox(height: 8),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.black,
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(color: Colors.grey.shade600),
-                      ),
-                      child: SelectableText(
-                        product.couponCode,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 18,
-                          letterSpacing: 1.5,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Your Coupon Code:',
+                          style: TextStyle(color: Colors.white70),
                         ),
-                        textAlign: TextAlign.center,
-                      ),
+                        const SizedBox(height: 8),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.black,
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: Colors.grey.shade600),
+                          ),
+                          child: SelectableText(
+                            product.couponCode,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18,
+                              letterSpacing: 1.5,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        const Text(
+                          'Valid until: 31/12/2025',
+                          style: TextStyle(color: Colors.white70),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Valid until: 31/12/2025',
-                      style: TextStyle(color: Colors.white70),
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Redeem this coupon on the official ${product.brandName} website or at any of their retail stores.',
+                    style: const TextStyle(color: Colors.white70, fontSize: 13),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-              Text(
-                'Redeem this coupon on the official ${product.brandName} website or at any of their retail stores.',
-                style: const TextStyle(color: Colors.white70, fontSize: 13),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child:
+                    const Text('Cancel', style: TextStyle(color: Colors.white)),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Redeem Now',
+                    style: TextStyle(color: Colors.white)),
               ),
             ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel', style: TextStyle(color: Colors.white)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Redeem Now', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    ) ?? false;
+        ) ??
+        false;
 
     if (!confirm) return;
 
     try {
       // Get user's current coins
-      final userDoc = await FirebaseFirestore.instance
-        .collection('coins')
-        .doc(user.email)
-        .get();
-
-      if (!userDoc.exists) {
+      final cosmos = CosmosRestService();
+      final userDoc = await cosmos.queryCosmos(
+        url: '/coins/${Uri.encodeComponent(user.email!)}',
+        method: 'GET',
+      );
+      if (userDoc == null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('User account not found'))
-        );
+            const SnackBar(content: Text('User account not found')));
         return;
       }
-
-      int currentCoins = userDoc.get('coins') ?? 0;
+      int currentCoins = userDoc['coins'] ?? 0;
 
       // Check if user has enough coins
       if (currentCoins < product.bitcoinCost) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Not enough coins to redeem this coupon'))
-        );
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Not enough coins to redeem this coupon')));
         return;
       }
 
-      // Deduct coins and update Firebase
-      await FirebaseFirestore.instance
-        .collection('coins')
-        .doc(user.email)
-        .update({
-          'coins': currentCoins - product.bitcoinCost
-        });
+      // Deduct coins and update database
+      await cosmos.queryCosmos(
+        url: '/coins/${Uri.encodeComponent(user.email!)}',
+        method: 'PUT',
+        body: {'coins': currentCoins - product.bitcoinCost},
+      );
 
-      // Store coupon details in the user's coupons subcollection
-      await FirebaseFirestore.instance
-        .collection('users')
-        .doc(user.email)
-        .collection('coupons')
-        .add({
-          'brandName': product.brandName,
-          'couponName': product.name,
-          'cost': product.bitcoinCost,
-          'couponCode': product.couponCode,
-          'redeemDate': FieldValue.serverTimestamp(),
-          'expiryDate': '31/12/2025',
-          'isUsed': false,
-        });
+      // Store coupon details in the user's coupons
+      await cosmos.queryCosmos(
+        url: '/users/${Uri.encodeComponent(user.email!)}',
+        method: 'PUT',
+        body: {
+          'coupons': {
+            'brandName': product.brandName,
+            'couponName': product.name,
+            'cost': product.bitcoinCost,
+            'couponCode': product.couponCode,
+            'redeemDate': DateTime.now().toIso8601String(),
+            'expiryDate': '31/12/2025',
+            'isUsed': false,
+          }
+        },
+      );
 
-      // Also keep the redemption in the main coupons collection (optional)
-      await FirebaseFirestore.instance
-        .collection('couponRedemptions')
-        .add({
+      // Also keep the redemption in the main coupons collection
+      await cosmos.queryCosmos(
+        url: '/couponRedemptions',
+        method: 'POST',
+        body: {
           'userId': user.email,
           'brandName': product.brandName,
           'couponName': product.name,
           'couponCode': product.couponCode,
           'cost': product.bitcoinCost,
-          'redeemDate': FieldValue.serverTimestamp(),
-        });
+          'redeemDate': DateTime.now().toIso8601String(),
+        },
+      );
 
       // Show success message
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Successfully redeemed ${product.brandName} coupon! Check your coupons section.'))
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+              'Successfully redeemed ${product.brandName} coupon! Check your coupons section.')));
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: ${e.toString()}'))
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
     }
   }
 }
@@ -195,7 +198,7 @@ class CouponUtil {
 // Reusable Product Grid Component
 class ProductGrid extends StatelessWidget {
   final List<ProductModel> products;
-  
+
   const ProductGrid({
     super.key,
     required this.products,
@@ -224,7 +227,7 @@ class ProductGrid extends StatelessWidget {
 
 class ProductCard extends StatelessWidget {
   final ProductModel product;
-  
+
   const ProductCard({
     super.key,
     required this.product,
@@ -264,7 +267,8 @@ class ProductCard extends StatelessWidget {
                         return Container(
                           color: Colors.grey[800],
                           child: const Center(
-                            child: Icon(Icons.image_not_supported, color: Colors.white),
+                            child: Icon(Icons.image_not_supported,
+                                color: Colors.white),
                           ),
                         );
                       },
@@ -321,7 +325,7 @@ class ProductCard extends StatelessWidget {
                     fontSize: 14,
                   ),
                 ),
-                
+
                 const SizedBox(height: 8),
                 // Coupon Cost Button
                 InkWell(
@@ -337,15 +341,15 @@ class ProductCard extends StatelessWidget {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Image.asset('lib/assets/coin_logo.png', width: 20, height: 20),
+                        Image.asset('lib/assets/coin_logo.png',
+                            width: 20, height: 20),
                         const SizedBox(width: 4),
                         Text(
                           product.bitcoinCost.toString(),
                           style: const TextStyle(
-                            fontWeight: FontWeight.w600, 
-                            fontSize: 15, 
-                            color: Colors.white
-                          ),
+                              fontWeight: FontWeight.w600,
+                              fontSize: 15,
+                              color: Colors.white),
                         ),
                       ],
                     ),
@@ -384,7 +388,7 @@ final List<ProductModel> dummyProducts = [
   ProductModel(
     name: 'Classic T-Shirt',
     brandName: 'Nike',
-    imageUrl: 'lib/assets/tshirt1.png', 
+    imageUrl: 'lib/assets/tshirt1.png',
     discountPercentage: 20,
     bitcoinCost: 10,
     couponCode: 'NIKE-20OFF2025',

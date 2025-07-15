@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 // Note: We no longer need to upsert the user here because main() already connected it.
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class LiveRoomScreenCreate extends StatefulWidget {
   const LiveRoomScreenCreate({Key? key}) : super(key: key);
@@ -17,6 +17,7 @@ class LiveRoomScreenCreate extends StatefulWidget {
 class _LiveRoomScreenCreateState extends State<LiveRoomScreenCreate> {
   final TextEditingController _roomIdController = TextEditingController();
   bool isCreatingRoom = false;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   @override
   void dispose() {
@@ -27,8 +28,8 @@ class _LiveRoomScreenCreateState extends State<LiveRoomScreenCreate> {
   // This function creates a room in Firestore and starts a Stream Video call.
   Future<void> _createRoom() async {
     if (_roomIdController.text.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Please enter a room name')));
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please enter a room name')));
       return;
     }
 
@@ -40,53 +41,48 @@ class _LiveRoomScreenCreateState extends State<LiveRoomScreenCreate> {
         throw Exception('User is not logged in');
       }
 
-      // Create a room document in Firestore.
-      final roomRef = await FirebaseFirestore.instance.collection('live_rooms').add({
+      final roomDoc = {
         'name': _roomIdController.text,
         'hostName': user.displayName ?? 'Anonymous',
         'hostId': user.uid,
         'isActive': true,
         'isLive': true,
         'viewerCount': 0,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
+        'createdAt': DateTime.now(),
+      };
+      final insertResult =
+          await _cosmosService.insertOne('live_rooms', roomDoc);
+      final roomId = insertResult['id'] ?? '';
+      print('Attempting to create call for room ID: $roomId');
 
-      print('Attempting to create call for room ID: ${roomRef.id}');
-
-      // Use the already connected Stream Video instance.
       final client = stream_video.StreamVideo.instance;
-
-      // Initialize the Stream video call.
       final call = client.makeCall(
         callType: stream_video.StreamCallType.liveStream(),
-        id: roomRef.id,
+        id: roomId,
       );
-
-      // Set up call options for host with video and audio enabled.
       call.connectOptions = stream_video.CallConnectOptions(
         camera: stream_video.TrackOption.enabled(),
         microphone: stream_video.TrackOption.enabled(),
       );
-
       final result = await call.getOrCreate();
       if (result.isSuccess) {
         await call.join();
         await call.goLive();
-
         Navigator.push(
           context,
           MaterialPageRoute(
             builder: (context) => LiveStreamView(
               livestreamCall: call,
-              roomId: roomRef.id,
+              roomId: roomId,
               isHost: true,
             ),
           ),
         );
       } else {
-        print('Failed to create room: ${result.toString()}');
+        print('Failed to create room:  {result.toString()}');
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to create room: ${result.toString()}')),
+          SnackBar(
+              content: Text('Failed to create room:  {result.toString()}')),
         );
       }
     } catch (e) {
@@ -105,8 +101,8 @@ class _LiveRoomScreenCreateState extends State<LiveRoomScreenCreate> {
     try {
       final currentUser = FirebaseAuth.instance.currentUser;
       if (currentUser == null) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('User is not logged in')));
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('User is not logged in')));
         return;
       }
       final userId = currentUser.uid;
@@ -192,11 +188,8 @@ class _LiveRoomScreenCreateState extends State<LiveRoomScreenCreate> {
             ),
             const SizedBox(height: 16),
             Expanded(
-              child: StreamBuilder<QuerySnapshot>(
-                stream: FirebaseFirestore.instance
-                    .collection('live_rooms')
-                    .where('isActive', isEqualTo: true)
-                    .snapshots(),
+              child: FutureBuilder<List<Map<String, dynamic>>>(
+                future: _fetchActiveRooms(),
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
                     return const Center(
@@ -209,7 +202,7 @@ class _LiveRoomScreenCreateState extends State<LiveRoomScreenCreate> {
                   if (!snapshot.hasData) {
                     return const Center(child: CircularProgressIndicator());
                   }
-                  final rooms = snapshot.data!.docs;
+                  final rooms = snapshot.data!;
                   if (rooms.isEmpty) {
                     return const Center(
                       child: Text(
@@ -221,12 +214,12 @@ class _LiveRoomScreenCreateState extends State<LiveRoomScreenCreate> {
                   return ListView.builder(
                     itemCount: rooms.length,
                     itemBuilder: (context, index) {
-                      final room = rooms[index].data() as Map<String, dynamic>;
+                      final room = rooms[index];
                       return _buildRoomCard(
                         roomName: room['name'] ?? 'Unnamed Room',
                         hostName: room['hostName'] ?? 'Unknown Host',
                         viewerCount: room['viewerCount'] ?? 0,
-                        onJoin: () => _joinRoom(rooms[index].id),
+                        onJoin: () => _joinRoom(room['_id'].toString()),
                       );
                     },
                   );
@@ -285,6 +278,12 @@ class _LiveRoomScreenCreateState extends State<LiveRoomScreenCreate> {
         ),
       ),
     );
+  }
+
+  // Helper to fetch active rooms from CosmosRestService
+  Future<List<Map<String, dynamic>>> _fetchActiveRooms() async {
+    final rooms = await _cosmosService.find('live_rooms', {'isActive': true});
+    return rooms;
   }
 }
 
@@ -415,7 +414,9 @@ class _LiveStreamViewState extends State<LiveStreamView> {
                         ),
                         IconButton(
                           icon: Icon(
-                            isCameraEnabled ? Icons.videocam : Icons.videocam_off,
+                            isCameraEnabled
+                                ? Icons.videocam
+                                : Icons.videocam_off,
                             color: Colors.white,
                             size: 32,
                           ),
@@ -426,7 +427,8 @@ class _LiveStreamViewState extends State<LiveStreamView> {
                           },
                         ),
                         IconButton(
-                          icon: const Icon(Icons.close, color: Colors.red, size: 32),
+                          icon: const Icon(Icons.close,
+                              color: Colors.red, size: 32),
                           onPressed: () async {
                             await widget.livestreamCall.end();
                             Navigator.pop(context);
@@ -440,7 +442,8 @@ class _LiveStreamViewState extends State<LiveStreamView> {
                     top: 16,
                     right: 16,
                     child: IconButton(
-                      icon: const Icon(Icons.close, color: Colors.white, size: 32),
+                      icon: const Icon(Icons.close,
+                          color: Colors.white, size: 32),
                       onPressed: () async {
                         await widget.livestreamCall.leave();
                         Navigator.pop(context);

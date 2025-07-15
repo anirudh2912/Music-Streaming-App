@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
@@ -9,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:app_links/app_links.dart';
 import 'package:share_plus/share_plus.dart';
 import 'dart:async';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class AudioRoomScreen extends StatefulWidget {
   final String? initialRoomId;
@@ -26,15 +26,12 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
   String? joinRoomId;
   bool _isJoiningRoom = false;
   bool _isJoiningAudioRoom = false;
-  
 
   Future<List<Map<String, dynamic>>> _fetchSongs() async {
     try {
-      final querySnapshot =
-          await FirebaseFirestore.instance.collection('nfts').get();
-      return querySnapshot.docs
-          .map((doc) => doc.data() as Map<String, dynamic>)
-          .toList();
+      final cosmos = CosmosRestService();
+      final songs = await cosmos.find('nfts', {});
+      return songs.cast<Map<String, dynamic>>();
     } catch (e) {
       print("Error fetching songs: $e");
       return [];
@@ -144,28 +141,29 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
       // Create a timestamp for synchronization
       final currentTime = DateTime.now().millisecondsSinceEpoch;
 
-      // Create a room document in Firestore with audio information
-      final roomRef =
-          await FirebaseFirestore.instance.collection('audio_rooms').add({
+      final cosmos = CosmosRestService();
+      final roomDoc = {
         'name': _roomController.text.trim(),
         'hostName': user.displayName ?? 'Anonymous',
         'hostId': user.uid,
         'isActive': true,
         'viewerCount': 0,
-        'createdAt': FieldValue.serverTimestamp(),
+        'createdAt': DateTime.now(),
         'audioUrl':
             'https://websonix.blob.core.windows.net/websonix/musicuploaded/undefined/songs/Millionaire.mp3',
         'audioStartTime': currentTime,
         'isPlaying': true,
         'currentPosition': 0,
         'lastUpdateTime': currentTime,
-      });
+      };
+      final insertResult = await cosmos.insertOne('audio_rooms', roomDoc);
+      final roomId = insertResult['insertedId']?.toString() ?? '';
 
       // Use the connected Stream Video client (but only for audio)
       final client = stream_video.StreamVideo.instance;
       final call = client.makeCall(
         callType: stream_video.StreamCallType.audioRoom(),
-        id: roomRef.id,
+        id: roomId,
       );
 
       // Set call options for the host (enable microphone but disable camera)
@@ -187,14 +185,14 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
 
       final result = await call.getOrCreate();
       if (result.isSuccess) {
-        debugPrint('Created audio room: ${result.toString()} ${roomRef.id}');
+        debugPrint('Created audio room: ${result.toString()} ${roomId}');
         await call.join();
 
         final socketService = SocketService();
         socketService.connect();
         socketService.joinRoom(
           role: 'host',
-          roomId: roomRef.id,
+          roomId: roomId,
           name: user.displayName ?? 'Anonymous',
           userId: user.uid,
         );
@@ -204,7 +202,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
           MaterialPageRoute(
             builder: (context) => AudioStreamView(
               audioCall: call,
-              roomId: roomRef.id,
+              roomId: roomId,
               isHost: true,
               roomName: _roomController.text.trim(),
             ),
@@ -233,13 +231,10 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
     _isJoiningAudioRoom = true;
 
     try {
-      // Check if room exists and is active
-      final roomDoc = await FirebaseFirestore.instance
-          .collection('audio_rooms')
-          .doc(roomId)
-          .get();
-
-      if (!roomDoc.exists || !(roomDoc.data()?['isActive'] ?? false)) {
+      final cosmos = CosmosRestService();
+      final docs = await cosmos.find('audio_rooms', {'_id': roomId});
+      final roomDoc = docs.isNotEmpty ? docs.first : null;
+      if (roomDoc == null || !(roomDoc['isActive'] ?? false)) {
         throw Exception("Room does not exist or is not active");
       }
 
@@ -273,7 +268,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
 
         final socketService = SocketService(); // reuse the singleton
         socketService.connect();
-        final roomName = roomDoc.data()?['name'] ?? 'Music Room';
+        final roomName = roomDoc['name'] ?? 'Music Room';
         socketService.joinRoom(
           role: 'listener',
           roomId: roomId,
@@ -282,12 +277,13 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
         );
 
         // Update listener count
-        await FirebaseFirestore.instance
-            .collection('audio_rooms')
-            .doc(roomId)
-            .update({
-          'viewerCount': FieldValue.increment(1),
-        });
+        await cosmos.updateOne(
+          'audio_rooms',
+          roomId,
+          {
+            r'$inc': {'viewerCount': 1}
+          },
+        );
 
         Navigator.push(
           context,
@@ -456,7 +452,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
   Duration _currentPosition = Duration.zero;
   Duration _totalDuration = Duration.zero;
   String _audioUrl = '';
-  late Stream<DocumentSnapshot> _roomStream;
+  Map<String, dynamic>? _roomInfo;
   bool _isMicEnabled = false;
   late SocketService _socketService;
   bool _socketInitialized = false;
@@ -472,10 +468,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
     _initializeSocketListeners();
     _socketService.addRouletteListener(_handleRouletteEvent);
     _handleIncomingLinks();
-    _roomStream = FirebaseFirestore.instance
-        .collection('audio_rooms')
-        .doc(widget.roomId)
-        .snapshots();
+    _fetchRoomInfo();
 
     _setupAudioPlayer();
     _initializeAudio();
@@ -598,31 +591,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
     // Listen for call state changes
     widget.audioCall.state.listen((callState) {
       if (!mounted) return;
-
-      final batch = FirebaseFirestore.instance.batch();
-      final participantsRef = FirebaseFirestore.instance
-          .collection('audio_rooms')
-          .doc(widget.roomId)
-          .collection('participants');
-
-      // Add all current participants
-      for (final participant in callState.callParticipants) {
-        if (participant.userId != null) {
-          final docRef = participantsRef.doc(participant.userId);
-          batch.set(
-              docRef,
-              {
-                'name': participant.name ?? 'Anonymous',
-                'joinedAt': FieldValue.serverTimestamp(),
-              },
-              SetOptions(merge: true));
-        }
-      }
-
-      // Commit the batched write
-      batch.commit().catchError((error) {
-        debugPrint('Error tracking participants: $error');
-      });
+      // You can implement participant tracking here if needed, using MongoDB idioms
     });
   }
 
@@ -768,12 +737,12 @@ class _AudioStreamViewState extends State<AudioStreamView> {
       print('Received sync: position=$position, playing=$isPlaying');
 
       if (newAudioUrl != null && newAudioUrl != _currentAudioUrl) {
-      // Load new audio URL
-      setState(() {
-        _currentAudioUrl = newAudioUrl;
-      });
-      _audioPlayer.setSourceUrl(newAudioUrl);
-    }
+        // Load new audio URL
+        setState(() {
+          _currentAudioUrl = newAudioUrl;
+        });
+        _audioPlayer.setSourceUrl(newAudioUrl);
+      }
 
       // First handle play/pause state to avoid conflicts
       if (!isPlaying && _audioPlayer.state == PlayerState.playing) {
@@ -807,7 +776,6 @@ class _AudioStreamViewState extends State<AudioStreamView> {
       });
     }
   }
-  
 
   void _setupAudioPlayer() {
     _audioPlayer.onPlayerStateChanged.listen((state) {
@@ -858,7 +826,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
     });
   }
 
-    void _debounceSyncAudioState() {
+  void _debounceSyncAudioState() {
     if (_syncTimer?.isActive ?? false) _syncTimer!.cancel();
     _syncTimer = Timer(const Duration(seconds: 2), () {
       _emitAudioState(); // Send sync event after 2 seconds of inactivity
@@ -891,14 +859,13 @@ class _AudioStreamViewState extends State<AudioStreamView> {
   Future<void> _initializeAudio() async {
     try {
       // Get the initial audio information from Firestore
-      final doc = await FirebaseFirestore.instance
-          .collection('audio_rooms')
-          .doc(widget.roomId)
-          .get();
+      final cosmos = CosmosRestService();
+      final docs = await cosmos.find('audio_rooms', {'_id': widget.roomId});
+      final doc = docs.isNotEmpty ? docs.first : null;
 
-      if (!doc.exists) return;
+      if (doc == null) return;
 
-      final data = doc.data() as Map<String, dynamic>;
+      final data = doc as Map<String, dynamic>;
       _audioUrl = data['audioUrl'] ?? '';
 
       if (_audioUrl.isEmpty) {
@@ -1028,44 +995,36 @@ class _AudioStreamViewState extends State<AudioStreamView> {
 
     // For listeners, decrement viewer count when leaving
     if (!widget.isHost) {
-      FirebaseFirestore.instance
-          .collection('audio_rooms')
-          .doc(widget.roomId)
-          .update({
-        'viewerCount': FieldValue.increment(-1),
-      }).catchError((error) {
+      final cosmos = CosmosRestService();
+      cosmos.updateOne(
+        'audio_rooms',
+        widget.roomId,
+        {
+          r'$inc': {'viewerCount': -1}
+        },
+      ).catchError((error) {
         debugPrint('Error updating viewer count: $error');
       });
-
       // Remove from active speakers if microphone was enabled
       if (_isMicEnabled) {
-        FirebaseFirestore.instance
-            .collection('audio_rooms')
-            .doc(widget.roomId)
-            .collection('active_speakers')
-            .doc(FirebaseAuth.instance.currentUser?.uid)
-            .delete();
+        // Implement removal from active speakers collection if needed
       }
     } else {
       // For host, check if listeners remain
-      FirebaseFirestore.instance
-          .collection('audio_rooms')
-          .doc(widget.roomId)
-          .get()
-          .then((doc) {
-        if (doc.exists) {
-          final data = doc.data() as Map<String, dynamic>;
+      final cosmos = CosmosRestService();
+      cosmos.find('audio_rooms', {'_id': widget.roomId}).then((docs) {
+        if (docs.isNotEmpty) {
+          final data = docs.first as Map<String, dynamic>;
           final viewerCount = data['viewerCount'] ?? 0;
-
-          // If no listeners remain, close the room
           if (viewerCount <= 0) {
-            FirebaseFirestore.instance
-                .collection('audio_rooms')
-                .doc(widget.roomId)
-                .update({
-              'isActive': false,
-              'isPlaying': false,
-            });
+            cosmos.updateOne(
+              'audio_rooms',
+              widget.roomId,
+              {
+                'isActive': false,
+                'isPlaying': false,
+              },
+            );
           }
         }
       });
@@ -1348,16 +1307,17 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                 child: Row(
                   children: [
                     // User profile image
-                    StreamBuilder<DocumentSnapshot>(
-                      stream: FirebaseFirestore.instance
-                          .collection('users')
-                          .doc(FirebaseAuth.instance.currentUser?.uid)
-                          .snapshots(),
+                    FutureBuilder<Map<String, dynamic>?>(
+                      future: () async {
+                        final cosmos = CosmosRestService();
+                        final docs = await cosmos.find('users',
+                            {'_id': FirebaseAuth.instance.currentUser?.uid});
+                        return docs.isNotEmpty ? docs.first : null;
+                      }(),
                       builder: (context, snapshot) {
-                        if (snapshot.hasData && snapshot.data!.exists) {
-                          final userData =
-                              snapshot.data!.data() as Map<String, dynamic>?;
-                          imageUrl = userData?['profileImage'] ?? imageUrl;
+                        if (snapshot.hasData && snapshot.data != null) {
+                          final userData = snapshot.data!;
+                          imageUrl = userData['profileImage'] ?? imageUrl;
                         }
 
                         return Container(
@@ -1448,13 +1408,18 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                         ),
 
                         // Listener count
-                        StreamBuilder<DocumentSnapshot>(
-                          stream: _roomStream,
+                        FutureBuilder<Map<String, dynamic>?>(
+                          future: () async {
+                            final cosmos = CosmosRestService();
+                            final audioRoomsColl = cosmos
+                                .find('audio_rooms', {'_id': widget.roomId});
+                            return audioRoomsColl.then(
+                                (docs) => docs.isNotEmpty ? docs.first : null);
+                          }(),
                           builder: (context, snapshot) {
-                            if (snapshot.hasData) {
-                              final data = snapshot.data!.data()
-                                  as Map<String, dynamic>?;
-                              final viewerCount = data?['viewerCount'] ?? 0;
+                            if (snapshot.hasData && snapshot.data != null) {
+                              final data = snapshot.data!;
+                              final viewerCount = data['viewerCount'] ?? 0;
                               return Text(
                                 "$viewerCount listeners",
                                 style: TextStyle(
@@ -1560,13 +1525,18 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             // Song title
-                            StreamBuilder<DocumentSnapshot>(
-                              stream: _roomStream,
+                            FutureBuilder<Map<String, dynamic>?>(
+                              future: () async {
+                                final cosmos = CosmosRestService();
+                                final audioRoomsColl = cosmos.find(
+                                    'audio_rooms', {'_id': widget.roomId});
+                                return audioRoomsColl.then((docs) =>
+                                    docs.isNotEmpty ? docs.first : null);
+                              }(),
                               builder: (context, snapshot) {
-                                if (snapshot.hasData && snapshot.data!.exists) {
-                                  final data = snapshot.data!.data()
-                                      as Map<String, dynamic>?;
-                                  final audioUrl = data?['audioUrl'] ?? '';
+                                if (snapshot.hasData && snapshot.data != null) {
+                                  final data = snapshot.data!;
+                                  final audioUrl = data['audioUrl'] ?? '';
                                   // Extract song name from URL
                                   final songName =
                                       audioUrl.split('/').last.split('.').first;
@@ -1734,31 +1704,30 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                         await widget.audioCall.leave();
 
                         if (widget.isHost) {
-                          DocumentSnapshot doc = await FirebaseFirestore
-                              .instance
-                              .collection('audio_rooms')
-                              .doc(widget.roomId)
-                              .get();
-
-                          if (doc.exists) {
-                            final data = doc.data() as Map<String, dynamic>;
+                          final cosmos = CosmosRestService();
+                          final docs = await cosmos
+                              .find('audio_rooms', {'_id': widget.roomId});
+                          if (docs.isNotEmpty) {
+                            final data = docs.first as Map<String, dynamic>;
                             final viewerCount = data['viewerCount'] ?? 0;
 
                             if (viewerCount <= 0) {
-                              await FirebaseFirestore.instance
-                                  .collection('audio_rooms')
-                                  .doc(widget.roomId)
-                                  .update({
-                                'isActive': false,
-                                'isPlaying': false,
-                              });
+                              await cosmos.updateOne(
+                                'audio_rooms',
+                                widget.roomId,
+                                {
+                                  'isActive': false,
+                                  'isPlaying': false,
+                                },
+                              );
                             } else {
-                              await FirebaseFirestore.instance
-                                  .collection('audio_rooms')
-                                  .doc(widget.roomId)
-                                  .update({
-                                'hostLeft': true,
-                              });
+                              await cosmos.updateOne(
+                                'audio_rooms',
+                                widget.roomId,
+                                {
+                                  'hostLeft': true,
+                                },
+                              );
                             }
                           }
                         }
@@ -1889,17 +1858,17 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                 child: Container(
                   color: Colors.grey[800],
                   child: Center(
-                    child: StreamBuilder<DocumentSnapshot>(
-                      stream: FirebaseFirestore.instance
-                          .collection('users')
-                          .doc(participant.userId)
-                          .snapshots(),
+                    child: FutureBuilder<Map<String, dynamic>?>(
+                      future: () async {
+                        final cosmos = CosmosRestService();
+                        final docs = await cosmos
+                            .find('users', {'_id': participant.userId});
+                        return docs.isNotEmpty ? docs.first : null;
+                      }(),
                       builder: (context, snapshot) {
-                        // Try to get profile image from Firestore
-                        if (snapshot.hasData && snapshot.data!.exists) {
-                          final userData =
-                              snapshot.data!.data() as Map<String, dynamic>?;
-                          final imageUrl = userData?['profileImage'];
+                        if (snapshot.hasData && snapshot.data != null) {
+                          final userData = snapshot.data!;
+                          final imageUrl = userData['profileImage'];
 
                           if (imageUrl != null && imageUrl.isNotEmpty) {
                             return Image.network(
@@ -2098,11 +2067,9 @@ class _AudioStreamViewState extends State<AudioStreamView> {
 
   Future<List<Map<String, dynamic>>> _fetchSongs() async {
     try {
-      final querySnapshot =
-          await FirebaseFirestore.instance.collection('nfts').get();
-      return querySnapshot.docs
-          .map((doc) => doc.data() as Map<String, dynamic>)
-          .toList();
+      final cosmos = CosmosRestService();
+      final songs = await cosmos.find('nfts', {});
+      return songs.cast<Map<String, dynamic>>();
     } catch (e) {
       print("Error fetching songs: $e");
       return [];
@@ -2137,32 +2104,48 @@ class _AudioStreamViewState extends State<AudioStreamView> {
     );
   }
 
-void _playNewSong(String musicFileUrl) async {
-  // Update room document with new audio URL
-  await FirebaseFirestore.instance.collection('audio_rooms').doc(widget.roomId).update({
-    'audioUrl': musicFileUrl,
-    'currentPosition': 0,
-    'isPlaying': true,
-    'lastUpdateTime': FieldValue.serverTimestamp(),
-  });
+  void _playNewSong(String musicFileUrl) async {
+    final cosmos = CosmosRestService();
+    await cosmos.updateOne(
+      'audio_rooms',
+      widget.roomId,
+      {
+        'audioUrl': musicFileUrl,
+        'currentPosition': 0,
+        'isPlaying': true,
+        'lastUpdateTime': DateTime.now(),
+      },
+    );
 
-  // Update local audio player
-  await _audioPlayer.setSourceUrl(musicFileUrl);
-  await _audioPlayer.resume();
+    // Update local audio player
+    await _audioPlayer.setSourceUrl(musicFileUrl);
+    await _audioPlayer.resume();
 
-  // Emit sync event with full state
-  _socketService.sendSyncEvent({
-    'type': 'audio_sync',
-    'audioUrl': musicFileUrl,
-    'currentPosition': 0,
-    'isPlaying': true,
-    'timestamp': DateTime.now().millisecondsSinceEpoch,
-    'controllerId': FirebaseAuth.instance.currentUser?.uid,
-    'controllerName': FirebaseAuth.instance.currentUser?.displayName ?? 'Anonymous',
-  });
+    // Emit sync event with full state
+    _socketService.sendSyncEvent({
+      'type': 'audio_sync',
+      'audioUrl': musicFileUrl,
+      'currentPosition': 0,
+      'isPlaying': true,
+      'timestamp': DateTime.now().millisecondsSinceEpoch,
+      'controllerId': FirebaseAuth.instance.currentUser?.uid,
+      'controllerName':
+          FirebaseAuth.instance.currentUser?.displayName ?? 'Anonymous',
+    });
 
-  // Update local state
+    // Update local state
     _audioPlayer.setSourceUrl(musicFileUrl);
     _audioPlayer.resume();
-}
+  }
+
+  // Fetch room info and set _roomInfo
+  Future<void> _fetchRoomInfo() async {
+    final cosmos = CosmosRestService();
+    final docs = await cosmos.find('audio_rooms', {'_id': widget.roomId});
+    if (docs.isNotEmpty) {
+      setState(() {
+        _roomInfo = docs.first;
+      });
+    }
+  }
 }

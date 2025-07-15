@@ -6,6 +6,7 @@ import 'package:stream_video/stream_video.dart';
 import 'dart:async';
 import 'package:intl/intl.dart';
 import 'package:collection/collection.dart';
+import '../services/cosmos_rest_service.dart';
 
 class LiveRoomScreenMulti extends StatefulWidget {
   const LiveRoomScreenMulti({super.key});
@@ -17,6 +18,7 @@ class LiveRoomScreenMulti extends StatefulWidget {
 class _LiveRoomScreenMultiState extends State<LiveRoomScreenMulti> {
   final TextEditingController _sessionController = TextEditingController();
   bool isCreatingSession = false;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   @override
   void dispose() {
@@ -37,7 +39,7 @@ class _LiveRoomScreenMultiState extends State<LiveRoomScreenMulti> {
       if (user == null) throw Exception('User not signed in');
 
       final sessionRef =
-          await FirebaseFirestore.instance.collection('stream_sessions').add({
+          await _cosmosService.insertOne('stream_sessions', {
         'name': _sessionController.text.trim(),
         'mainHostName': user.displayName ?? 'Anonymous',
         'mainHostId': user.uid,
@@ -46,7 +48,7 @@ class _LiveRoomScreenMultiState extends State<LiveRoomScreenMulti> {
         'isLive': false,
         'viewerCount': 0,
         'hostCount': 1,
-        'createdAt': FieldValue.serverTimestamp(),
+        'createdAt': DateTime.now(),
       });
 
       final client = stream_video.StreamVideo.instance;
@@ -75,22 +77,22 @@ class _LiveRoomScreenMultiState extends State<LiveRoomScreenMulti> {
           SnackBar(
               content: Text('Failed to create call: ${result.toString()}')),
         );
-        await sessionRef.delete();
+        await _cosmosService.deleteOne('stream_sessions', sessionRef.id);
         return;
       }
 
       await call.join(connectOptions: connectOptions);
 
-      await FirebaseFirestore.instance
-          .collection('stream_sessions')
-          .doc(sessionRef.id)
-          .collection('participants')
-          .doc(user.uid)
-          .set({
-        'userId': user.uid,
-        'role': 'host',
-        'active': true,
-        'timestamp': FieldValue.serverTimestamp(),
+      await _cosmosService.insertOne('stream_sessions', {
+        'id': sessionRef.id,
+        'participants': [
+          {
+            'userId': user.uid,
+            'role': 'host',
+            'active': true,
+            'timestamp': DateTime.now(),
+          },
+        ],
       });
 
       await Future.delayed(const Duration(milliseconds: 1000));
@@ -117,12 +119,8 @@ class _LiveRoomScreenMultiState extends State<LiveRoomScreenMulti> {
 
   Future<void> _joinSession(String sessionId, bool asHost) async {
     try {
-      final sessionSnapshot = await FirebaseFirestore.instance
-          .collection('stream_sessions')
-          .doc(sessionId)
-          .get();
-      if (!sessionSnapshot.exists ||
-          !(sessionSnapshot.data()?['isActive'] ?? false)) {
+      final sessionSnapshot = await _cosmosService.findOne('stream_sessions', sessionId);
+      if (sessionSnapshot == null || !(sessionSnapshot['isActive'] ?? false)) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('This session is no longer active.')),
         );
@@ -130,7 +128,7 @@ class _LiveRoomScreenMultiState extends State<LiveRoomScreenMulti> {
       }
 
       if (asHost) {
-        final hostCount = sessionSnapshot.data()!['hostCount'] as int? ?? 1;
+        final hostCount = sessionSnapshot['hostCount'] as int? ?? 1;
         if (hostCount >= 2) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -177,22 +175,17 @@ class _LiveRoomScreenMultiState extends State<LiveRoomScreenMulti> {
           return;
         }
 
-        await FirebaseFirestore.instance
-            .collection('stream_sessions')
-            .doc(sessionId)
-            .update({
-          'hostCount': FieldValue.increment(1),
-        });
-        await FirebaseFirestore.instance
-            .collection('stream_sessions')
-            .doc(sessionId)
-            .collection('participants')
-            .doc(user.uid)
-            .set({
-          'userId': user.uid,
-          'role': 'host',
-          'active': true,
-          'timestamp': FieldValue.serverTimestamp(),
+        await _cosmosService.updateOne('stream_sessions', sessionId, {r'$inc': {'hostCount': 1}});
+        await _cosmosService.insertOne('stream_sessions', {
+          'id': sessionId,
+          'participants': [
+            {
+              'userId': user.uid,
+              'role': 'host',
+              'active': true,
+              'timestamp': DateTime.now(),
+            },
+          ],
         });
       }
 
@@ -207,12 +200,7 @@ class _LiveRoomScreenMultiState extends State<LiveRoomScreenMulti> {
               'Roles: ${participant?.roles}');
         }
         if (!asHost) {
-          await FirebaseFirestore.instance
-              .collection('stream_sessions')
-              .doc(sessionId)
-              .update({
-            'viewerCount': FieldValue.increment(1),
-          });
+          await _cosmosService.updateOne('stream_sessions', sessionId, {r'$inc': {'viewerCount': 1}});
         }
         Navigator.push(
           context,
@@ -312,14 +300,13 @@ class _LiveRoomScreenMultiState extends State<LiveRoomScreenMulti> {
               ),
               const SizedBox(height: 24),
               Expanded(
-                child: StreamBuilder<QuerySnapshot>(
-                  stream: FirebaseFirestore.instance
-                      .collection('stream_sessions')
-                      .where('isActive', isEqualTo: true)
-                      .snapshots(),
+                child: FutureBuilder<List<dynamic>>(
+                  future: _cosmosService.find('stream_sessions', {
+                    'isActive': true,
+                  }),
                   builder: (context, snapshot) {
                     if (snapshot.hasError) {
-                      debugPrint('StreamBuilder error: ${snapshot.error}');
+                      debugPrint('FutureBuilder error: ${snapshot.error}');
                       return const Center(
                         child: Text(
                           'Error loading sessions',
@@ -332,7 +319,7 @@ class _LiveRoomScreenMultiState extends State<LiveRoomScreenMulti> {
                           child:
                               CircularProgressIndicator(color: Colors.white));
                     }
-                    final sessions = snapshot.data!.docs;
+                    final sessions = snapshot.data!;
                     if (sessions.isEmpty) {
                       return const Center(
                         child: Text(
@@ -345,7 +332,7 @@ class _LiveRoomScreenMultiState extends State<LiveRoomScreenMulti> {
                       itemCount: sessions.length,
                       itemBuilder: (context, index) {
                         final session = sessions[index];
-                        final data = session.data() as Map<String, dynamic>;
+                        final data = session as Map<String, dynamic>;
                         final hostCount = data['hostCount'] as int? ?? 1;
                         return Container(
                           margin: const EdgeInsets.only(bottom: 8.0),
@@ -390,7 +377,7 @@ class _LiveRoomScreenMultiState extends State<LiveRoomScreenMulti> {
                                             horizontal: 16, vertical: 6),
                                       ),
                                       onPressed: () =>
-                                          _joinSession(session.id, true),
+                                          _joinSession(data['id'], true),
                                       child: const Text("Join as Host"),
                                     ),
                                   const SizedBox(width: 8),
@@ -405,7 +392,7 @@ class _LiveRoomScreenMultiState extends State<LiveRoomScreenMulti> {
                                           horizontal: 16, vertical: 6),
                                     ),
                                     onPressed: () =>
-                                        _joinSession(session.id, false),
+                                        _joinSession(data['id'], false),
                                     child: const Text("Watch"),
                                   ),
                                 ],
@@ -480,12 +467,11 @@ class _HostLiveRoomScreenMultiState extends State<HostLiveRoomScreenMulti> {
       debugPrint('Ending session: ${widget.sessionId}');
       await widget.call.end();
       await widget.call.leave();
-      await FirebaseFirestore.instance
-          .collection('stream_sessions')
-          .doc(widget.sessionId)
-          .update({
-        'isActive': false,
-        'isLive': false,
+      await _cosmosService.updateOne('stream_sessions', widget.sessionId, {
+        r'$set': {
+          'isActive': false,
+          'isLive': false,
+        },
       });
       Navigator.pop(context);
     } catch (e) {
@@ -624,11 +610,10 @@ class _StreamSessionViewerScreenState extends State<StreamSessionViewerScreen> {
     _callStateSubscription.cancel();
     if (!_promotingToHost) {
       widget.call.leave();
-      FirebaseFirestore.instance
-          .collection('stream_sessions')
-          .doc(widget.sessionId)
-          .update({
-        'viewerCount': FieldValue.increment(-1),
+      _cosmosService.updateOne('stream_sessions', widget.sessionId, {
+        r'$inc': {
+          'viewerCount': -1,
+        },
       });
     }
     super.dispose();
@@ -651,16 +636,16 @@ class _StreamSessionViewerScreenState extends State<StreamSessionViewerScreen> {
             onPressed: () async {
               final user = firebase.FirebaseAuth.instance.currentUser;
               if (user == null) return;
-              await FirebaseFirestore.instance
-                  .collection('stream_sessions')
-                  .doc(widget.sessionId)
-                  .collection('join_requests')
-                  .doc(user.uid)
-                  .set({
-                'userId': user.uid,
-                'userName': user.displayName ?? 'Anonymous',
-                'status': 'pending',
-                'timestamp': FieldValue.serverTimestamp(),
+              await _cosmosService.insertOne('stream_sessions', {
+                'id': widget.sessionId,
+                'join_requests': [
+                  {
+                    'userId': user.uid,
+                    'userName': user.displayName ?? 'Anonymous',
+                    'status': 'pending',
+                    'timestamp': DateTime.now(),
+                  },
+                ],
               });
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Join request sent!')),
@@ -696,10 +681,7 @@ class BackstageWidget extends StatelessWidget {
         .toList();
     // Use Firestore hostCount instead of callState to ensure accuracy
     return StreamBuilder<DocumentSnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('stream_sessions')
-          .doc(sessionId)
-          .snapshots(),
+      stream: _cosmosService.findOne('stream_sessions', sessionId),
       builder: (context, snapshot) {
         int hostCount = 1;
         if (snapshot.hasData && snapshot.data!.exists) {
@@ -731,10 +713,11 @@ class BackstageWidget extends StatelessWidget {
                     try {
                       debugPrint('Main host going live: $sessionId');
                       await call.goLive();
-                      await FirebaseFirestore.instance
-                          .collection('stream_sessions')
-                          .doc(sessionId)
-                          .update({'isLive': true});
+                      await _cosmosService.updateOne('stream_sessions', sessionId, {
+                        r'$set': {
+                          'isLive': true,
+                        },
+                      });
                     } catch (e) {
                       debugPrint('Error going live: $e');
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -756,26 +739,25 @@ class BackstageWidget extends StatelessWidget {
                         'Leaving session: $sessionId, isMainHost: $isMainHost');
                     await call.leave();
                     if (isMainHost) {
-                      await FirebaseFirestore.instance
-                          .collection('stream_sessions')
-                          .doc(sessionId)
-                          .update({
-                        'isActive': false,
-                        'isLive': false,
+                      await _cosmosService.updateOne('stream_sessions', sessionId, {
+                        r'$set': {
+                          'isActive': false,
+                          'isLive': false,
+                        },
                       });
                     } else {
-                      await FirebaseFirestore.instance
-                          .collection('stream_sessions')
-                          .doc(sessionId)
-                          .update({
-                        'hostCount': FieldValue.increment(-1),
+                      await _cosmosService.updateOne('stream_sessions', sessionId, {
+                        r'$inc': {
+                          'hostCount': -1,
+                        },
                       });
-                      await FirebaseFirestore.instance
-                          .collection('stream_sessions')
-                          .doc(sessionId)
-                          .collection('participants')
-                          .doc(firebase.FirebaseAuth.instance.currentUser!.uid)
-                          .delete();
+                      await _cosmosService.updateOne('stream_sessions', sessionId, {
+                        r'$pull': {
+                          'participants': {
+                            'userId': firebase.FirebaseAuth.instance.currentUser!.uid,
+                          },
+                        },
+                      });
                     }
                     Navigator.pop(context);
                   } catch (e) {
@@ -836,12 +818,11 @@ class _SessionEndedWidgetState extends State<SessionEndedWidget> {
           onPressed: () {
             debugPrint('Leaving ended session: ${widget.sessionId}');
             widget.call.leave();
-            FirebaseFirestore.instance
-                .collection('stream_sessions')
-                .doc(widget.sessionId)
-                .update({
-              'isActive': false,
-              'isLive': false,
+            _cosmosService.updateOne('stream_sessions', widget.sessionId, {
+              r'$set': {
+                'isActive': false,
+                'isLive': false,
+              },
             });
             Navigator.pop(context);
           },
@@ -985,12 +966,11 @@ class SessionLiveWidget extends StatelessWidget {
                     debugPrint('Stopping live session: $sessionId');
                     await call.stopLive();
                     await call.leave();
-                    await FirebaseFirestore.instance
-                        .collection('stream_sessions')
-                        .doc(sessionId)
-                        .update({
-                      'isActive': false,
-                      'isLive': false,
+                    await _cosmosService.updateOne('stream_sessions', sessionId, {
+                      r'$set': {
+                        'isActive': false,
+                        'isLive': false,
+                      },
                     });
                     Navigator.pop(context);
                   } catch (e) {
@@ -1037,18 +1017,19 @@ class JoinRequestsButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('stream_sessions')
-          .doc(sessionId)
-          .collection('join_requests')
-          .where('status', isEqualTo: 'pending')
-          .snapshots(),
+    return StreamBuilder<List<dynamic>>(
+      stream: _cosmosService.find('stream_sessions', sessionId, {
+        'join_requests': [
+          {
+            'status': 'pending',
+          },
+        ],
+      }),
       builder: (context, snapshot) {
-        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+        if (!snapshot.hasData || snapshot.data!.isEmpty) {
           return const SizedBox.shrink();
         }
-        final requests = snapshot.data!.docs;
+        final requests = snapshot.data!;
         return IconButton(
           icon: const Icon(Icons.group_add, color: Colors.white),
           onPressed: () {
@@ -1059,7 +1040,7 @@ class JoinRequestsButton extends StatelessWidget {
                 content: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: requests.map((doc) {
-                    final data = doc.data() as Map<String, dynamic>;
+                    final data = doc as Map<String, dynamic>;
                     return ListTile(
                       title: Text(data['userName'] ?? 'Unknown'),
                       subtitle: Text(data['userId']),
@@ -1070,50 +1051,41 @@ class JoinRequestsButton extends StatelessWidget {
                             icon: const Icon(Icons.check, color: Colors.green),
                             onPressed: () async {
                               // Accept: promote to host
-                              await FirebaseFirestore.instance
-                                  .collection('stream_sessions')
-                                  .doc(sessionId)
-                                  .collection('join_requests')
-                                  .doc(data['userId'])
-                                  .update({'status': 'accepted'});
-                              // Promote in Stream
-                              await call.updateCallMembers(
-                                updateMembers: [
-                                  stream_video.UserInfo(
-                                    id: data['userId'],
-                                    role: 'host',
-                                  ),
-                                ],
-                              );
-                              // Update Firestore participants
-                              await FirebaseFirestore.instance
-                                  .collection('stream_sessions')
-                                  .doc(sessionId)
-                                  .collection('participants')
-                                  .doc(data['userId'])
-                                  .set({
-                                'userId': data['userId'],
-                                'role': 'host',
-                                'active': true,
-                                'timestamp': FieldValue.serverTimestamp(),
+                              await _cosmosService.updateOne('stream_sessions', sessionId, {
+                                r'$pull': {
+                                  'join_requests': {
+                                    'userId': data['userId'],
+                                  },
+                                },
                               });
-                              await FirebaseFirestore.instance
-                                  .collection('stream_sessions')
-                                  .doc(sessionId)
-                                  .update(
-                                      {'hostCount': FieldValue.increment(1)});
+                              await _cosmosService.updateOne('stream_sessions', sessionId, {
+                                r'$push': {
+                                  'participants': {
+                                    'userId': data['userId'],
+                                    'role': 'host',
+                                    'active': true,
+                                    'timestamp': DateTime.now(),
+                                  },
+                                },
+                              });
+                              await _cosmosService.updateOne('stream_sessions', sessionId, {
+                                r'$inc': {
+                                  'hostCount': 1,
+                                },
+                              });
                               Navigator.pop(context);
                             },
                           ),
                           IconButton(
                             icon: const Icon(Icons.close, color: Colors.red),
                             onPressed: () async {
-                              await FirebaseFirestore.instance
-                                  .collection('stream_sessions')
-                                  .doc(sessionId)
-                                  .collection('join_requests')
-                                  .doc(data['userId'])
-                                  .update({'status': 'rejected'});
+                              await _cosmosService.updateOne('stream_sessions', sessionId, {
+                                r'$pull': {
+                                  'join_requests': {
+                                    'userId': data['userId'],
+                                  },
+                                },
+                              });
                               Navigator.pop(context);
                             },
                           ),

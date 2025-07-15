@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:stream_video/stream_video.dart'; // Correct import
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import 'agenda_modal.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
+import 'dart:async'; // Added for Timer
 
 // Chat message model
 class ChatMessage {
@@ -12,7 +13,7 @@ class ChatMessage {
   final String message;
   final bool isSuperchat;
   final double? superchatAmount;
-  final Timestamp? timestamp;
+  final DateTime? timestamp;
 
   ChatMessage({
     required this.username,
@@ -44,6 +45,7 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
   final TextEditingController _chatController = TextEditingController();
   final List<ChatMessage> _chatMessages = [];
   String? _agendaText;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   @override
   void initState() {
@@ -54,30 +56,30 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
       microphone: TrackOption.enabled(),
     );
 
-    // Listen for new gifts
-    FirebaseFirestore.instance
-        .collection('live_rooms')
-        .doc(widget.call.callCid.id)
-        .collection('gifts')
-        .orderBy('timestamp', descending: true)
-        .snapshots()
-        .listen((snapshot) {
-      for (var change in snapshot.docChanges) {
-        if (change.type == DocumentChangeType.added) {
-          final data = change.doc.data() as Map<String, dynamic>;
-          setState(() {
-            _activeGiftAnimations.add({
-              'icon': data['icon'] ?? '🎁',
-              'key': UniqueKey(),
-            });
-            // Remove after 5 seconds
-            Future.delayed(const Duration(seconds: 5), () {
-              setState(() {
-                _activeGiftAnimations
-                    .removeWhere((anim) => anim['key'] == change.doc.id);
+    // Listen for new gifts (polling every 3 seconds)
+    Timer.periodic(const Duration(seconds: 3), (timer) async {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      final gifts =
+          await _cosmosService.findOne('live_rooms', widget.call.callCid.id);
+      if (gifts != null && gifts['gifts'] != null) {
+        for (var data in List<Map<String, dynamic>>.from(gifts['gifts'])) {
+          if (!_activeGiftAnimations.any((anim) => anim['key'] == data['id'])) {
+            setState(() {
+              _activeGiftAnimations.add({
+                'icon': data['icon'] ?? '🎁',
+                'key': data['id'],
+              });
+              Future.delayed(const Duration(seconds: 5), () {
+                setState(() {
+                  _activeGiftAnimations
+                      .removeWhere((anim) => anim['key'] == data['id']);
+                });
               });
             });
-          });
+          }
         }
       }
     });
@@ -92,40 +94,26 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
 
   Future<void> _acceptRequest(String requestId, String userId) async {
     try {
-      // Update Firestore to mark user as host
-      await FirebaseFirestore.instance
-          .collection('live_rooms')
-          .doc(widget.call.callCid.id)
-          .collection('participants')
-          .doc(userId)
-          .set({
+      // Add participant as host
+      await _cosmosService.insertOne('participants', {
+        'roomId': widget.call.callCid.id,
         'userId': userId,
         'role': 'host',
         'active': true,
-        'timestamp': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-
+        'timestamp': DateTime.now(),
+      });
       // Update join request status
-      await FirebaseFirestore.instance
-          .collection('live_rooms')
-          .doc(widget.call.callCid.id)
-          .collection('join_requests')
-          .doc(requestId)
-          .update({'status': 'accepted'});
-
+      await _cosmosService
+          .updateOne('join_requests', requestId, {'status': 'accepted'});
       // Notify user to rejoin as host
-      await FirebaseFirestore.instance
-          .collection('live_rooms')
-          .doc(widget.call.callCid.id)
-          .collection('notifications')
-          .doc(userId)
-          .set({
+      await _cosmosService.insertOne('notifications', {
+        'roomId': widget.call.callCid.id,
         'userId': userId,
         'type': 'cohost_enabled',
         'message':
             'You have been accepted as a co-host! Please rejoin the call.',
-        'timestamp': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+        'timestamp': DateTime.now(),
+      });
 
       debugPrint('Accepted co-host: $userId with role: host');
       ScaffoldMessenger.of(context).showSnackBar(
@@ -141,12 +129,8 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
 
   Future<void> _rejectRequest(String requestId) async {
     try {
-      await FirebaseFirestore.instance
-          .collection('live_rooms')
-          .doc(widget.call.callCid.id)
-          .collection('join_requests')
-          .doc(requestId)
-          .update({'status': 'rejected'});
+      await _cosmosService
+          .updateOne('join_requests', requestId, {'status': 'rejected'});
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Join request rejected.')),
@@ -161,10 +145,8 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
 
   Future<void> _leaveRoom() async {
     // Mark room as not live
-    await FirebaseFirestore.instance
-        .collection('live_rooms')
-        .doc(widget.call.callCid.id)
-        .update({'isLive': false});
+    await _cosmosService
+        .updateOne('live_rooms', widget.call.callCid.id, {'isLive': false});
     await widget.call.leave();
     await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -387,13 +369,13 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
         Positioned(
           bottom: 12,
           left: 12,
-          child: StreamBuilder<DocumentSnapshot>(
-            stream: FirebaseFirestore.instance
-                .collection('live_rooms')
-                .doc(widget.call.callCid.id)
-                .snapshots(),
+          child: FutureBuilder<Map<String, dynamic>?>(
+            future: () async {
+              return await _cosmosService.findOne(
+                  'live_rooms', widget.call.callCid.id);
+            }(),
             builder: (context, snapshot) {
-              if (!snapshot.hasData || !snapshot.data!.exists) {
+              if (!snapshot.hasData || snapshot.data == null) {
                 return const Row(
                   children: [
                     Icon(Icons.visibility, color: Colors.white, size: 16),
@@ -524,32 +506,32 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
             ),
           ),
           Expanded(
-            child: StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('live_rooms')
-                  .doc(widget.call.callCid.id)
-                  .collection('messages')
-                  .orderBy('timestamp', descending: true)
-                  .snapshots(),
+            child: FutureBuilder<List<Map<String, dynamic>>>(
+              future: () async {
+                return await _cosmosService
+                    .find('messages', {'roomId': widget.call.callCid.id});
+              }(),
               builder: (context, snapshot) {
                 if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final messages = snapshot.data!.docs;
+                final messages = snapshot.data!;
                 return ListView.builder(
                   padding: const EdgeInsets.all(8),
                   itemCount: messages.length,
                   reverse: true,
                   itemBuilder: (context, index) {
-                    final messageData =
-                        messages[index].data() as Map<String, dynamic>;
+                    final messageData = messages[index];
                     final message = ChatMessage(
                       username: messageData['username'] ?? 'Anonymous',
                       message: messageData['message'],
                       isSuperchat: messageData['isSuperchat'] ?? false,
-                      superchatAmount:
-                          messageData['superchatAmount']?.toDouble(),
-                      timestamp: messageData['timestamp'],
+                      superchatAmount: (messageData['superchatAmount'] is num)
+                          ? (messageData['superchatAmount'] as num).toDouble()
+                          : null,
+                      timestamp: messageData['timestamp'] is DateTime
+                          ? messageData['timestamp']
+                          : null,
                     );
                     return message.isSuperchat
                         ? _buildSuperchatMessage(message)
@@ -630,19 +612,16 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
             ),
           ),
           Expanded(
-            child: StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('live_rooms')
-                  .doc(widget.call.callCid.id)
-                  .collection('messages')
-                  .where('isSuperchat', isEqualTo: true)
-                  .orderBy('timestamp', descending: true)
-                  .snapshots(),
+            child: FutureBuilder<List<Map<String, dynamic>>>(
+              future: () async {
+                return await _cosmosService.find('messages',
+                    {'roomId': widget.call.callCid.id, 'isSuperchat': true});
+              }(),
               builder: (context, snapshot) {
                 if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final superchats = snapshot.data!.docs;
+                final superchats = snapshot.data!;
                 if (superchats.isEmpty) {
                   return const Center(
                       child: Text('No superchats yet',
@@ -651,8 +630,7 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
                 return ListView.builder(
                   itemCount: superchats.length,
                   itemBuilder: (context, index) {
-                    final data =
-                        superchats[index].data() as Map<String, dynamic>;
+                    final data = superchats[index];
                     return ListTile(
                       leading: CircleAvatar(
                         backgroundColor: Colors.red,
@@ -682,18 +660,16 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
             ),
           ),
           Expanded(
-            child: StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('live_rooms')
-                  .doc(widget.call.callCid.id)
-                  .collection('gifts')
-                  .orderBy('timestamp', descending: true)
-                  .snapshots(),
+            child: FutureBuilder<List<Map<String, dynamic>>>(
+              future: () async {
+                return await _cosmosService
+                    .find('gifts', {'roomId': widget.call.callCid.id});
+              }(),
               builder: (context, snapshot) {
                 if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final gifts = snapshot.data!.docs;
+                final gifts = snapshot.data!;
                 if (gifts.isEmpty) {
                   return const Center(
                       child: Text('No gifts yet',
@@ -702,7 +678,7 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
                 return ListView.builder(
                   itemCount: gifts.length,
                   itemBuilder: (context, index) {
-                    final data = gifts[index].data() as Map<String, dynamic>;
+                    final data = gifts[index];
                     return ListTile(
                       leading: CircleAvatar(
                         backgroundColor:
@@ -729,7 +705,7 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
                         ],
                       ),
                       subtitle: Text(
-                        'Sent at ${data['timestamp'] != null ? (data['timestamp'] as Timestamp).toDate().toString() : 'Unknown'}',
+                        'Sent at ${data['timestamp'] != null ? (data['timestamp'] is DateTime ? (data['timestamp'] as DateTime).toIso8601String() : data['timestamp'].toString()) : 'Unknown'}',
                         style: const TextStyle(color: Colors.grey),
                       ),
                     );
@@ -760,42 +736,25 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
           ),
           const SizedBox(height: 16),
           Expanded(
-            child: StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('live_rooms')
-                  .doc(widget.call.callCid.id)
-                  .collection('join_requests')
-                  .where('status', isEqualTo: 'pending')
-                  .orderBy('timestamp',
-                      descending: true) // Latest requests first
-                  .snapshots(),
+            child: FutureBuilder<List<Map<String, dynamic>>>(
+              future: () async {
+                return await _cosmosService.find('join_requests',
+                    {'roomId': widget.call.callCid.id, 'status': 'pending'});
+              }(),
               builder: (context, snapshot) {
-                if (snapshot.connectionState ==
-                    stream_video.ConnectionState.connecting) {
-                  debugPrint('Join Requests: Waiting for data...');
+                if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                if (snapshot.hasError) {
-                  debugPrint('Join Requests Error: ${snapshot.error}');
-                  return Center(
-                      child: Text('Error loading requests: ${snapshot.error}',
-                          style: const TextStyle(color: Colors.red)));
-                }
-                if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                  debugPrint('Join Requests: No pending requests found.');
+                final requests = snapshot.data!;
+                if (requests.isEmpty) {
                   return const Center(
                       child: Text('No pending requests',
                           style: TextStyle(color: Colors.grey)));
                 }
-                final requests = snapshot.data!.docs;
-                debugPrint('Join Requests: Found ${requests.length} requests.');
                 return ListView.builder(
                   itemCount: requests.length,
                   itemBuilder: (context, index) {
-                    final request = requests[index];
-                    final data = request.data() as Map<String, dynamic>;
-                    debugPrint(
-                        'Request $index: ${data['username']}, ID: ${request.id}');
+                    final data = requests[index];
                     return Card(
                       color: Colors.grey[100],
                       margin: const EdgeInsets.symmetric(vertical: 4),
@@ -815,12 +774,13 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
                             IconButton(
                               icon:
                                   const Icon(Icons.check, color: Colors.green),
-                              onPressed: () =>
-                                  _acceptRequest(request.id, data['userId']),
+                              onPressed: () => _acceptRequest(
+                                  data['_id'].toString(), data['userId']),
                             ),
                             IconButton(
                               icon: const Icon(Icons.close, color: Colors.red),
-                              onPressed: () => _rejectRequest(request.id),
+                              onPressed: () =>
+                                  _rejectRequest(data['_id'].toString()),
                             ),
                           ],
                         ),
@@ -841,15 +801,12 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
     final user = FirebaseAuth.instance.currentUser;
     final username = user?.displayName ?? 'Anonymous';
 
-    await FirebaseFirestore.instance
-        .collection('live_rooms')
-        .doc(widget.call.callCid.id)
-        .collection('messages')
-        .add({
+    await _cosmosService.insertOne('messages', {
+      'roomId': widget.call.callCid.id,
       'username': username,
       'message': _chatController.text.trim(),
       'isSuperchat': false,
-      'timestamp': FieldValue.serverTimestamp(),
+      'timestamp': DateTime.now(),
     });
 
     setState(() {

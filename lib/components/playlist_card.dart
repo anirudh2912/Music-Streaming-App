@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/artist_details.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 
 class PlaylistCard extends StatelessWidget {
   final String title;

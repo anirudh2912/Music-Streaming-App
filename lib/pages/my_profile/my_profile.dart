@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/my_profile/edit_profile_page.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:websonix/pages/playlist_detail.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:websonix/pages/shared_profile_view.dart';
@@ -14,6 +13,7 @@ import 'dart:io';
 import 'package:provider/provider.dart';
 import 'package:websonix/providers/user_provider.dart';
 import 'package:websonix/providers/playlist_provider.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class MyProfile extends StatefulWidget {
   const MyProfile({super.key});
@@ -39,8 +39,8 @@ class _MyProfileState extends State<MyProfile> {
     String name = userProvider.username ?? '';
     final profileImageUrl = userProvider.profileImage ?? '';
     if (!playlistProvider.hasLoaded && !playlistProvider.isLoading) {
-      final user = FirebaseAuth.instance.currentUser;
-      playlistProvider.fetchPlaylists(userEmail: user?.email);
+      final user = Provider.of<UserProvider>(context, listen: false).uid;
+      playlistProvider.fetchPlaylists(userEmail: userProvider.username);
     }
 
     void showOptionsBottomSheet() {
@@ -400,20 +400,22 @@ class _MyProfileState extends State<MyProfile> {
                                   color: topGradientColor,
                                   initialName: name,
                                   onNameChanged: (newName) async {
-                                    final user =
-                                        FirebaseAuth.instance.currentUser;
+                                    final user = Provider.of<UserProvider>(
+                                            context,
+                                            listen: false)
+                                        .uid;
                                     if (user != null) {
-                                      await FirebaseFirestore.instance
-                                          .collection('users')
-                                          .doc(user.uid)
-                                          .set({'username': newName},
-                                              SetOptions(merge: true));
+                                      final cosmos = CosmosRestService();
+                                      await cosmos.queryCosmos(
+                                        url: '/users/${user}',
+                                        method: 'PUT',
+                                        body: {'username': newName},
+                                      );
                                     }
                                     userProvider.updateUsername(newName);
                                     setState(() {
                                       name = newName;
                                     });
-                                    // Update the name in Firestore here
                                   },
                                 ),
                               ),
@@ -741,18 +743,16 @@ class _MyProfileState extends State<MyProfile> {
 
   Future<String> fetchFirstSongImage(List<dynamic> songIds) async {
     if (songIds.isEmpty) return 'lib/assets/chaleya.png'; // Fallback image
-
     try {
       final String firstSongId = songIds.first.toString();
-      final DocumentSnapshot songDoc = await FirebaseFirestore.instance
-          .collection('nfts')
-          .doc(firstSongId)
-          .get();
-
-      if (songDoc.exists) {
-        final data = songDoc.data() as Map<String, dynamic>;
+      final cosmos = CosmosRestService();
+      final coll = await cosmos.queryCosmos(
+        url: '/nfts/${firstSongId}',
+        method: 'GET',
+      );
+      if (coll != null) {
         final Map<String, dynamic>? metadata =
-            data['metadata'] as Map<String, dynamic>?;
+            coll['metadata'] as Map<String, dynamic>?;
         String imageUrl = metadata?['image'] ?? 'lib/assets/chaleya.png';
         if (imageUrl.startsWith('ipfs://')) {
           imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
@@ -762,7 +762,6 @@ class _MyProfileState extends State<MyProfile> {
     } catch (e) {
       print("Error fetching song image: $e");
     }
-
     return 'lib/assets/chaleya.png';
   }
 }

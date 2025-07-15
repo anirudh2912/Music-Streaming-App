@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import '../../providers/music_player_provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../playlist_detail.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class ViewPlaylistFromPrompt extends StatefulWidget {
   final List<String> songNames; // Receive playlist song names
@@ -15,9 +15,10 @@ class ViewPlaylistFromPrompt extends StatefulWidget {
 }
 
 class _ViewPlaylistFromPromptState extends State<ViewPlaylistFromPrompt> {
-  List<DocumentSnapshot> songs = [];
+  List<Map<String, dynamic>> songs = [];
   bool _loading = true;
   int? _currentPlayingIndex;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   @override
   void initState() {
@@ -26,23 +27,19 @@ class _ViewPlaylistFromPromptState extends State<ViewPlaylistFromPrompt> {
   }
 
   Future<void> _fetchSongsFromFirebase() async {
-    List<DocumentSnapshot> matchedSongs = [];
-
-    // Process song names in batches of 10 to avoid Firestore limits
+    List<Map<String, dynamic>> matchedSongs = [];
     for (int i = 0; i < widget.songNames.length; i += 10) {
       final batchNames = widget.songNames.sublist(
         i,
         i + 10 > widget.songNames.length ? widget.songNames.length : i + 10,
       );
-
-      final querySnapshot = await FirebaseFirestore.instance
-          .collection('nfts')
-          .where('metadata.name', whereIn: batchNames)
-          .get();
-
-      matchedSongs.addAll(querySnapshot.docs);
+      final docs = await _cosmosService.queryCosmos(
+        url: '/nfts/batch',
+        method: 'POST',
+        body: {'names': batchNames},
+      );
+      matchedSongs.addAll(List<Map<String, dynamic>>.from(docs));
     }
-
     setState(() {
       songs = matchedSongs;
       _loading = false;
@@ -52,7 +49,7 @@ class _ViewPlaylistFromPromptState extends State<ViewPlaylistFromPrompt> {
   void _playSong(int index) {
     if (index < 0 || index >= songs.length) return;
 
-    final data = songs[index].data() as Map<String, dynamic>;
+    final data = songs[index];
     final metadata = data['metadata'] as Map<String, dynamic>?;
 
     final songTitle = metadata?['name'] ?? 'Unknown Song';
@@ -170,7 +167,7 @@ class _ViewPlaylistFromPromptState extends State<ViewPlaylistFromPrompt> {
                   itemCount: songs.length,
                   padding: const EdgeInsets.symmetric(vertical: 8.0),
                   itemBuilder: (context, index) {
-                    final data = songs[index].data() as Map<String, dynamic>;
+                    final data = songs[index];
                     final metadata = data['metadata'] as Map<String, dynamic>?;
 
                     final songTitle = metadata?['name'] ?? 'Unknown Song';
@@ -260,19 +257,24 @@ class _ViewPlaylistFromPromptState extends State<ViewPlaylistFromPrompt> {
                       '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} '
                       '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
                   // Get song IDs
-                  final songIds = songs.map((doc) => doc.id).toList();
+                  final songIds =
+                      songs.map((doc) => doc['_id']?.toString() ?? '').toList();
                   // Save to Firestore
-                  final docRef = await FirebaseFirestore.instance
-                      .collection('playlists')
-                      .add({
-                    'name': playlistName,
-                    'createdBy': user.email,
-                    'createdAt': FieldValue.serverTimestamp(),
-                    'songs': songIds,
-                  });
+                  final coll = await _cosmosService.queryCosmos(
+                    url: '/playlists',
+                    method: 'POST',
+                    body: {
+                      'name': playlistName,
+                      'createdBy': user.email,
+                      'createdAt': DateTime.now().toIso8601String(),
+                      'songs': songIds,
+                    },
+                  );
                   // Fetch the saved playlist data
-                  final playlistDoc = await docRef.get();
-                  final playlistData = playlistDoc.data();
+                  final playlistData = await _cosmosService.queryCosmos(
+                    url: '/playlists/${coll['_id']}',
+                    method: 'GET',
+                  );
                   // Show confirmation
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text('Playlist saved!')),
@@ -283,7 +285,7 @@ class _ViewPlaylistFromPromptState extends State<ViewPlaylistFromPrompt> {
                     MaterialPageRoute(
                       builder: (_) => PlaylistDetail(
                         playlist: {
-                          'id': docRef.id,
+                          'id': playlistData?['_id']?.toString() ?? '',
                           'name': playlistName,
                           'songs': songIds,
                         },

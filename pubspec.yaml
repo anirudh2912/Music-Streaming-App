@@ -52,7 +52,6 @@ dependencies:
   dart_jsonwebtoken: ^2.0.1
   timeago: ^3.3.0
   flutter_dotenv: ^5.0.2
-  cloud_firestore: ^5.6.5
   cloud_functions: ^5.3.4
   stream_video_flutter: ^0.9.5
   cupertino_icons: ^1.0.8
@@ -72,6 +71,7 @@ dependencies:
   video_player: ^2.8.1
   lottie: ^3.3.1
   scratcher: ^2.5.0
+  hex: ^0.2.0
 
 dev_dependencies:
   flutter_test:

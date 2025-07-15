@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:websonix/pages/antakshari_waiting_room.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 // import 'dart:math';
 
 class JoinRoomScreen extends StatefulWidget {
@@ -17,6 +17,7 @@ class JoinRoomScreen extends StatefulWidget {
 
 class _JoinRoomScreenState extends State<JoinRoomScreen> {
   String? _joiningRoomId;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   /// Helper to display "time ago" for room creation.
   String _getTimeAgo(DateTime dateTime) {
@@ -91,6 +92,12 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
     return avatars;
   }
 
+  Future<List<Map<String, dynamic>>> _fetchActiveRooms() async {
+    final rooms = await _cosmosService.find('voice_chat_rooms',
+        {'isActive': true, 'accessType': widget.accessType});
+    return rooms;
+  }
+
   @override
   Widget build(BuildContext context) {
     final double screenWidth = MediaQuery.of(context).size.width;
@@ -116,12 +123,8 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
           ),
         ],
       ),
-      body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('voice_chat_rooms')
-            .where('isActive', isEqualTo: true)
-            .where('accessType', isEqualTo: widget.accessType)
-            .snapshots(),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _fetchActiveRooms(),
         builder: (context, snapshot) {
           if (!snapshot.hasData) {
             return const Center(
@@ -130,7 +133,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
               ),
             );
           }
-          final rooms = snapshot.data!.docs;
+          final rooms = snapshot.data!;
           if (rooms.isEmpty) {
             return const Center(
               child: Text(
@@ -143,12 +146,13 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
             padding: EdgeInsets.symmetric(horizontal: isSmallScreen ? 10 : 16),
             itemCount: rooms.length,
             itemBuilder: (context, index) {
-              final room = rooms[index].data() as Map<String, dynamic>;
-              final roomId = rooms[index].id;
+              final room = rooms[index];
+              final roomId = room['_id'];
               final participantCount = room['participantCount'] ?? 0;
-              final creationTime = room['createdAt'] != null
-                  ? (room['createdAt'] as Timestamp).toDate()
-                  : DateTime.now();
+              final creationTime = room['createdAt'] is DateTime
+                  ? room['createdAt']
+                  : DateTime.tryParse(room['createdAt'].toString()) ??
+                      DateTime.now();
               final timeAgo = _getTimeAgo(creationTime);
 
               return Container(
@@ -246,34 +250,41 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                                         _joiningRoomId = roomId;
                                       });
 
-                                      // Add user to waiting participants
-                                      await FirebaseFirestore.instance
-                                          .collection('voice_chat_rooms')
-                                          .doc(roomId)
-                                          .update({
-                                        'waitingParticipants':
-                                            FieldValue.arrayUnion([
-                                          {
-                                            'uid': user.uid,
-                                            'name':
-                                                user.displayName ?? 'Anonymous',
-                                            'avatarIndex':
-                                                widget.selectedAvatarIndex
-                                          }
-                                        ]),
-                                      });
+                                      // Fetch the current waitingParticipants list
+                                      final roomDoc = await _cosmosService
+                                          .findOne('voice_chat_rooms', roomId);
+                                      List<dynamic> waitingParticipants =
+                                          List.from(
+                                              roomDoc?['waitingParticipants'] ??
+                                                  []);
+                                      final newParticipant = {
+                                        'uid': user.uid,
+                                        'name': user.displayName ?? 'Anonymous',
+                                        'avatarIndex':
+                                            widget.selectedAvatarIndex
+                                      };
+                                      // Only add if not already present
+                                      if (!waitingParticipants
+                                          .any((p) => p['uid'] == user.uid)) {
+                                        waitingParticipants.add(newParticipant);
+                                        await _cosmosService.updateOne(
+                                            'voice_chat_rooms', roomId, {
+                                          'waitingParticipants':
+                                              waitingParticipants,
+                                        });
+                                      }
 
                                       // Navigate to waiting screen
                                       Navigator.push(
                                         context,
                                         MaterialPageRoute(
                                           builder: (context) => WaitingScreen(
-                                            roomId: roomId,
-                                            roomName:
-                                                room['name'] ?? 'Antakshari',
-                                            accessType: widget.accessType,
-                                            avatarIndex: widget.selectedAvatarIndex
-                                          ),
+                                              roomId: roomId,
+                                              roomName:
+                                                  room['name'] ?? 'Antakshari',
+                                              accessType: widget.accessType,
+                                              avatarIndex:
+                                                  widget.selectedAvatarIndex),
                                         ),
                                       );
                                     } catch (e) {

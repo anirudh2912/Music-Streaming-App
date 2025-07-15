@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class PaymentConfirmation extends StatelessWidget {
   final int coins;

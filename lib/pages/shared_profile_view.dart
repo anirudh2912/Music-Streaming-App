@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:websonix/pages/blend/join_blend_screen.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class SharedProfileView extends StatefulWidget {
   final String username;
@@ -29,36 +29,26 @@ class _SharedProfileViewState extends State<SharedProfileView> {
 
   Future<void> _fetchUserData() async {
     try {
-      // Query Firestore to find user by username
-      final userQuery = await FirebaseFirestore.instance
-          .collection('users')
-          .where('username', isEqualTo: widget.username)
-          .limit(1)
-          .get();
-
-      if (userQuery.docs.isEmpty) {
+      final cosmos = CosmosRestService();
+      final userDoc = await cosmos.queryCosmos(
+        url: '/users?username=${Uri.encodeComponent(widget.username)}',
+        method: 'GET',
+      );
+      final user = (userDoc is List && userDoc.isNotEmpty) ? userDoc.first : userDoc;
+      if (user == null) {
         setState(() {
           isLoading = false;
         });
         return;
       }
-
-      final userDoc = userQuery.docs.first;
-      final userData = userDoc.data();
-
-      userId = userDoc.id;
-      email = userData['email'] ?? '';
-      profileImageUrl = userData['profileImage'] ?? '';
-
-      // Calculate match percentage between current user and shared profile
+      userId = user['_id']?.toString() ?? '';
+      email = user['email'] ?? '';
+      profileImageUrl = user['profileImage'] ?? '';
       final currentUser = FirebaseAuth.instance.currentUser;
       if (currentUser != null) {
         await _calculateMatchPercentage(currentUser.email!, email);
       }
-
-      // Fetch user's playlists
       await _fetchUserPlaylists(email);
-
       setState(() {
         isLoading = false;
       });
@@ -73,43 +63,33 @@ class _SharedProfileViewState extends State<SharedProfileView> {
   Future<void> _calculateMatchPercentage(
       String currentUserEmail, String sharedUserEmail) async {
     try {
-      // Get both users' preferences
-      final currentUserPrefs = await FirebaseFirestore.instance
-          .collection('preferences')
-          .doc(currentUserEmail)
-          .get();
-
-      final sharedUserPrefs = await FirebaseFirestore.instance
-          .collection('preferences')
-          .doc(sharedUserEmail)
-          .get();
-
-      if (!currentUserPrefs.exists || !sharedUserPrefs.exists) {
+      final cosmos = CosmosRestService();
+      final currentUserPrefs = await cosmos.queryCosmos(
+        url: '/preferences/${Uri.encodeComponent(currentUserEmail)}',
+        method: 'GET',
+      );
+      final sharedUserPrefs = await cosmos.queryCosmos(
+        url: '/preferences/${Uri.encodeComponent(sharedUserEmail)}',
+        method: 'GET',
+      );
+      if (currentUserPrefs == null || sharedUserPrefs == null) {
         setState(() {
           matchPercentage = 0;
         });
         return;
       }
-
-      // Extract artists and genres
       final currentUserArtists =
           List<String>.from(currentUserPrefs['selectedArtists'] ?? []);
       final currentUserGenres =
           List<String>.from(currentUserPrefs['selectedGenres'] ?? []);
-
       final sharedUserArtists =
           List<String>.from(sharedUserPrefs['selectedArtists'] ?? []);
       final sharedUserGenres =
           List<String>.from(sharedUserPrefs['selectedGenres'] ?? []);
-
-      // Calculate matches
       final artistMatches =
           _calculateMatch(currentUserArtists, sharedUserArtists);
       final genreMatches = _calculateMatch(currentUserGenres, sharedUserGenres);
-
-      // Calculate weighted average (60% artists, 40% genres)
       final totalMatch = (artistMatches * 0.6) + (genreMatches * 0.4);
-
       setState(() {
         matchPercentage = totalMatch.round();
       });
@@ -132,20 +112,18 @@ class _SharedProfileViewState extends State<SharedProfileView> {
 
   Future<void> _fetchUserPlaylists(String userEmail) async {
     try {
-      final snapshot = await FirebaseFirestore.instance
-          .collection('playlists')
-          .where('createdBy', isEqualTo: userEmail)
-          .get();
-
+      final cosmos = CosmosRestService();
+      final docs = await cosmos.queryCosmos(
+        url: '/playlists?createdBy=${Uri.encodeComponent(userEmail)}',
+        method: 'GET',
+      );
       setState(() {
-        playlists = snapshot.docs.map((doc) {
-          return {
-            'id': doc.id,
-            'name': doc['name'],
-            'image': 'lib/assets/chaleya.png', // Default image
-            'songs': doc['songs'] ?? [],
-          };
-        }).toList();
+        playlists = List<Map<String, dynamic>>.from(docs.map((doc) => {
+              'id': doc['_id']?.toString() ?? '',
+              'name': doc['name'],
+              'image': 'lib/assets/chaleya.png',
+              'songs': doc['songs'] ?? [],
+            }));
       });
     } catch (e) {
       print("Error fetching playlists: $e");

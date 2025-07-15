@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:websonix/pages/blend/blend_playlist_screen.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class BlendSuccessScreen extends StatefulWidget {
   final String senderUsername;
@@ -36,32 +36,35 @@ class _BlendSuccessScreenState extends State<BlendSuccessScreen> {
 
   Future<void> _calculateMatchPercentage() async {
     // Get sender's email
-    final senderQuery = await FirebaseFirestore.instance
-        .collection('users')
-        .where('username', isEqualTo: widget.senderUsername)
-        .get();
+    final cosmos = CosmosRestService();
+    final senderQuery =
+        await cosmos.find('users', {'username': widget.senderUsername});
 
-    if (senderQuery.docs.isNotEmpty) {
-      _senderEmail = senderQuery.docs.first.id;
+    if (senderQuery.isNotEmpty) {
+      _senderEmail = senderQuery.first['_id'];
     }
 
     // Get both users' preferences
-    final senderPrefs = await FirebaseFirestore.instance
-        .collection('preferences')
-        .doc(_senderEmail)
-        .get();
+    final senderPrefsList =
+        await cosmos.find('preferences', {'_id': _senderEmail});
+    final senderPrefs =
+        senderPrefsList.isNotEmpty ? senderPrefsList.first : null;
 
-    final currentUserPrefs = await FirebaseFirestore.instance
-        .collection('preferences')
-        .doc(widget.currentUserEmail)
-        .get();
+    final currentUserPrefsList =
+        await cosmos.find('preferences', {'_id': widget.currentUserEmail});
+    final currentUserPrefs =
+        currentUserPrefsList.isNotEmpty ? currentUserPrefsList.first : null;
 
     // Extract artists and genres
-    final senderArtists = List<String>.from(senderPrefs['selectedArtists'] ?? []);
-    final senderGenres = List<String>.from(senderPrefs['selectedGenres'] ?? []);
-    
-    final currentUserArtists = List<String>.from(currentUserPrefs['selectedArtists'] ?? []);
-    final currentUserGenres = List<String>.from(currentUserPrefs['selectedGenres'] ?? []);
+    final senderArtists =
+        List<String>.from(senderPrefs?['selectedArtists'] ?? []);
+    final senderGenres =
+        List<String>.from(senderPrefs?['selectedGenres'] ?? []);
+
+    final currentUserArtists =
+        List<String>.from(currentUserPrefs?['selectedArtists'] ?? []);
+    final currentUserGenres =
+        List<String>.from(currentUserPrefs?['selectedGenres'] ?? []);
 
     // Calculate matches
     final artistMatches = _calculateMatch(senderArtists, currentUserArtists);
@@ -69,7 +72,7 @@ class _BlendSuccessScreenState extends State<BlendSuccessScreen> {
 
     // Calculate weighted average (60% artists, 40% genres)
     final totalMatch = (artistMatches * 0.6) + (genreMatches * 0.4);
-    
+
     setState(() {
       _matchPercentage = totalMatch;
     });
@@ -77,10 +80,10 @@ class _BlendSuccessScreenState extends State<BlendSuccessScreen> {
 
   double _calculateMatch(List<String> list1, List<String> list2) {
     if (list1.isEmpty && list2.isEmpty) return 0.0;
-    
+
     final commonItems = list1.toSet().intersection(list2.toSet()).length;
     final maxLength = list1.length > list2.length ? list1.length : list2.length;
-    
+
     return (commonItems / maxLength) * 100;
   }
 

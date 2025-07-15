@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -7,6 +6,7 @@ import 'package:websonix/pages/playlist_detail.dart';
 import 'package:websonix/providers/music_player_provider.dart';
 import 'package:websonix/providers/playlist_provider.dart';
 import 'package:websonix/providers/artist_provider.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class MyLibrary extends StatefulWidget {
   const MyLibrary({super.key});
@@ -278,20 +278,14 @@ class PlaylistView extends StatelessWidget {
   }
 
   Future<String> fetchFirstSongImage(List<dynamic> songIds) async {
-    if (songIds.isEmpty)
-      return 'lib/assets/chaleya.png'; // Changed to match MyProfile default
-
+    if (songIds.isEmpty) return 'lib/assets/chaleya.png';
     try {
       final String firstSongId = songIds.first.toString();
-      final DocumentSnapshot songDoc = await FirebaseFirestore.instance
-          .collection('nfts')
-          .doc(firstSongId)
-          .get();
-
-      if (songDoc.exists) {
-        final data = songDoc.data() as Map<String, dynamic>;
+      final cosmosService = CosmosRestService();
+      final songDoc = await cosmosService.findOne('nfts', firstSongId);
+      if (songDoc != null) {
         final Map<String, dynamic>? metadata =
-            data['metadata'] as Map<String, dynamic>?;
+            songDoc['metadata'] as Map<String, dynamic>?;
         String imageUrl = metadata?['image'] ?? 'lib/assets/chaleya.png';
         if (imageUrl.startsWith('ipfs://')) {
           imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
@@ -301,8 +295,7 @@ class PlaylistView extends StatelessWidget {
     } catch (e) {
       print("Error fetching song image: $e");
     }
-
-    return 'lib/assets/chaleya.png'; // Return the default image if anything fails
+    return 'lib/assets/chaleya.png';
   }
 
   Widget _buildMyCollection(BuildContext context) {

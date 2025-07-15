@@ -1,7 +1,6 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:math';
 
 // This class will handle the background audio task

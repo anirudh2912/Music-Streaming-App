@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import 'package:stream_video/stream_video.dart';
 import '../pages/live_rooms/live_stream_screen.dart';
-import '../pages/live_rooms/host_live_stream_screen.dart'; 
+import '../pages/live_rooms/host_live_stream_screen.dart';
 
 class LiveRoomScreen extends StatefulWidget {
   const LiveRoomScreen({Key? key}) : super(key: key);
@@ -16,6 +16,7 @@ class LiveRoomScreen extends StatefulWidget {
 class _LiveRoomScreenState extends State<LiveRoomScreen> {
   final TextEditingController _roomController = TextEditingController();
   bool isCreatingRoom = false;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   @override
   void dispose() {
@@ -23,93 +24,79 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     super.dispose();
   }
 
-Future<void> _createRoom() async {
-  if (_roomController.text.trim().isEmpty) return;
-  setState(() => isCreatingRoom = true);
-  try {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) throw Exception('User not logged in');
-
-    final roomRef = await FirebaseFirestore.instance.collection('live_rooms').add({
-      'name': _roomController.text.trim(),
-      'hostName': user.displayName ?? 'Anonymous',
-      'hostId': user.uid,
-      'hostEmail': user.email,
-      'isActive': true,
-      'isLive': true,
-      'viewerCount': 0,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-
-    final client = StreamVideo.instance;
-    final call = client.makeCall(
-      callType: StreamCallType.liveStream(),
-      id: roomRef.id,
-    );
-
-    call.connectOptions = CallConnectOptions(
-      camera: TrackOption.enabled(),
-      microphone: TrackOption.enabled(),
-    );
-
-    // Initialize call with creator as host
-    final result = await call.getOrCreate(
-      members: [
-        MemberRequest(
-          userId: user.uid,
-          role: 'host',
-        ),
-      ],
-      custom: {
-        'created_by_id': user.uid,
-      },
-    );
-
-    if (result.isSuccess) {
-      await call.join();
-      await call.goLive();
-
-      // Set creator as host in Firestore
-      await FirebaseFirestore.instance
-          .collection('live_rooms')
-          .doc(roomRef.id)
-          .collection('participants')
-          .doc(user.uid)
-          .set({
-        'userId': user.uid,
-        'role': 'host',
-        'active': true,
-        'timestamp': FieldValue.serverTimestamp(),
-      });
-
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => HostLiveStreamScreen(
-            call: call,
-            isHost: true,
-          ),
-        ),
-      );
-    } else {
-      debugPrint('Failed to create call: ${result.toString()}');
+  Future<void> _createRoom() async {
+    if (_roomController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to create call: ${result.toString()}')),
-      );
+          const SnackBar(content: Text('Please enter a room name')));
+      return;
     }
-  } catch (e) {
-    debugPrint('Error creating room: $e');
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error creating room: $e')));
-  } finally {
-    if (mounted) setState(() => isCreatingRoom = false);
+
+    setState(() => isCreatingRoom = true);
+
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        throw Exception('User is not logged in');
+      }
+
+      final roomDoc = {
+        'name': _roomController.text,
+        'hostName': user.displayName ?? 'Anonymous',
+        'hostId': user.uid,
+        'isActive': true,
+        'isLive': true,
+        'viewerCount': 0,
+        'createdAt': DateTime.now(),
+      };
+      final insertResult =
+          await _cosmosService.insertOne('live_rooms', roomDoc);
+      final roomId = insertResult['id'] ?? '';
+      print('Attempting to create call for room ID: $roomId');
+
+      final client = stream_video.StreamVideo.instance;
+      final call = client.makeCall(
+        callType: stream_video.StreamCallType.liveStream(),
+        id: roomId,
+      );
+      call.connectOptions = stream_video.CallConnectOptions(
+        camera: stream_video.TrackOption.enabled(),
+        microphone: stream_video.TrackOption.enabled(),
+      );
+      final result = await call.getOrCreate();
+      if (result.isSuccess) {
+        await call.join();
+        await call.goLive();
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => LiveStreamScreen(
+              call: call,
+              isHost: true,
+            ),
+          ),
+        );
+      } else {
+        print('Failed to create room:  {result.toString()}');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text('Failed to create room:  {result.toString()}')),
+        );
+      }
+    } catch (e) {
+      print('Error creating room: $e');
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Error creating room: $e')));
+    } finally {
+      if (mounted) {
+        setState(() => isCreatingRoom = false);
+      }
+    }
   }
-}
 
   Future<void> _joinRoom(String roomId) async {
     try {
-      final roomSnapshot =
-          await FirebaseFirestore.instance.collection('live_rooms').doc(roomId).get();
-      if (!roomSnapshot.exists || roomSnapshot.data()?['isLive'] != true) {
+      final room = await _cosmosService.findOne('live_rooms', roomId);
+      if (room == null || room['isLive'] != true) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('This room is no longer live.')),
         );
@@ -127,9 +114,9 @@ Future<void> _createRoom() async {
       );
       final joinResult = await call.join();
       if (joinResult.isSuccess) {
-        await FirebaseFirestore.instance.collection('live_rooms').doc(roomId).update({
-          'viewerCount': FieldValue.increment(1),
-        });
+        // Increment viewerCount using REST API
+        await _cosmosService.updateOne('live_rooms', roomId,
+            {'viewerCount': (room['viewerCount'] ?? 0) + 1});
         Navigator.push(
           context,
           MaterialPageRoute(
@@ -142,13 +129,20 @@ Future<void> _createRoom() async {
       } else {
         debugPrint('Failed to join call: ${joinResult.toString()}');
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to join call: ${joinResult.toString()}')),
+          SnackBar(
+              content: Text('Failed to join call: ${joinResult.toString()}')),
         );
       }
     } catch (e) {
       debugPrint('Error joining room: $e');
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error joining room: $e')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Error joining room: $e')));
     }
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchLiveRooms() async {
+    final rooms = await _cosmosService.find('live_rooms', {'isLive': true});
+    return rooms;
   }
 
   @override
@@ -193,7 +187,8 @@ Future<void> _createRoom() async {
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(25),
-                          borderSide: const BorderSide(color: Colors.pinkAccent),
+                          borderSide:
+                              const BorderSide(color: Colors.pinkAccent),
                         ),
                       ),
                     ),
@@ -206,7 +201,8 @@ Future<void> _createRoom() async {
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(20),
                       ),
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 10),
                     ),
                     onPressed: isCreatingRoom ? null : _createRoom,
                     child: isCreatingRoom
@@ -217,16 +213,15 @@ Future<void> _createRoom() async {
               ),
               const SizedBox(height: 24),
               Expanded(
-                child: StreamBuilder<QuerySnapshot>(
-                  stream: FirebaseFirestore.instance
-                      .collection('live_rooms')
-                      .where('isLive', isEqualTo: true)
-                      .snapshots(),
+                child: FutureBuilder<List<Map<String, dynamic>>>(
+                  future: _fetchLiveRooms(),
                   builder: (context, snapshot) {
                     if (!snapshot.hasData) {
-                      return const Center(child: CircularProgressIndicator(color: Colors.white));
+                      return const Center(
+                          child:
+                              CircularProgressIndicator(color: Colors.white));
                     }
-                    final rooms = snapshot.data!.docs;
+                    final rooms = snapshot.data!;
                     if (rooms.isEmpty) {
                       return const Center(
                         child: Text(
@@ -254,12 +249,14 @@ Future<void> _createRoom() async {
                                   children: [
                                     Text(
                                       room['name'],
-                                      style: const TextStyle(color: Colors.white, fontSize: 16),
+                                      style: const TextStyle(
+                                          color: Colors.white, fontSize: 16),
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
                                       "Host: ${room['hostName']}",
-                                      style: const TextStyle(color: Colors.white70, fontSize: 14),
+                                      style: const TextStyle(
+                                          color: Colors.white70, fontSize: 14),
                                     ),
                                   ],
                                 ),
@@ -271,9 +268,10 @@ Future<void> _createRoom() async {
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(20),
                                   ),
-                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 16, vertical: 6),
                                 ),
-                                onPressed: () => _joinRoom(room.id),
+                                onPressed: () => _joinRoom(room['_id']),
                                 child: const Text("Join"),
                               ),
                             ],

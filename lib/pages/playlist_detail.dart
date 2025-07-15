@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 import '../components/premium_button_appbar.dart';
@@ -8,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import '../components/music_player_bar.dart';
 import '../services/artist_stats_service.dart';
 import 'package:websonix/providers/playlist_provider.dart';
+import '../services/cosmos_rest_service.dart';
 
 class AddSongsToPlaylist extends StatefulWidget {
   final String playlistName;
@@ -42,6 +42,15 @@ class _AddSongsToPlaylistState extends State<AddSongsToPlaylist> {
         showTopNotification = false;
       });
     });
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchAllSongs() async {
+    final cosmos = CosmosRestService();
+    final docs = await cosmos.queryCosmos(
+      url: '/nfts',
+      method: 'GET',
+    );
+    return List<Map<String, dynamic>>.from(docs);
   }
 
   @override
@@ -137,18 +146,17 @@ class _AddSongsToPlaylistState extends State<AddSongsToPlaylist> {
                   ),
                 ),
                 Expanded(
-                  child: FutureBuilder<QuerySnapshot>(
-                    future: FirebaseFirestore.instance.collection('nfts').get(),
+                  child: FutureBuilder<List<Map<String, dynamic>>>(
+                    future: _fetchAllSongs(),
                     builder: (context, snapshot) {
                       if (!snapshot.hasData) {
                         return Center(child: CircularProgressIndicator());
                       }
-                      final songs = snapshot.data!.docs;
+                      final songs = snapshot.data!;
                       return ListView.builder(
                         itemCount: songs.length,
                         itemBuilder: (context, index) {
-                          final data =
-                              songs[index].data() as Map<String, dynamic>;
+                          final data = songs[index];
                           final metadata =
                               data['metadata'] as Map<String, dynamic>?;
                           final songTitle = metadata?['name'] ?? 'Unknown Song';
@@ -335,7 +343,7 @@ class PlaylistDetail extends StatefulWidget {
 class _PlaylistDetailState extends State<PlaylistDetail> {
   late String _playlistName;
   String? _playlistId;
-  List<DocumentSnapshot> _songs = [];
+  List<Map<String, dynamic>> _songs = [];
   bool _isLoading = true;
   String? _coverImageUrl;
 
@@ -348,14 +356,11 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
   Future<void> _initializePlaylist() async {
     final playlistProvider =
         Provider.of<PlaylistProvider>(context, listen: false);
-    // Determine if we're working with a new or existing playlist
     if (widget.playlist != null) {
-      // Existing playlist from library
       _playlistName = widget.playlist!['name'];
       _playlistId = widget.playlist!['id'];
       await _fetchSongs(widget.playlist!['songs'] ?? []);
     } else if (widget.playlistId != null) {
-      // Try to find the playlist in the provider first
       final providerPlaylist = playlistProvider.playlists.firstWhere(
         (p) => p['id'] == widget.playlistId,
         orElse: () => {},
@@ -365,22 +370,21 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
         _playlistId = providerPlaylist['id'];
         await _fetchSongs(providerPlaylist['songs'] ?? []);
       } else {
-        // Fallback: fetch from Firestore
-        final docSnapshot = await FirebaseFirestore.instance
-            .collection('playlists')
-            .doc(widget.playlistId)
-            .get();
-        if (docSnapshot.exists) {
-          final playlistData = docSnapshot.data();
-          _playlistName = playlistData?['name'] ?? 'Playlist';
+        final cosmos = CosmosRestService();
+        final docSnapshot = await cosmos.queryCosmos(
+          url: '/playlists/${widget.playlistId}',
+          method: 'GET',
+        );
+        if (docSnapshot != null) {
+          final playlistData = docSnapshot;
+          _playlistName = playlistData['name'] ?? 'Playlist';
           _playlistId = widget.playlistId;
-          await _fetchSongs(playlistData?['songs'] ?? []);
+          await _fetchSongs(playlistData['songs'] ?? []);
         } else {
           debugPrint('Playlist not found');
         }
       }
     } else {
-      // New playlist from CreatePlaylist
       _playlistName = widget.playlistName!;
       await _createNewPlaylist();
     }
@@ -393,21 +397,29 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
       try {
-        // Create a new playlist document
-        final docRef =
-            await FirebaseFirestore.instance.collection('playlists').add({
-          'name': _playlistName,
-          'createdBy': user.email,
-          'createdAt': FieldValue.serverTimestamp(),
-          'songs': [], // Empty songs array initially
-        });
-
+        final cosmos = CosmosRestService();
+        await cosmos.queryCosmos(
+          url: '/playlists',
+          method: 'POST',
+          body: {
+            'name': _playlistName,
+            'createdBy': user.email,
+            'createdAt': DateTime.now().toIso8601String(),
+            'songs': [],
+          },
+        );
+        // Fetch the playlist just created to get its _id
+        final docs = await cosmos.queryCosmos(
+          url:
+              '/playlists?name=${Uri.encodeComponent(_playlistName)}&createdBy=${Uri.encodeComponent(user.email!)}',
+          method: 'GET',
+        );
+        final doc = (docs is List && docs.isNotEmpty) ? docs.first : null;
         setState(() {
-          _playlistId = docRef.id;
+          _playlistId = doc != null ? doc['_id']?.toString() : null;
         });
       } catch (e) {
         print("Error creating playlist: $e");
-        // Consider showing a snackbar here
       }
     }
   }
@@ -420,38 +432,30 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
       });
       return;
     }
-
     try {
-      List<DocumentSnapshot> allDocs = [];
-
-      // Firebase 'whereIn' supports a max of 10 items, so we batch requests
+      final cosmos = CosmosRestService();
+      List<Map<String, dynamic>> allDocs = [];
       for (int i = 0; i < songIds.length; i += 10) {
         final batchIds = songIds.sublist(
             i, i + 10 > songIds.length ? songIds.length : i + 10);
-        final querySnapshot = await FirebaseFirestore.instance
-            .collection('nfts')
-            .where(FieldPath.documentId,
-                whereIn: batchIds.map((id) => id.toString()).toList())
-            .get();
-
-        allDocs.addAll(querySnapshot.docs);
+        final docs = await cosmos.queryCosmos(
+          url: '/nfts/batch',
+          method: 'POST',
+          body: {'ids': batchIds},
+        );
+        allDocs.addAll(List<Map<String, dynamic>>.from(docs));
       }
-
-      // Set cover image if we have songs
       if (allDocs.isNotEmpty) {
-        final firstSongData = allDocs.first.data() as Map<String, dynamic>;
+        final firstSongData = allDocs.first;
         final metadata = firstSongData['metadata'] as Map<String, dynamic>?;
-
         String imageUrl = metadata?['image'] ?? '';
         if (imageUrl.startsWith('ipfs://')) {
           imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
         }
-
         setState(() {
           _coverImageUrl = imageUrl;
         });
       }
-
       setState(() {
         _songs = allDocs;
         _isLoading = false;
@@ -464,31 +468,32 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
     }
   }
 
+  Future<List<Map<String, dynamic>>> _fetchAllSongs() async {
+    final cosmos = CosmosRestService();
+    final docs = await cosmos.queryCosmos(
+      url: '/nfts',
+      method: 'GET',
+    );
+    return List<Map<String, dynamic>>.from(docs);
+  }
+
   Future<void> _addSongToPlaylist(Map<String, dynamic> song) async {
     if (_playlistId == null) return;
-
     try {
-      // Get current playlist
-      final docSnapshot = await FirebaseFirestore.instance
-          .collection('playlists')
-          .doc(_playlistId)
-          .get();
-
-      if (!docSnapshot.exists) return;
-
-      List<dynamic> currentSongs = docSnapshot.data()?['songs'] ?? [];
-
-      // Add song ID if not already in the playlist
+      final cosmos = CosmosRestService();
+      final docSnapshot = await cosmos.queryCosmos(
+        url: '/playlists/${_playlistId}',
+        method: 'GET',
+      );
+      if (docSnapshot == null) return;
+      List<dynamic> currentSongs = docSnapshot['songs'] ?? [];
       if (!currentSongs.contains(song['id'])) {
         currentSongs.add(song['id']);
-
-        // Update playlist document
-        await FirebaseFirestore.instance
-            .collection('playlists')
-            .doc(_playlistId)
-            .update({'songs': currentSongs});
-
-        // Refresh song list
+        await cosmos.queryCosmos(
+          url: '/playlists/${_playlistId}',
+          method: 'PUT',
+          body: {'songs': currentSongs},
+        );
         await _fetchSongs(currentSongs);
       }
     } catch (e) {
@@ -525,7 +530,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
 
       // Update analytics for share (using the artist of the first song if available)
       if (_songs.isNotEmpty) {
-        final data = _songs.first.data() as Map<String, dynamic>;
+        final data = _songs.first;
         final username = data['username'] ?? 'Unknown Artist';
         if (username.isNotEmpty) {
           final artistStatsService = ArtistStatsService();
@@ -616,8 +621,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                           onTap: () {
                             // Play first song if available
                             if (_songs.isNotEmpty) {
-                              final data =
-                                  _songs.first.data() as Map<String, dynamic>;
+                              final data = _songs.first;
                               final metadata =
                                   data['metadata'] as Map<String, dynamic>?;
 
@@ -636,7 +640,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                 username,
                                 imageUrl,
                                 musicFileUrl,
-                                songId: _songs.first.id,
+                                songId: _songs.first['_id'],
                               );
                             }
                           },
@@ -702,8 +706,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                 onPressed: () {
                                   // Play first song if available
                                   if (_songs.isNotEmpty) {
-                                    final data = _songs.first.data()
-                                        as Map<String, dynamic>;
+                                    final data = _songs.first;
                                     final metadata = data['metadata']
                                         as Map<String, dynamic>?;
 
@@ -723,7 +726,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                       username,
                                       imageUrl,
                                       musicFileUrl,
-                                      songId: _songs.first.id,
+                                      songId: _songs.first['_id'],
                                     );
                                   }
                                 },
@@ -749,23 +752,19 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                               CircleAvatar(
                                 radius: 12,
                                 backgroundColor: Colors.blue,
-                                child: FutureBuilder<DocumentSnapshot>(
+                                child: FutureBuilder<Map<String, dynamic>?>(
                                   future:
                                       FirebaseAuth.instance.currentUser != null
-                                          ? FirebaseFirestore.instance
-                                              .collection('users')
-                                              .doc(FirebaseAuth
-                                                  .instance.currentUser!.uid)
-                                              .get()
+                                          ? _fetchUserById(FirebaseAuth
+                                              .instance.currentUser!.uid)
                                           : null,
                                   builder: (context, snapshot) {
                                     String initial = 'A';
                                     if (snapshot.hasData &&
                                         snapshot.data != null) {
-                                      final userData = snapshot.data!.data()
-                                          as Map<String, dynamic>?;
+                                      final userData = snapshot.data!;
                                       final username =
-                                          userData?['username'] ?? '';
+                                          userData['username'] ?? '';
                                       initial = username.isNotEmpty
                                           ? username[0].toUpperCase()
                                           : 'A';
@@ -782,22 +781,18 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                 ),
                               ),
                               SizedBox(width: 10),
-                              FutureBuilder<DocumentSnapshot>(
-                                future:
-                                    FirebaseAuth.instance.currentUser != null
-                                        ? FirebaseFirestore.instance
-                                            .collection('users')
-                                            .doc(FirebaseAuth
-                                                .instance.currentUser!.uid)
-                                            .get()
-                                        : null,
+                              FutureBuilder<Map<String, dynamic>?>(
+                                future: FirebaseAuth.instance.currentUser !=
+                                        null
+                                    ? _fetchUserById(
+                                        FirebaseAuth.instance.currentUser!.uid)
+                                    : null,
                                 builder: (context, snapshot) {
                                   String username = 'User';
                                   if (snapshot.hasData &&
                                       snapshot.data != null) {
-                                    final userData = snapshot.data!.data()
-                                        as Map<String, dynamic>?;
-                                    username = userData?['username'] ??
+                                    final userData = snapshot.data!;
+                                    username = userData['username'] ??
                                         FirebaseAuth.instance.currentUser
                                             ?.displayName ??
                                         'User';
@@ -913,26 +908,20 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                 physics: NeverScrollableScrollPhysics(),
                                 itemCount: _songs.length,
                                 itemBuilder: (context, index) {
-                                  final data = _songs[index].data()
-                                      as Map<String, dynamic>;
+                                  final data = _songs[index];
                                   final metadata =
                                       data['metadata'] as Map<String, dynamic>?;
-
-                                  // Extract song details
                                   final songTitle =
                                       metadata?['name'] ?? 'Unknown Song';
                                   final username =
                                       data['username'] ?? 'Unknown Artist';
                                   final musicFileUrl =
                                       data['musicFileUrl'] ?? '';
-
-                                  // Get image URL
                                   String imageUrl = metadata?['image'] ?? '';
                                   if (imageUrl.startsWith('ipfs://')) {
                                     imageUrl = imageUrl.replaceFirst(
                                         'ipfs://', 'https://ipfs.io/ipfs/');
                                   }
-
                                   return ListTile(
                                     leading: ClipRRect(
                                       borderRadius: BorderRadius.circular(8),
@@ -975,13 +964,6 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                       icon: Icon(Icons.play_arrow,
                                           color: Colors.blue, size: 30),
                                       onPressed: () {
-                                        // Play the song
-
-                                        final doc = _songs[index];
-                                        final generatedId = DateTime.now()
-                                            .millisecondsSinceEpoch
-                                            .toString();
-
                                         Provider.of<MusicPlayerProvider>(
                                                 context,
                                                 listen: false)
@@ -990,7 +972,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                           username,
                                           imageUrl,
                                           musicFileUrl,
-                                          songId: doc.id,
+                                          songId: data['_id'],
                                         );
                                       },
                                     ),
@@ -1014,11 +996,8 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                           ),
 
                           // Suggested Songs from Firebase
-                          FutureBuilder<QuerySnapshot>(
-                            future: FirebaseFirestore.instance
-                                .collection('nfts')
-                                .limit(2)
-                                .get(),
+                          FutureBuilder<List<Map<String, dynamic>>>(
+                            future: _fetchAllSongs(),
                             builder: (context, snapshot) {
                               if (!snapshot.hasData) {
                                 return SizedBox(
@@ -1026,28 +1005,22 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                     child: Center(
                                         child: CircularProgressIndicator()));
                               }
-
-                              final suggestedSongs = snapshot.data!.docs;
-
+                              final suggestedSongs = snapshot.data!;
                               return Column(
                                 children: List.generate(suggestedSongs.length,
                                     (index) {
-                                  final data = suggestedSongs[index].data()
-                                      as Map<String, dynamic>;
+                                  final data = suggestedSongs[index];
                                   final metadata =
                                       data['metadata'] as Map<String, dynamic>?;
-
                                   final songTitle =
                                       metadata?['name'] ?? 'Unknown Song';
                                   final username =
                                       data['username'] ?? 'Unknown Artist';
-
                                   String imageUrl = metadata?['image'] ?? '';
                                   if (imageUrl.startsWith('ipfs://')) {
                                     imageUrl = imageUrl.replaceFirst(
                                         'ipfs://', 'https://ipfs.io/ipfs/');
                                   }
-
                                   return ListTile(
                                     leading: ClipRRect(
                                       borderRadius: BorderRadius.circular(8),
@@ -1090,10 +1063,8 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                         icon: Icon(Icons.add,
                                             color: Colors.white),
                                         onPressed: () {
-                                          // Add song to playlist
-                                          _addSongToPlaylist({
-                                            'id': suggestedSongs[index].id,
-                                          });
+                                          _addSongToPlaylist(
+                                              {'id': data['_id']});
                                         },
                                       ),
                                     ),
@@ -1168,29 +1139,25 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
               ),
               SizedBox(height: 16),
               Expanded(
-                child: FutureBuilder<QuerySnapshot>(
-                  future: FirebaseFirestore.instance
-                      .collection('nfts')
-                      .limit(15)
-                      .get(),
+                child: FutureBuilder<List<Map<String, dynamic>>>(
+                  future: _fetchAllSongs(),
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
                       return Center(child: CircularProgressIndicator());
                     }
 
-                    if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                    if (!snapshot.hasData || snapshot.data!.isEmpty) {
                       return Center(
                           child: Text("No songs found",
                               style: TextStyle(color: Colors.white)));
                     }
 
-                    final songs = snapshot.data!.docs;
+                    final songs = snapshot.data!;
 
                     return ListView.builder(
                       itemCount: songs.length,
                       itemBuilder: (context, index) {
-                        final data =
-                            songs[index].data() as Map<String, dynamic>;
+                        final data = songs[index];
                         final metadata =
                             data['metadata'] as Map<String, dynamic>?;
 
@@ -1242,7 +1209,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                             // Set selected song and close
                             selectedSongs = [
                               {
-                                'id': songs[index].id,
+                                'id': songs[index]['_id'],
                               }
                             ];
                             Navigator.pop(context);
@@ -1260,6 +1227,16 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
     );
 
     return selectedSongs;
+  }
+
+  // Helper to fetch a user by id
+  Future<Map<String, dynamic>?> _fetchUserById(String userId) async {
+    final cosmos = CosmosRestService();
+    final doc = await cosmos.queryCosmos(
+      url: '/users/$userId',
+      method: 'GET',
+    );
+    return doc != null ? Map<String, dynamic>.from(doc) : null;
   }
 }
 

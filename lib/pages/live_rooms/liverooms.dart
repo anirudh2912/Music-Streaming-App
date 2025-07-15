@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:websonix/pages/live_rooms/highlights.dart';
 import 'package:websonix/pages/live_rooms/live_stream_screen.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 import 'package:stream_video/stream_video.dart';
 import 'package:websonix/providers/artist_provider.dart';
 import 'package:provider/provider.dart';
@@ -17,6 +17,7 @@ class InteractiveRoomsScreen extends StatefulWidget {
 class _InteractiveRoomsScreenState extends State<InteractiveRoomsScreen> {
   bool isUpcomingSelected = true;
   String? _joiningRoomId;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   final List<String> roomList = List.generate(6, (index) => 'Aniruth Ravi');
 
@@ -80,16 +81,13 @@ class _InteractiveRoomsScreenState extends State<InteractiveRoomsScreen> {
 
               // Content in Expanded to make it scrollable and sized properly
               Expanded(
-                child: StreamBuilder<QuerySnapshot>(
-                  stream: FirebaseFirestore.instance
-                      .collection('live_rooms')
-                      .where('isLive', isEqualTo: true)
-                      .snapshots(),
+                child: FutureBuilder<List<Map<String, dynamic>>>(
+                  future: _fetchLiveRooms(),
                   builder: (context, snapshot) {
                     if (!snapshot.hasData) {
                       return const Center(child: CircularProgressIndicator());
                     }
-                    final rooms = snapshot.data!.docs;
+                    final rooms = snapshot.data!;
                     if (rooms.isEmpty) {
                       return const Center(
                         child: Text(
@@ -102,18 +100,17 @@ class _InteractiveRoomsScreenState extends State<InteractiveRoomsScreen> {
                       itemCount: rooms.length,
                       itemBuilder: (context, index) {
                         final room = rooms[index];
-                        final data = room.data() as Map<String, dynamic>?;
-                        if (data == null || !data.containsKey('username')) {
+                        if (!room.containsKey('username')) {
                           return SizedBox.shrink();
                         }
-                        final username = data['username'];
+                        final username = room['username'];
                         final artistProvider =
                             Provider.of<ArtistProvider>(context, listen: false);
                         final artist =
                             artistProvider.getArtistByUsername(username);
                         final profilePic = artist?['profilePicture'] ?? '';
                         final stageName = artist?['stageName'] ?? 'Artist';
-                        final viewers = 0;
+                        final viewers = room['viewerCount'] ?? 0;
                         final title = room['title'] ?? 'Live Show';
                         return _buildRoomCard(
                           context,
@@ -122,8 +119,8 @@ class _InteractiveRoomsScreenState extends State<InteractiveRoomsScreen> {
                           stageName,
                           title,
                           room['isLive'] == true,
-                          room.id,
-                          _joiningRoomId == room.id,
+                          room['_id'].toString(),
+                          _joiningRoomId == room['_id'].toString(),
                         );
                       },
                     );
@@ -292,11 +289,8 @@ class _InteractiveRoomsScreenState extends State<InteractiveRoomsScreen> {
       _joiningRoomId = roomId;
     });
     try {
-      final roomSnapshot = await FirebaseFirestore.instance
-          .collection('live_rooms')
-          .doc(roomId)
-          .get();
-      if (!roomSnapshot.exists || roomSnapshot.data()?['isLive'] != true) {
+      final room = await _cosmosService.findOne('live_rooms', roomId);
+      if (room == null || room['isLive'] != true) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('This room is no longer live.')),
         );
@@ -314,12 +308,9 @@ class _InteractiveRoomsScreenState extends State<InteractiveRoomsScreen> {
       );
       final joinResult = await call.join();
       if (joinResult.isSuccess) {
-        await FirebaseFirestore.instance
-            .collection('live_rooms')
-            .doc(roomId)
-            .update({
-          'viewerCount': FieldValue.increment(1),
-        });
+        // Increment viewerCount using REST API
+        await _cosmosService.updateOne('live_rooms', roomId,
+            {'viewerCount': (room['viewerCount'] ?? 0) + 1});
         Navigator.push(
           context,
           MaterialPageRoute(
@@ -347,5 +338,9 @@ class _InteractiveRoomsScreenState extends State<InteractiveRoomsScreen> {
         });
       }
     }
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchLiveRooms() async {
+    return await _cosmosService.find('live_rooms', {'isLive': true});
   }
 }

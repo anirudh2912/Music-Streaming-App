@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/components/profile_avatar.dart';
 import 'dart:math';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'blend_success_screen.dart';
 import 'package:websonix/pages/blend/magnifying_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 import 'package:websonix/providers/user_provider.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class JoinBlendScreen extends StatefulWidget {
   final String? username;
@@ -21,24 +21,21 @@ class _JoinBlendScreenState extends State<JoinBlendScreen> {
   String senderEmail = '';
   double matchPercentage = 0.0; // Initialize match percentage
   bool isLoading = false; // Loading state
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   @override
   void initState() {
     super.initState();
-    // Fetch sender's email when the widget is initialized
     if (widget.username != null) {
       fetchSenderEmail();
     }
   }
 
   Future<void> fetchSenderEmail() async {
-    final snapshot = await FirebaseFirestore.instance
-        .collection('users')
-        .where('username', isEqualTo: widget.username)
-        .get();
-
-    if (snapshot.docs.isNotEmpty) {
-      senderEmail = snapshot.docs.first['email'];
+    final users =
+        await _cosmosService.find('users', {'username': widget.username});
+    if (users.isNotEmpty) {
+      senderEmail = users.first['email'];
       matchPercentage = await calculateMatchPercentage(senderEmail);
       if (mounted) {
         setState(() {});
@@ -47,34 +44,25 @@ class _JoinBlendScreenState extends State<JoinBlendScreen> {
   }
 
   Future<double> calculateMatchPercentage(String email) async {
-    // Simulate a network call or calculation delay
-    await Future.delayed(Duration(seconds: 2)); // Simulate loading time
-    // Implement your logic to calculate the match percentage based on user preferences
-    return 100.0; // Replace with actual calculation logic
+    await Future.delayed(Duration(seconds: 2));
+    return 100.0;
   }
 
   void onJoinPressed() async {
     setState(() {
-      isLoading = true; // Set loading state
+      isLoading = true;
     });
-
-    // Wait for the email fetching and match percentage calculation to complete
     await fetchSenderEmail();
-
     setState(() {
-      isLoading = false; // Reset loading state
+      isLoading = false;
     });
-
-    // Navigate to MagnifyingScreen with the calculated match percentage
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => MagnifyingScreen(
-          matchPercentage:
-              matchPercentage, // Pass the calculated match percentage
-          senderUsername:
-              widget.username ?? 'Unknown User', // Pass the username
-          currentUserEmail: senderEmail, // Pass the email
+          matchPercentage: matchPercentage,
+          senderUsername: widget.username ?? 'Unknown User',
+          currentUserEmail: senderEmail,
         ),
       ),
     );
@@ -92,7 +80,7 @@ class _JoinBlendScreenState extends State<JoinBlendScreen> {
         padding: const EdgeInsets.all(20),
         child: Center(
           child: isLoading
-              ? CircularProgressIndicator() // Show loading indicator
+              ? CircularProgressIndicator()
               : Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.center,
@@ -167,15 +155,12 @@ class _JoinBlendScreenState extends State<JoinBlendScreen> {
                           size: 30,
                           color: Colors.pink[300],
                         ),
-                        SizedBox(
-                            width:
-                                8), // Add some spacing between the icon and text
+                        SizedBox(width: 8),
                         Text(
                           "Invite up to 10 friends to a Blend",
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize:
-                                15, // Match the font size to the icon size
+                            fontSize: 15,
                           ),
                         ),
                       ],
@@ -187,16 +172,13 @@ class _JoinBlendScreenState extends State<JoinBlendScreen> {
                           size: 30,
                           color: Colors.pink[300],
                         ),
-                        SizedBox(
-                            width:
-                                8), // Add some spacing between the icon and text
+                        SizedBox(width: 8),
                         Flexible(
                           child: Text(
                             "Your friends will be able to add their friends",
                             style: TextStyle(
                               color: Colors.white,
-                              fontSize:
-                                  15, // Match the font size to the icon size
+                              fontSize: 15,
                             ),
                           ),
                         ),
@@ -204,7 +186,7 @@ class _JoinBlendScreenState extends State<JoinBlendScreen> {
                     ),
                     const SizedBox(height: 20),
                     GestureDetector(
-                      onTap: onJoinPressed, // Call the join function
+                      onTap: onJoinPressed,
                       child: Container(
                         padding:
                             EdgeInsets.symmetric(horizontal: 30, vertical: 10),
@@ -269,8 +251,6 @@ class _JoinBlendScreenState extends State<JoinBlendScreen> {
     );
   }
 }
-
-// Page 2, Next page is lib/pages/magnifying_screen.dart
 
 class ProfileAvatarWithName extends StatelessWidget {
   final String title;

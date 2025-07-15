@@ -3,11 +3,11 @@ import 'package:websonix/pages/prompttp/view_playlist_from_prompt.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import 'package:websonix/providers/music_player_provider.dart';
 import 'package:websonix/components/music_player_bar.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 final List<Map<String, String>> moods = [
   {
@@ -61,6 +61,7 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
   String? selectedMoodImage;
   String? userName;
   String? userUsername;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   // Controller for text field
   final TextEditingController _textController = TextEditingController();
@@ -87,14 +88,14 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
   Future<void> _fetchUserInfo() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
-      final doc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .get();
-      final data = doc.data();
+      final data = await _cosmosService.queryCosmos(
+        url: '/users?uid=${user.uid}',
+        method: 'GET',
+      );
+      final userData = (data is List && data.isNotEmpty) ? data.first : data;
       setState(() {
-        userName = data?['name'] ?? 'User';
-        userUsername = data?['username'] ?? 'user';
+        userName = userData?['name'] ?? 'User';
+        userUsername = userData?['username'] ?? 'user';
       });
     } else {
       setState(() {
@@ -666,10 +667,11 @@ class PlaylistScreen extends StatefulWidget {
 }
 
 class _PlaylistScreenState extends State<PlaylistScreen> {
-  List<DocumentSnapshot> songs = [];
+  List<Map<String, dynamic>> songs = [];
   bool _loading = true;
   int? _currentPlayingIndex;
   bool _saving = false;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   @override
   void initState() {
@@ -678,23 +680,18 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
   }
 
   Future<void> _fetchSongsFromFirebase() async {
-    List<DocumentSnapshot> matchedSongs = [];
-
-    // Process song names in batches of 10 to avoid Firestore limits
+    List<Map<String, dynamic>> matchedSongs = [];
     for (int i = 0; i < widget.songs.length; i += 10) {
       final batchNames = widget.songs.sublist(
         i,
         i + 10 > widget.songs.length ? widget.songs.length : i + 10,
       );
-
-      final querySnapshot = await FirebaseFirestore.instance
-          .collection('nfts')
-          .where('metadata.name', whereIn: batchNames)
-          .get();
-
-      matchedSongs.addAll(querySnapshot.docs);
+      final docs = await _cosmosService.queryCosmos(
+        url: '/nfts?metadata.name=$batchNames',
+        method: 'GET',
+      );
+      matchedSongs.addAll(docs.map((doc) => Map<String, dynamic>.from(doc)));
     }
-
     setState(() {
       songs = matchedSongs;
       _loading = false;
@@ -704,7 +701,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
   void _playSong(int index) {
     if (index < 0 || index >= songs.length) return;
 
-    final data = songs[index].data() as Map<String, dynamic>;
+    final data = songs[index];
     final metadata = data['metadata'] as Map<String, dynamic>?;
 
     final songTitle = metadata?['name'] ?? 'Unknown Song';
@@ -722,7 +719,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       username,
       imageUrl,
       musicFileUrl,
-      songId: songs[index].id,
+      songId: songs[index]['_id']?.toString(),
     );
 
     setState(() {
@@ -745,22 +742,19 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       return;
     }
     // Fetch username
-    final doc = await FirebaseFirestore.instance
-        .collection('users')
-        .doc(user.uid)
-        .get();
-    final data = doc.data();
-    final username = data?['username'] ?? 'user';
+    final doc = await _cosmosService.queryCosmos(
+        url: '/users?uid=${user.uid}', method: 'GET');
+    final data = doc?['username'] ?? 'user';
     // Generate playlist name
     final now = DateTime.now();
     final playlistName =
-        '${username}-ai-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}-${now.hour.toString().padLeft(2, '0')}-${now.minute.toString().padLeft(2, '0')}';
-    final songIds = songs.map((doc) => doc.id).toList();
+        '${data}-ai-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}-${now.hour.toString().padLeft(2, '0')}-${now.minute.toString().padLeft(2, '0')}';
+    final songIds = songs.map((doc) => doc['_id']?.toString() ?? '').toList();
     // Save to Firestore
-    await FirebaseFirestore.instance.collection('playlists').add({
+    await _cosmosService.insertOne('playlists', {
       'name': playlistName,
       'createdBy': user.email,
-      'createdAt': FieldValue.serverTimestamp(),
+      'createdAt': DateTime.now().toIso8601String(),
       'songs': songIds,
     });
     setState(() {
@@ -854,7 +848,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                     itemCount: songs.length,
                     padding: const EdgeInsets.symmetric(vertical: 8.0),
                     itemBuilder: (context, index) {
-                      final data = songs[index].data() as Map<String, dynamic>;
+                      final data = songs[index];
                       final metadata =
                           data['metadata'] as Map<String, dynamic>?;
 

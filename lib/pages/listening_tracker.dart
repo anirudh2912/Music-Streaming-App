@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class ListeningTracker {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  // CosmosRestService will be used for DB operations
   final FirebaseAuth _auth = FirebaseAuth.instance;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   Timer? _timer;
   int _accumulatedSeconds = 0;
@@ -101,28 +102,20 @@ class ListeningTracker {
     if (user == null || user.email == null) return;
     final String userEmail = user.email!;
 
-    // Reference to the coins collection document
-    final DocumentReference coinsDocRef =
-        _firestore.collection('coins').doc(userEmail);
-
     try {
-      // First try to get the current document to check if it exists
-      final docSnapshot = await coinsDocRef.get();
-
-      if (docSnapshot.exists) {
-        // Document exists, update the coins field
-        await coinsDocRef.update({
-          'coins': FieldValue.increment(coinsToAward),
-          'lastUpdated': FieldValue.serverTimestamp(),
+      final doc = await _cosmosService.findOne('coins', userEmail);
+      if (doc != null) {
+        await _cosmosService.updateOne('coins', userEmail, {
+          'coins': (doc['coins'] ?? 0) + coinsToAward,
+          'lastUpdated': DateTime.now(),
         });
       } else {
-        // Document doesn't exist, create it with initial coins value
-        await coinsDocRef.set({
+        await _cosmosService.insertOne('coins', {
+          '_id': userEmail,
           'coins': coinsToAward,
-          'lastUpdated': FieldValue.serverTimestamp(),
+          'lastUpdated': DateTime.now(),
         });
       }
-
       print(
           'Awarded $coinsToAward coin(s) to $userEmail for listening to $songName');
     } catch (e) {
@@ -142,83 +135,94 @@ class ListeningTracker {
     final String userName = user.displayName ?? 'Unknown';
     final today = DateTime.now().toIso8601String().substring(0, 10);
 
-    // References to our Firestore documents
-    final DocumentReference userDocRef =
-        _firestore.collection('userListeningStats').doc(userEmail);
-    final DocumentReference songDocRef =
-        _firestore.collection('songStats').doc(songId);
-    final DocumentReference artistSongDocRef =
-        _firestore.collection('artistSongStats').doc('$username-$songId');
-    final DocumentReference historyDocRef =
-        userDocRef.collection('history').doc(DateTime.now().toIso8601String());
+    try {
+      final timestamp = DateTime.now();
 
-    WriteBatch batch = _firestore.batch();
-    final timestamp = FieldValue.serverTimestamp();
-
-    // User stats
-    Map<String, dynamic> userData = {
-      'totalListeningTime': FieldValue.increment(seconds),
-      'songs': {
-        songId: {
-          'listeningTime': FieldValue.increment(seconds),
-          'songName': songName,
-          'username': username,
-          'lastListened': timestamp,
-        }
-      },
-      'artists.$username': FieldValue.increment(seconds),
-      'lastActivity': timestamp,
-    };
-    if (playCountUpdate) {
-      userData['songs'][songId]['playCount'] = FieldValue.increment(1);
-    }
-    batch.set(userDocRef, userData, SetOptions(merge: true));
-
-    // Song stats
-    Map<String, dynamic> songData = {
-      'songName': songName,
-      'username': username,
-      'totalListeningTime': FieldValue.increment(seconds),
-      'lastPlayed': timestamp,
-    };
-    if (playCountUpdate) {
-      songData['playCount'] = FieldValue.increment(1);
-    }
-    batch.set(songDocRef, songData, SetOptions(merge: true));
-
-    // Artist-song stats (main doc)
-    Map<String, dynamic> artistSongData = {
-      'songId': songId,
-      'songName': songName,
-      'username': username,
-      'totalListeningTime': FieldValue.increment(seconds),
-      'lastPlayed': timestamp,
-      // Per-user, per-day tracking
-      'listeners.$userUid.name': userName,
-      'listeners.$userUid.daily.$today.listeningTime':
-          FieldValue.increment(seconds),
-    };
-    if (playCountUpdate) {
-      artistSongData['playCount'] = FieldValue.increment(1);
-      artistSongData['listeners.$userUid.daily.$today.playCount'] =
-          FieldValue.increment(1);
-    }
-    batch.set(artistSongDocRef, artistSongData, SetOptions(merge: true));
-
-    // History entry
-    if (playCountUpdate) {
-      Map<String, dynamic> historyData = {
-        'songId': songId,
+      // User stats
+      final userDoc =
+          await _cosmosService.findOne('userListeningStats', userEmail);
+      Map<String, dynamic> userData = userDoc ?? {};
+      userData['totalListeningTime'] =
+          (userData['totalListeningTime'] ?? 0) + seconds;
+      userData['songs'] ??= {};
+      userData['songs'][songId] ??= {
         'songName': songName,
         'username': username,
-        'timestamp': timestamp,
-        'duration': seconds,
+        'listeningTime': 0,
+        'lastListened': timestamp,
+        'playCount': 0,
       };
-      batch.set(historyDocRef, historyData);
-    }
+      userData['songs'][songId]['listeningTime'] =
+          (userData['songs'][songId]['listeningTime'] ?? 0) + seconds;
+      userData['songs'][songId]['lastListened'] = timestamp;
+      if (playCountUpdate) {
+        userData['songs'][songId]['playCount'] =
+            (userData['songs'][songId]['playCount'] ?? 0) + 1;
+      }
+      userData['artists.$username'] =
+          (userData['artists.$username'] ?? 0) + seconds;
+      userData['lastActivity'] = timestamp;
+      await _cosmosService.updateOne('userListeningStats', userEmail, userData);
 
-    try {
-      await batch.commit();
+      // Song stats
+      final songDoc = await _cosmosService.findOne('songStats', songId);
+      Map<String, dynamic> songData = songDoc ?? {};
+      songData['songName'] = songName;
+      songData['username'] = username;
+      songData['totalListeningTime'] =
+          (songData['totalListeningTime'] ?? 0) + seconds;
+      songData['lastPlayed'] = timestamp;
+      if (playCountUpdate) {
+        songData['playCount'] = (songData['playCount'] ?? 0) + 1;
+      }
+      await _cosmosService.updateOne('songStats', songId, songData);
+
+      // Artist-song stats
+      final artistSongId = '$username-$songId';
+      final artistSongDoc =
+          await _cosmosService.findOne('artistSongStats', artistSongId);
+      Map<String, dynamic> artistSongData = artistSongDoc ?? {};
+      artistSongData['songId'] = songId;
+      artistSongData['songName'] = songName;
+      artistSongData['username'] = username;
+      artistSongData['totalListeningTime'] =
+          (artistSongData['totalListeningTime'] ?? 0) + seconds;
+      artistSongData['lastPlayed'] = timestamp;
+      artistSongData['listeners'] ??= {};
+      artistSongData['listeners'][userUid] ??= {'name': userName, 'daily': {}};
+      artistSongData['listeners'][userUid]['name'] = userName;
+      artistSongData['listeners'][userUid]['daily'] ??= {};
+      artistSongData['listeners'][userUid]['daily']
+          [today] ??= {'listeningTime': 0, 'playCount': 0};
+      artistSongData['listeners'][userUid]['daily'][today]['listeningTime'] =
+          (artistSongData['listeners'][userUid]['daily'][today]
+                      ['listeningTime'] ??
+                  0) +
+              seconds;
+      if (playCountUpdate) {
+        artistSongData['playCount'] = (artistSongData['playCount'] ?? 0) + 1;
+        artistSongData['listeners'][userUid]['daily'][today]['playCount'] =
+            (artistSongData['listeners'][userUid]['daily'][today]
+                        ['playCount'] ??
+                    0) +
+                1;
+      }
+      await _cosmosService.updateOne(
+          'artistSongStats', artistSongId, artistSongData);
+
+      // History entry
+      if (playCountUpdate) {
+        Map<String, dynamic> historyData = {
+          'userEmail': userEmail,
+          'songId': songId,
+          'songName': songName,
+          'username': username,
+          'timestamp': timestamp,
+          'duration': seconds,
+        };
+        await _cosmosService.insertOne('userListeningHistory', historyData);
+      }
+
       print(
           'Updated stats for $songName: +$seconds seconds${playCountUpdate ? " (play counted)" : ""}');
     } catch (e) {

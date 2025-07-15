@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import 'package:just_audio/just_audio.dart';
 import '../../providers/music_player_provider.dart';
 import './song_announcer.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import '../../services/cosmos_rest_service.dart';
 
 class AIDJScreen extends StatefulWidget {
   final String initialMood;
@@ -31,6 +31,7 @@ class _AIDJScreenState extends State<AIDJScreen> {
   bool _resizeToAvoidBottomInset = false;
   bool _loading = false;
   String? _latestSuggestedSong;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   final List<String> suggestedMoods = [
     "Feeling nostalgic on a rainy evening",
@@ -83,7 +84,7 @@ class _AIDJScreenState extends State<AIDJScreen> {
     });
   }
 
-  Future<void> _playSongFromFirebase(String songName) async {
+  Future<void> _playSongFromCosmosDb(String songName) async {
     if (_isPlayingOrAnnouncing) return;
 
     try {
@@ -113,30 +114,26 @@ class _AIDJScreenState extends State<AIDJScreen> {
         SnackBar(content: Text("Finding and preparing: $songName")),
       );
 
-      final QuerySnapshot songQuery = await FirebaseFirestore.instance
-          .collection('nfts')
-          .where('metadata.name', isEqualTo: songName)
-          .limit(1)
-          .get();
+      final List<Map<String, dynamic>> songDocuments =
+          await _cosmosService.find('nfts', {'metadata.name': songName});
 
-      DocumentSnapshot? songDocument;
+      Map<String, dynamic>? songDocument;
       String correctSongName = songName;
 
-      if (songQuery.docs.isNotEmpty) {
-        songDocument = songQuery.docs.first;
+      if (songDocuments.isNotEmpty) {
+        songDocument = songDocuments.first;
       } else {
-        final QuerySnapshot fuzzyQuery =
-            await FirebaseFirestore.instance.collection('nfts').get();
+        final List<Map<String, dynamic>> fuzzyDocuments =
+            await _cosmosService.find('nfts', {});
 
-        for (var doc in fuzzyQuery.docs) {
-          final data = doc.data() as Map<String, dynamic>;
-          final metadata = data['metadata'] as Map<String, dynamic>;
-          String docName = metadata['name'] ?? '';
+        for (var doc in fuzzyDocuments) {
+          final data = doc['metadata'] as Map<String, dynamic>;
+          final metadata = data['name'] ?? '';
 
-          if (docName.toLowerCase().contains(songName.toLowerCase()) ||
-              songName.toLowerCase().contains(docName.toLowerCase())) {
+          if (metadata.toLowerCase().contains(songName.toLowerCase()) ||
+              songName.toLowerCase().contains(metadata.toLowerCase())) {
             songDocument = doc;
-            correctSongName = metadata['name'] ?? songName;
+            correctSongName = metadata;
             break;
           }
         }
@@ -156,12 +153,12 @@ class _AIDJScreenState extends State<AIDJScreen> {
           await _songAnnouncer.announceSong(context, correctSongName);
 
       if (announcementComplete) {
-        final data = songDocument.data() as Map<String, dynamic>;
-        final metadata = data['metadata'] as Map<String, dynamic>;
+        final data = songDocument['metadata'] as Map<String, dynamic>;
+        final metadata = data['name'] ?? '';
 
-        String imageUrl = metadata['image'] ?? '';
-        String musicFileUrl = data['musicFileUrl'] ?? '';
-        String username = data['username'] ?? 'WebSoniX';
+        String imageUrl = data['image'] ?? '';
+        String musicFileUrl = songDocument['musicFileUrl'] ?? '';
+        String username = songDocument['username'] ?? 'WebSoniX';
 
         if (imageUrl.startsWith('ipfs://')) {
           imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
@@ -436,7 +433,7 @@ class _AIDJScreenState extends State<AIDJScreen> {
           alignment: Alignment.centerLeft,
           child: ElevatedButton.icon(
             onPressed: () {
-              _playSongFromFirebase(message.song!);
+              _playSongFromCosmosDb(message.song!);
             },
             icon: Icon(Icons.play_circle_filled, color: Colors.white),
             label: Text(

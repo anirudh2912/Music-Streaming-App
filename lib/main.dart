@@ -12,7 +12,6 @@ import 'package:websonix/pages/tabs2.dart';
 import 'package:websonix/providers/music_player_provider.dart';
 import 'package:provider/provider.dart';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:app_links/app_links.dart';
 import 'package:websonix/services/stream_token_service.dart';
 import 'package:websonix/components/music_player_bar.dart';
@@ -32,6 +31,8 @@ import 'package:websonix/providers/nft_provider.dart';
 import 'package:websonix/providers/playlist_provider.dart';
 import 'package:websonix/providers/liked_songs_provider.dart';
 import 'package:websonix/providers/artist_provider.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'services/cosmos_rest_service.dart';
 
 // Global online status service
 class OnlineStatusService {
@@ -68,13 +69,11 @@ class OnlineStatusService {
     if (_currentUserId == null) return;
 
     try {
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(_currentUserId)
-          .set({
+      final cosmos = CosmosRestService();
+      await cosmos.updateOne('users', _currentUserId!, {
         'online': isOnline,
-        'lastSeen': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+        'lastSeen': DateTime.now().toIso8601String(),
+      });
     } catch (e) {
       print('Error setting online status: $e');
     }
@@ -340,15 +339,6 @@ class SimplePreferences {
 
 final SimplePreferences prefs = SimplePreferences();
 
-Future<void> setUserOnlineStatusInPreferences(bool online) async {
-  final user = firebase_auth.FirebaseAuth.instance.currentUser;
-  if (user == null) return;
-  await FirebaseFirestore.instance
-      .collection('preferences')
-      .doc(user.uid)
-      .set({'isOnline': online}, SetOptions(merge: true));
-}
-
 class MyApp extends StatefulWidget {
   static FirebaseAnalytics analytics = FirebaseAnalytics.instance;
   static FirebaseAnalyticsObserver observer = FirebaseAnalyticsObserver(
@@ -365,24 +355,22 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    setUserOnlineStatusInPreferences(true);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    setUserOnlineStatusInPreferences(false);
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      setUserOnlineStatusInPreferences(true);
+      // setUserOnlineStatusInPreferences(true); // Removed Firestore call
     } else if (state == AppLifecycleState.paused ||
-               state == AppLifecycleState.inactive ||
-               state == AppLifecycleState.detached) {
-      setUserOnlineStatusInPreferences(false);
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      // setUserOnlineStatusInPreferences(false); // Removed Firestore call
     }
   }
 
@@ -584,6 +572,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 // Custom token service
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Load environment variables from .env file
+  await dotenv.load(fileName: ".env");
   await Firebase.initializeApp(
     name: "WebSoniX-ji",
     options: DefaultFirebaseOptions.currentPlatform,
@@ -614,6 +604,11 @@ Future<void> main() async {
           create: (_) => MusicPlayerProvider(audioHandler),
         ),
         Provider.value(value: playlistManager),
+        ChangeNotifierProvider(create: (_) => UserProvider()),
+        ChangeNotifierProvider(create: (_) => NftProvider()),
+        ChangeNotifierProvider(create: (_) => PlaylistProvider()),
+        ChangeNotifierProvider(create: (_) => LikedSongsProvider()),
+        ChangeNotifierProvider(create: (_) => ArtistProvider()),
       ],
       child: const MyApp(),
     ),

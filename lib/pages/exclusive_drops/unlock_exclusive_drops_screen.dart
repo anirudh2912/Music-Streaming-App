@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/exclusive_drops/checkout_screen.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class UnlockExclusiveDropsScreen extends StatefulWidget {
   const UnlockExclusiveDropsScreen({super.key});
@@ -15,6 +15,7 @@ class _UnlockExclusiveDropsScreenState
     extends State<UnlockExclusiveDropsScreen> {
   int? selectedPackageIndex;
   String? uid;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   @override
   void initState() {
@@ -42,9 +43,8 @@ class _UnlockExclusiveDropsScreenState
           ),
         ),
         actions: [
-          FutureBuilder<DocumentSnapshot>(
-            future:
-                FirebaseFirestore.instance.collection('users').doc(uid).get(),
+          FutureBuilder<Map<String, dynamic>?>(
+            future: _getUserData(),
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
                 return Padding(
@@ -52,20 +52,15 @@ class _UnlockExclusiveDropsScreenState
                   child: CircularProgressIndicator(),
                 );
               }
-
               if (snapshot.hasError ||
                   !snapshot.hasData ||
-                  !snapshot.data!.exists) {
+                  snapshot.data == null) {
                 return Padding(
                   padding: const EdgeInsets.only(right: 16.0),
                   child: Text('0', style: TextStyle(color: Colors.black)),
                 );
               }
-
-              Map<String, dynamic>? userData =
-                  snapshot.data!.data() as Map<String, dynamic>?;
-              int exclusiveCoins = userData?['exclusive_coins'] ?? 0;
-
+              int exclusiveCoins = snapshot.data?['exclusive_coins'] ?? 0;
               return Padding(
                 padding: const EdgeInsets.only(right: 16.0),
                 child: Row(
@@ -91,25 +86,19 @@ class _UnlockExclusiveDropsScreenState
           ),
         ],
       ),
-      body: FutureBuilder<DocumentSnapshot>(
-        future: FirebaseFirestore.instance.collection('users').doc(uid).get(),
+      body: FutureBuilder<Map<String, dynamic>?>(
+        future: _getUserData(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return Center(child: CircularProgressIndicator());
           }
-
           if (snapshot.hasError) {
             return Center(child: Text('Error: ${snapshot.error}'));
           }
-
-          if (!snapshot.hasData || !snapshot.data!.exists) {
+          if (!snapshot.hasData || snapshot.data == null) {
             return Center(child: Text('User not found'));
           }
-
-          Map<String, dynamic>? userData =
-              snapshot.data!.data() as Map<String, dynamic>?;
-          int exclusiveCoins = userData?['exclusive_coins'] ?? 0;
-
+          int exclusiveCoins = snapshot.data?['exclusive_coins'] ?? 0;
           return Column(
             children: [
               Expanded(
@@ -138,8 +127,6 @@ class _UnlockExclusiveDropsScreenState
                         ),
                       ),
                       const SizedBox(height: 24),
-
-                      // 1000 streams package
                       _buildPackageCard(
                         index: 0,
                         streamCount: '1000',
@@ -147,8 +134,6 @@ class _UnlockExclusiveDropsScreenState
                         price: 'Rs. 50',
                       ),
                       const SizedBox(height: 16),
-
-                      // 100 streams package
                       _buildPackageCard(
                         index: 1,
                         streamCount: '100',
@@ -156,8 +141,6 @@ class _UnlockExclusiveDropsScreenState
                         price: 'Rs. 35',
                       ),
                       const SizedBox(height: 16),
-
-                      // 10 streams package
                       _buildPackageCard(
                         index: 2,
                         streamCount: '10',
@@ -168,8 +151,6 @@ class _UnlockExclusiveDropsScreenState
                   ),
                 ),
               ),
-
-              // Buy Now button at bottom
               Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: SizedBox(
@@ -215,6 +196,13 @@ class _UnlockExclusiveDropsScreenState
     );
   }
 
+  Future<Map<String, dynamic>?> _getUserData() async {
+    if (uid == null) return null;
+    final docs = await _cosmosService.find('users', {'_id': uid});
+    if (docs.isEmpty) return null;
+    return Map<String, dynamic>.from(docs.first);
+  }
+
   Widget _buildPackageCard({
     required int index,
     required String streamCount,
@@ -222,13 +210,11 @@ class _UnlockExclusiveDropsScreenState
     required String price,
   }) {
     bool isSelected = selectedPackageIndex == index;
-
     void _onPackageSelected(
         int index, String streamCount, String coinAmount, String price) {
       setState(() {
         selectedPackageIndex = index;
       });
-
       Navigator.push(
         context,
         MaterialPageRoute(

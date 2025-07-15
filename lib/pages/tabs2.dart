@@ -17,7 +17,6 @@ import 'superListenerScreen.dart';
 import 'package:websonix/pages/blend/Handbump.dart';
 import 'package:websonix/pages/blend/blend_intro_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:websonix/pages/buzz3.dart';
 import 'package:websonix/pages/buzz1.dart';
 import 'dart:async';
@@ -25,6 +24,10 @@ import 'dart:math';
 import '../components/music_player_bar.dart';
 import 'package:provider/provider.dart';
 import '../providers/music_player_provider.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
+
+final List<_BuzzCardData> _buzzCardQueue = [];
+bool _isBuzzCardShowing = false;
 
 class TabsScreen extends StatefulWidget {
   final int selectedIndex;
@@ -38,6 +41,7 @@ class TabsScreen extends StatefulWidget {
 class _TabsScreenState extends State<TabsScreen> {
   late int _selectedIndex;
   Set<String> _processedUserIds = {};
+  Set<String> _buzzedUserIds = {}; // Track buzzed users
   bool _alreadyBuzzedToday = false;
 
   @override
@@ -68,40 +72,71 @@ class _TabsScreenState extends State<TabsScreen> {
     if (user == null) return;
     final userId = user.uid;
 
-    FirebaseFirestore.instance.collection('preferences').snapshots().listen((snapshot) async {
-      final userDocs = snapshot.docs.where((doc) => doc.id == userId).toList();
+    // Poll every 5 seconds (simulate stream)
+    Stream.periodic(Duration(seconds: 5)).asyncMap((_) async {
+      // Query all preferences
+      final sql = "SELECT * FROM c";
+      final url =
+          "https://${CosmosRestService().baseUrl}/dbs/musicAppDB/colls/preferences/docs";
+      final result = await CosmosRestService().queryCosmos(
+        url: url,
+        method: 'POST',
+        body: {'query': sql},
+      );
+      final docs = (result['Documents'] ?? []) as List<dynamic>;
+      return docs.cast<Map<String, dynamic>>();
+    }).listen((snapshot) async {
+      // snapshot is List<Map<String, dynamic>>
+      final userDocs = snapshot.where((doc) => doc['uid'] == userId).toList();
       if (userDocs.isEmpty) return;
-      final userData = userDocs.first.data() ?? {};
+      final userData = userDocs.first;
       final List<dynamic> myArtists = userData['selectedArtists'] ?? [];
       final List<dynamic> myGenres = userData['selectedGenres'] ?? [];
       if (myArtists.length < 3 || myGenres.length < 3) return;
 
-      for (final doc in snapshot.docs) {
-        if (doc.id == userId || _processedUserIds.contains(doc.id)) continue;
-        final data = doc.data();
+      for (final doc in snapshot) {
+        if (doc['uid'] == userId || _buzzedUserIds.contains(doc['uid']))
+          continue;
+        final data = doc;
         final List<dynamic> otherArtists = data['selectedArtists'] ?? [];
         final List<dynamic> otherGenres = data['selectedGenres'] ?? [];
         if (otherArtists.length < 3 || otherGenres.length < 3) continue;
-        final artistMatches = myArtists.toSet().intersection(otherArtists.toSet()).length;
-        final genreMatches = myGenres.toSet().intersection(otherGenres.toSet()).length;
+        final artistMatches =
+            myArtists.toSet().intersection(otherArtists.toSet()).length;
+        final genreMatches =
+            myGenres.toSet().intersection(otherGenres.toSet()).length;
         if (artistMatches >= 3 && genreMatches >= 3) {
-          // Fetch name and online status
+          // Fetch name using CosmosRestService
           String otherName = 'Another user';
           bool isOnline = false;
           try {
-            final userDoc = await FirebaseFirestore.instance.collection('users').doc(doc.id).get();
-            if (userDoc.exists) {
-              final userData = userDoc.data() as Map<String, dynamic>;
-              otherName = userData['username'] ?? userData['email'] ?? 'Another user';
-              isOnline = userData['online'] == true;
+            final userSql = "SELECT * FROM c WHERE c.uid = @uid";
+            final userUrl =
+                "https://${CosmosRestService().baseUrl}/dbs/musicAppDB/colls/users/docs";
+            final userResult = await CosmosRestService().queryCosmos(
+              url: userUrl,
+              method: 'POST',
+              body: {
+                'query': userSql,
+                'parameters': [
+                  {'name': '@uid', 'value': doc['uid']}
+                ]
+              },
+            );
+            final userDocs = (userResult['Documents'] ?? []) as List<dynamic>;
+            if (userDocs.isNotEmpty) {
+              final userData = userDocs.first as Map<String, dynamic>;
+              otherName =
+                  userData['username'] ?? userData['email'] ?? 'Another user';
             }
           } catch (e) {}
           if (!isOnline) continue;
           if (mounted) {
-            // Add to time window manager
-            buzzCardManager.addAvailableCard(_BuzzCardData(context, otherName, doc.id));
-            _processedUserIds.add(doc.id); // Mark as processed
+            Future.delayed(Duration.zero, () {
+              showSlidingBuzzCard(context, otherName, doc['uid']);
+            });
           }
+          _buzzedUserIds.add(doc['uid']); // Mark as buzzed
         }
       }
     });
@@ -283,7 +318,9 @@ class _TabsScreenState extends State<TabsScreen> {
                   Expanded(
                     child: Text(
                       'You have already buzzed today. Come back tomorrow!',
-                      style: TextStyle(color: Colors.orange[900], fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                          color: Colors.orange[900],
+                          fontWeight: FontWeight.bold),
                     ),
                   ),
                 ],
@@ -360,18 +397,65 @@ class _BuzzCardData {
   _BuzzCardData(this.context, this.otherName, this.matchedUserId);
 }
 
+void showSlidingBuzzCard(
+    BuildContext context, String otherName, String matchedUserId) {
+  _buzzCardQueue.add(_BuzzCardData(context, otherName, matchedUserId));
+  _showNextBuzzCard();
+}
+
+void _showNextBuzzCard() {
+  if (_isBuzzCardShowing || _buzzCardQueue.isEmpty) return;
+  _isBuzzCardShowing = true;
+  final data = _buzzCardQueue.removeAt(0);
+  final overlay = Overlay.of(data.context);
+  late OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (context) {
+      return _SlidingBuzzCard(
+        otherName: data.otherName,
+        matchedUserId: data.matchedUserId,
+        onConnect: () {
+          entry.remove();
+          _isBuzzCardShowing = false;
+          Navigator.push(
+            data.context,
+            MaterialPageRoute(
+              builder: (context) => BuzzScreen3(
+                userName: data.otherName,
+                matchedUserId: data.matchedUserId,
+              ),
+            ),
+          );
+          Future.delayed(Duration(milliseconds: 300), _showNextBuzzCard);
+        },
+        onDismiss: () {
+          entry.remove();
+          _isBuzzCardShowing = false;
+          Future.delayed(Duration(milliseconds: 300), _showNextBuzzCard);
+        },
+      );
+    },
+  );
+  overlay.insert(entry);
+}
+
 class _SlidingBuzzCard extends StatefulWidget {
   final String otherName;
+  final String matchedUserId;
   final VoidCallback onConnect;
   final VoidCallback onDismiss;
-  final String matchedUserId;
-  const _SlidingBuzzCard({required this.otherName, required this.onConnect, required this.onDismiss, required this.matchedUserId});
+  const _SlidingBuzzCard(
+      {required this.otherName,
+      required this.matchedUserId,
+      required this.onConnect,
+      required this.onDismiss});
 
   @override
   State<_SlidingBuzzCard> createState() => _SlidingBuzzCardState();
 }
 
-class _SlidingBuzzCardState extends State<_SlidingBuzzCard> with SingleTickerProviderStateMixin {
+class _SlidingBuzzCardState extends State<_SlidingBuzzCard>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<Offset> _offsetAnimation;
 
@@ -399,9 +483,22 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard> with SingleTickerPro
   void _fetchGenres() async {
     setState(() => _loadingGenres = true);
     try {
-      final prefsDoc = await FirebaseFirestore.instance.collection('preferences').doc(widget.matchedUserId).get();
-      final data = prefsDoc.data() as Map<String, dynamic>? ?? {};
-      final genres = (data['selectedGenres'] as List<dynamic>?)?.cast<String>() ?? [];
+      final prefsDoc = await CosmosRestService().queryCosmos(
+        url:
+            "https://${CosmosRestService().baseUrl}/dbs/musicAppDB/colls/preferences/docs",
+        method: 'POST',
+        body: {
+          'query': "SELECT * FROM c WHERE c.uid = @uid",
+          'parameters': [
+            {'name': '@uid', 'value': widget.matchedUserId}
+          ]
+        },
+      );
+      final userDocs = (prefsDoc['Documents'] ?? []) as List<dynamic>;
+      final data =
+          userDocs.isNotEmpty ? userDocs.first as Map<String, dynamic> : {};
+      final genres =
+          (data['selectedGenres'] as List<dynamic>?)?.cast<String>() ?? [];
       setState(() {
         _genres = genres;
         _loadingGenres = false;
@@ -421,18 +518,24 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard> with SingleTickerPro
       final ids = [currentUserId, widget.matchedUserId]..sort();
       final sessionId = 'session_${ids[0]}_${ids[1]}';
 
-      final messagesSnap = await FirebaseFirestore.instance
-          .collection('buzz_sessions')
-          .doc(sessionId)
-          .collection('messages')
-          .orderBy('timestamp', descending: true)
-          .limit(20)
-          .get();
+      final messagesSnap = await CosmosRestService().queryCosmos(
+        url:
+            "https://${CosmosRestService().baseUrl}/dbs/musicAppDB/colls/buzz_sessions/docs",
+        method: 'POST',
+        body: {
+          'query': "SELECT * FROM c WHERE c.sessionId = @sessionId",
+          'parameters': [
+            {'name': '@sessionId', 'value': sessionId}
+          ]
+        },
+      );
+      final messagesDocs = (messagesSnap['Documents'] ?? []) as List<dynamic>;
 
       String? lastMsgText;
-      for (final doc in messagesSnap.docs) {
-        if (doc['senderId'] == widget.matchedUserId) {
-          lastMsgText = doc['text'] ?? '';
+      for (final doc in messagesDocs) {
+        final data = doc as Map<String, dynamic>;
+        if (data['senderId'] == widget.matchedUserId) {
+          lastMsgText = data['text'] ?? '';
           break;
         }
       }
@@ -468,14 +571,16 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard> with SingleTickerPro
                 child: SlideTransition(
                   position: _offsetAnimation,
                   child: Padding(
-                    padding: const EdgeInsets.only(bottom: 40, left: 16, right: 16),
+                    padding:
+                        const EdgeInsets.only(bottom: 40, left: 16, right: 16),
                     child: Material(
                       elevation: 24,
                       borderRadius: BorderRadius.circular(28),
                       color: Colors.transparent,
                       child: Container(
-                        width: 340,
-                        padding: EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+                        width: 320,
+                        padding:
+                            EdgeInsets.symmetric(horizontal: 20, vertical: 16),
                         decoration: BoxDecoration(
                           color: Colors.black.withOpacity(0.85),
                           borderRadius: BorderRadius.circular(28),
@@ -495,61 +600,98 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard> with SingleTickerPro
                             // BUZZ title
                             Text(
                               'BUZZ',
-                              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: 2, color: Colors.white),
+                              style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 2),
                             ),
-                            SizedBox(height: 16),
+                            SizedBox(height: 8),
+                            // Time
+                            Text(
+                              '10:00',
+                              style: TextStyle(
+                                  fontSize: 18, fontWeight: FontWeight.bold),
+                            ),
+                            SizedBox(height: 4),
+                            Text(
+                              'The session will be missed after 10 min',
+                              style: TextStyle(
+                                  fontSize: 12, color: Colors.black54),
+                            ),
+                            SizedBox(height: 12),
                             // You've Been Buzzed!
                             Text(
                               "You've Been Buzzed!",
-                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                              style: TextStyle(
+                                  fontSize: 16, fontWeight: FontWeight.bold),
                             ),
                             SizedBox(height: 12),
                             // Profile image
                             CircleAvatar(
-                              radius: 28,
-                              backgroundColor: Colors.white24,
-                              child: Icon(Icons.person, size: 28, color: Colors.white),
+                              radius: 24,
+                              backgroundColor: Colors.grey[300],
+                              child: Icon(Icons.person,
+                                  size: 24, color: Colors.grey[600]),
                             ),
                             SizedBox(height: 8),
                             // Name (make prominent)
                             Text(
                               widget.otherName,
-                              style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: Colors.white),
+                              style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.black),
                             ),
                             SizedBox(height: 4),
                             Text(
                               'is recommended based on your interests.',
-                              style: TextStyle(fontSize: 13, color: Colors.white70),
+                              style: TextStyle(
+                                  fontSize: 12, color: Colors.black54),
                               textAlign: TextAlign.center,
                             ),
                             SizedBox(height: 12),
                             // Tags
-                            _loadingGenres
-                              ? Center(child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                              : _genres.isEmpty
-                                ? Text('No genres set', style: TextStyle(fontSize: 11, color: Colors.white70))
-                                : Wrap(
-                                    spacing: 6,
-                                    children: _genres.take(3).map((genre) => Container(
-                                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: Color(0xFF2D1E4A),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Text(
-                                        '#${genre.toLowerCase()}',
-                                        style: TextStyle(fontSize: 11, color: Colors.white),
-                                      ),
-                                    )).toList(),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  padding: EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: Color(0xFFE3E3E3),
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
+                                  child: Text(
+                                    '#bollywood',
+                                    style: TextStyle(fontSize: 11),
+                                  ),
+                                ),
+                                SizedBox(width: 6),
+                                Container(
+                                  padding: EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: Color(0xFFE3E3E3),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    '#Romantic',
+                                    style: TextStyle(fontSize: 11),
+                                  ),
+                                ),
+                              ],
+                            ),
                             SizedBox(height: 16),
                             // LAST MESSAGE FLASH CARD
                             if (_loadingLastMessage)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 8),
-                                child: Center(child: CircularProgressIndicator(color: Colors.white)),
+                                child: Center(
+                                    child: CircularProgressIndicator(
+                                        color: Colors.white)),
                               )
-                            else if (lastMessageText != null && lastMessageText!.isNotEmpty)
+                            else if (lastMessageText != null &&
+                                lastMessageText!.isNotEmpty)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 8),
                                 child: Container(
@@ -561,11 +703,13 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard> with SingleTickerPro
                                     border: Border.all(color: Colors.white24),
                                   ),
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Row(
-                                children: [
-                                          Icon(Icons.format_quote, color: Colors.white70, size: 20),
+                                        children: [
+                                          Icon(Icons.format_quote,
+                                              color: Colors.white70, size: 20),
                                           SizedBox(width: 8),
                                           Text(
                                             'Last message from previous Buzz:',
@@ -588,9 +732,9 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard> with SingleTickerPro
                                         maxLines: 6,
                                         overflow: TextOverflow.ellipsis,
                                       ),
-                                ],
-                              ),
-                            ),
+                                    ],
+                                  ),
+                                ),
                               )
                             else
                               Padding(
@@ -605,7 +749,10 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard> with SingleTickerPro
                                   ),
                                   child: Text(
                                     'No feedback from previous users yet.',
-                                    style: TextStyle(fontSize: 14, color: Colors.white, fontStyle: FontStyle.italic),
+                                    style: TextStyle(
+                                        fontSize: 14,
+                                        color: Colors.white,
+                                        fontStyle: FontStyle.italic),
                                   ),
                                 ),
                               ),
@@ -615,35 +762,41 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard> with SingleTickerPro
                               children: [
                                 Expanded(
                                   child: ElevatedButton(
-                                  onPressed: widget.onConnect,
+                                    onPressed: widget.onConnect,
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: Colors.white,
                                       foregroundColor: Colors.black,
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(8),
                                       ),
-                                      padding: EdgeInsets.symmetric(vertical: 12),
+                                      padding:
+                                          EdgeInsets.symmetric(vertical: 10),
                                     ),
                                     child: Text(
                                       'Connect',
-                                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                                      style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.bold),
                                     ),
                                   ),
                                 ),
                                 SizedBox(width: 12),
                                 Expanded(
                                   child: OutlinedButton(
-                                  onPressed: widget.onDismiss,
+                                    onPressed: widget.onDismiss,
                                     style: OutlinedButton.styleFrom(
-                                      side: BorderSide(color: Colors.white54),
+                                      side:
+                                          BorderSide(color: Color(0xFFBDBDBD)),
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(8),
                                       ),
-                                      padding: EdgeInsets.symmetric(vertical: 12),
+                                      padding:
+                                          EdgeInsets.symmetric(vertical: 10),
                                     ),
                                     child: Text(
                                       'Dismiss',
-                                      style: TextStyle(fontSize: 15, color: Colors.white, fontWeight: FontWeight.bold),
+                                      style: TextStyle(
+                                          fontSize: 14, color: Colors.black87),
                                     ),
                                   ),
                                 ),
@@ -666,7 +819,8 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard> with SingleTickerPro
 
 // Time-window based flash card system
 class TimeWindowBuzzCardManager {
-  static final TimeWindowBuzzCardManager _instance = TimeWindowBuzzCardManager._internal();
+  static final TimeWindowBuzzCardManager _instance =
+      TimeWindowBuzzCardManager._internal();
   factory TimeWindowBuzzCardManager() => _instance;
   TimeWindowBuzzCardManager._internal();
 
@@ -713,11 +867,13 @@ class TimeWindowBuzzCardManager {
 
   void addAvailableCard(_BuzzCardData card) {
     if (_dailyBuzzedUsers.contains(card.matchedUserId)) {
-      print('TimeWindowBuzzCardManager: Skipping ${card.otherName} - already buzzed today');
+      print(
+          'TimeWindowBuzzCardManager: Skipping ${card.otherName} - already buzzed today');
       return;
     }
     _availableCards.add(card);
-    print('TimeWindowBuzzCardManager: Added available card for ${card.otherName} (Total: ${_availableCards.length})');
+    print(
+        'TimeWindowBuzzCardManager: Added available card for ${card.otherName} (Total: ${_availableCards.length})');
   }
 
   void _loadDailyBuzzedUsers() async {
@@ -725,13 +881,23 @@ class TimeWindowBuzzCardManager {
     if (user == null) return;
     try {
       final today = DateTime.now().toIso8601String().split('T')[0];
-      final doc = await FirebaseFirestore.instance
-          .collection('daily_buzz_history')
-          .doc(user.uid)
-          .collection(today)
-          .get();
-      _dailyBuzzedUsers = doc.docs.map((doc) => doc.id).toSet();
-      print('TimeWindowBuzzCardManager: Loaded ${_dailyBuzzedUsers.length} daily buzzed users');
+      final doc = await CosmosRestService().queryCosmos(
+        url:
+            "https://${CosmosRestService().baseUrl}/dbs/musicAppDB/colls/daily_buzz_history/docs",
+        method: 'POST',
+        body: {
+          'query': "SELECT * FROM c WHERE c.uid = @uid AND c.date = @date",
+          'parameters': [
+            {'name': '@uid', 'value': user.uid},
+            {'name': '@date', 'value': today}
+          ]
+        },
+      );
+      final historyDocs = (doc['Documents'] ?? []) as List<dynamic>;
+      _dailyBuzzedUsers =
+          historyDocs.map((doc) => doc['userId'] as String).toSet();
+      print(
+          'TimeWindowBuzzCardManager: Loaded ${_dailyBuzzedUsers.length} daily buzzed users');
       _buzzedCallback?.call(_dailyBuzzedUsers.isNotEmpty);
     } catch (e) {
       print('TimeWindowBuzzCardManager: Error loading daily history: $e');
@@ -745,12 +911,20 @@ class TimeWindowBuzzCardManager {
     _dailyBuzzedUsers.add(userId);
     try {
       final today = DateTime.now().toIso8601String().split('T')[0];
-      await FirebaseFirestore.instance
-          .collection('daily_buzz_history')
-          .doc(currentUser.uid)
-          .collection(today)
-          .doc(userId)
-          .set({'timestamp': FieldValue.serverTimestamp()});
+      final doc = await CosmosRestService().queryCosmos(
+        url:
+            "https://${CosmosRestService().baseUrl}/dbs/musicAppDB/colls/daily_buzz_history/docs",
+        method: 'POST',
+        body: {
+          'query': "SELECT * FROM c WHERE c.uid = @uid AND c.date = @date",
+          'parameters': [
+            {'name': '@uid', 'value': currentUser.uid},
+            {'name': '@date', 'value': today}
+          ]
+        },
+      );
+      final historyDocs = (doc['Documents'] ?? []) as List<dynamic>;
+      final historyDoc = historyDocs.first as Map<String, dynamic>;
       print('TimeWindowBuzzCardManager: Marked $userId as buzzed today');
       _buzzedCallback?.call(true);
     } catch (e) {
@@ -768,7 +942,8 @@ class TimeWindowBuzzCardManager {
       return;
     }
     if (_dailyBuzzedUsers.isNotEmpty) {
-      print('TimeWindowBuzzCardManager: User already buzzed today, not showing more cards');
+      print(
+          'TimeWindowBuzzCardManager: User already buzzed today, not showing more cards');
       return;
     }
     final random = Random();
@@ -778,7 +953,8 @@ class TimeWindowBuzzCardManager {
     _isCardShowing = true;
     _lastCardTime = DateTime.now();
     _cardsShownInCurrentWindow++;
-    print('TimeWindowBuzzCardManager: Flashing card for ${selectedCard.otherName}');
+    print(
+        'TimeWindowBuzzCardManager: Flashing card for ${selectedCard.otherName}');
     _showCard(selectedCard);
   }
 
@@ -789,6 +965,7 @@ class TimeWindowBuzzCardManager {
       builder: (context) {
         return _SlidingBuzzCard(
           otherName: card.otherName,
+          matchedUserId: card.matchedUserId,
           onConnect: () {
             entry.remove();
             _isCardShowing = false;
@@ -805,7 +982,8 @@ class TimeWindowBuzzCardManager {
           onDismiss: () {
             entry.remove();
             _isCardShowing = false;
-            print('TimeWindowBuzzCardManager: User dismissed [36mcard.otherName[0m');
+            print(
+                'TimeWindowBuzzCardManager: User dismissed  [36mcard.otherName [0m');
             // Schedule next card after 30 minutes
             _repeatShowTimer?.cancel();
             _repeatShowTimer = Timer(const Duration(minutes: 30), () {
@@ -814,7 +992,6 @@ class TimeWindowBuzzCardManager {
               }
             });
           },
-          matchedUserId: card.matchedUserId,
         );
       },
     );
@@ -834,7 +1011,8 @@ class TimeWindowBuzzCardManager {
     print('  Available cards: ${_availableCards.length}');
     print('  Cards shown in current window: $_cardsShownInCurrentWindow');
     print('  Daily buzzed users: ${_dailyBuzzedUsers.length}');
-    print('  Current time: ${now.hour}:${now.minute.toString().padLeft(2, '0')}');
+    print(
+        '  Current time: ${now.hour}:${now.minute.toString().padLeft(2, '0')}');
     print('  Last card time: $_lastCardTime');
     print('  Timer active: ${_timer?.isActive}');
     print('  Scheduled flashes: $_scheduledFlashTimes');
@@ -849,7 +1027,7 @@ class TimeWindow {
   final TimeOfDay startTime;
   final TimeOfDay endTime;
   final int maxCards;
-  
+
   TimeWindow({
     required this.startTime,
     required this.endTime,

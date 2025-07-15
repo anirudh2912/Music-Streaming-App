@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import '../pages/album.dart';
 import '../providers/music_player_provider.dart';
 import '../pages/artist_details.dart';
 import '../components/music_player_bar.dart'; // Added import for MusicPlayerBar
+import '../services/cosmos_rest_service.dart'; // Use CosmosRestService for REST API
 
 class ArtistBio extends StatefulWidget {
   final Map<String, dynamic> artistData;
@@ -21,7 +21,7 @@ class ArtistBio extends StatefulWidget {
 class _ArtistBioState extends State<ArtistBio> {
   bool isExpanded = false;
   final int maxLength = 60;
-  late Stream<QuerySnapshot> _songsStream;
+  late Future<List<Map<String, dynamic>>> _songsFuture;
 
   // For See more/less logic
   bool _showAllPlaylists = false;
@@ -31,11 +31,18 @@ class _ArtistBioState extends State<ArtistBio> {
   @override
   void initState() {
     super.initState();
-    // Set up the stream to query songs by username
-    _songsStream = FirebaseFirestore.instance
-        .collection('nfts')
-        .where('username', isEqualTo: widget.artistData['username'])
-        .snapshots();
+    // Set up the future to query songs by username using CosmosRestService
+    _songsFuture = _fetchSongsByUsername(widget.artistData['username']);
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchSongsByUsername(
+      String username) async {
+    final cosmos = CosmosRestService();
+    final docs = await cosmos.queryCosmos(
+      url: '/nfts?username=${Uri.encodeComponent(username)}',
+      method: 'GET',
+    );
+    return List<Map<String, dynamic>>.from(docs);
   }
 
   @override
@@ -96,7 +103,8 @@ class _ArtistBioState extends State<ArtistBio> {
             ),
             const Spacer(),
             GestureDetector(
-              onTap: () => setState(() => _showAllPlaylists = !_showAllPlaylists),
+              onTap: () =>
+                  setState(() => _showAllPlaylists = !_showAllPlaylists),
               child: Padding(
                 padding: const EdgeInsets.only(right: 8.0),
                 child: Text(
@@ -117,7 +125,8 @@ class _ArtistBioState extends State<ArtistBio> {
         _TopPlaylistsSection(
           artistName: widget.artistData['stageName'] ?? 'Unknown Artist',
           showAll: _showAllPlaylists,
-          onToggle: () => setState(() => _showAllPlaylists = !_showAllPlaylists),
+          onToggle: () =>
+              setState(() => _showAllPlaylists = !_showAllPlaylists),
         ),
         const SizedBox(height: 20),
 
@@ -197,8 +206,8 @@ class _ArtistBioState extends State<ArtistBio> {
 
         const SizedBox(height: 10),
 
-        StreamBuilder<QuerySnapshot>(
-          stream: _songsStream,
+        FutureBuilder<List<Map<String, dynamic>>>(
+          future: _songsFuture,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const Center(child: CircularProgressIndicator());
@@ -208,14 +217,14 @@ class _ArtistBioState extends State<ArtistBio> {
               return const Center(child: Text('Error fetching songs'));
             }
 
-            final songs = snapshot.data?.docs ?? [];
+            final songs = snapshot.data ?? [];
 
             return ListView.builder(
               physics: const NeverScrollableScrollPhysics(),
               shrinkWrap: true,
               itemCount: songs.length,
               itemBuilder: (context, index) {
-                final songData = songs[index].data() as Map<String, dynamic>;
+                final songData = songs[index];
                 final metadata = songData['metadata'] as Map<String, dynamic>;
 
                 String imageUrl = metadata['image'] ?? '';
@@ -228,19 +237,25 @@ class _ArtistBioState extends State<ArtistBio> {
                   padding: const EdgeInsets.only(bottom: 8.0),
                   child: GestureDetector(
                     onTap: () {
-                      final artistName = widget.artistData['stageName'] ?? widget.artistData['username'] ?? 'Unknown Artist';
-                      final songId = songData['id'] ?? songData['nftId'] ?? songData['musicFileUrl'] ?? 'unknown_id';
+                      final artistName = widget.artistData['stageName'] ??
+                          widget.artistData['username'] ??
+                          'Unknown Artist';
+                      final songId = songData['id'] ??
+                          songData['nftId'] ??
+                          songData['musicFileUrl'] ??
+                          'unknown_id';
                       context.read<MusicPlayerProvider>().playSong(
-                        metadata['name'] ?? 'Unknown Song',
-                        artistName,
-                        imageUrl,
-                        songData['musicFileUrl'] ?? '',
-                        songId: songId,
-                      );
+                            metadata['name'] ?? 'Unknown Song',
+                            artistName,
+                            imageUrl,
+                            songData['musicFileUrl'] ?? '',
+                            songId: songId,
+                          );
                     },
                     child: Card(
                       // color: const Color(0xFF251440), // Remove solid color
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16)),
                       elevation: 0,
                       margin: EdgeInsets.zero,
                       child: Container(
@@ -281,11 +296,17 @@ class _ArtistBioState extends State<ArtistBio> {
                           trailing: metadata['duration'] != null
                               ? Text(
                                   _formatDuration(metadata['duration']),
-                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                                  style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16),
                                 )
                               : Text(
                                   "4:00", // Dummy duration
-                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                                  style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16),
                                 ),
                         ),
                       ),
@@ -322,7 +343,10 @@ class _TopPlaylistsSection extends StatefulWidget {
   final String artistName;
   final bool showAll;
   final VoidCallback onToggle;
-  const _TopPlaylistsSection({required this.artistName, required this.showAll, required this.onToggle});
+  const _TopPlaylistsSection(
+      {required this.artistName,
+      required this.showAll,
+      required this.onToggle});
   @override
   State<_TopPlaylistsSection> createState() => _TopPlaylistsSectionState();
 }
@@ -335,18 +359,34 @@ class _TopPlaylistsSectionState extends State<_TopPlaylistsSection> {
     super.initState();
     _fetchSongs();
   }
+
   Future<void> _fetchSongs() async {
-    setState(() { _loading = true; });
-    final querySnapshot = await FirebaseFirestore.instance.collection('nfts').get();
+    setState(() {
+      _loading = true;
+    });
     final artistNameLower = widget.artistName.trim().toLowerCase();
-    _songs = querySnapshot.docs.map((doc) => doc.data() as Map<String, dynamic>).where((data) {
+    final cosmos = CosmosRestService();
+    final docs = await cosmos.queryCosmos(
+      url: '/nfts?artist=${Uri.encodeComponent(artistNameLower)}',
+      method: 'GET',
+    );
+    _songs = List<Map<String, dynamic>>.from(docs).where((data) {
       final artistRoot = (data['artist'] ?? '').toString().trim().toLowerCase();
-      final artistProp = (data['properties']?['artist'] ?? '').toString().trim().toLowerCase();
-      final artistPropName = (data['properties']?['artist_name'] ?? '').toString().trim().toLowerCase();
-      return artistRoot == artistNameLower || artistProp == artistNameLower || artistPropName == artistNameLower;
+      final artistProp =
+          (data['properties']?['artist'] ?? '').toString().trim().toLowerCase();
+      final artistPropName = (data['properties']?['artist_name'] ?? '')
+          .toString()
+          .trim()
+          .toLowerCase();
+      return artistRoot == artistNameLower ||
+          artistProp == artistNameLower ||
+          artistPropName == artistNameLower;
     }).toList();
-    setState(() { _loading = false; });
+    setState(() {
+      _loading = false;
+    });
   }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) {
@@ -355,7 +395,8 @@ class _TopPlaylistsSectionState extends State<_TopPlaylistsSection> {
     if (_songs.isEmpty) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 12.0),
-        child: Text('No songs found for this artist.', style: TextStyle(color: Colors.white70)),
+        child: Text('No songs found for this artist.',
+            style: TextStyle(color: Colors.white70)),
       );
     }
     final rowCount = widget.showAll ? ((_songs.length + 5) ~/ 6) : 1;
@@ -374,15 +415,31 @@ class _TopPlaylistsSectionState extends State<_TopPlaylistsSection> {
               itemCount: rowSongs.length,
               itemBuilder: (context, index) {
                 final song = rowSongs[index];
-                final title = song['name'] ?? song['properties']?['name'] ?? song['metadata']?['name'] ?? 'Song';
-                final artist = song['artist'] ?? song['properties']?['artist'] ?? song['properties']?['artist_name'] ?? song['metadata']?['artist'] ?? '';
-                final imageUrl = song['image'] ?? song['coverImage'] ?? song['properties']?['coverImage'] ?? song['metadata']?['image'] ?? '';
+                final title = song['name'] ??
+                    song['properties']?['name'] ??
+                    song['metadata']?['name'] ??
+                    'Song';
+                final artist = song['artist'] ??
+                    song['properties']?['artist'] ??
+                    song['properties']?['artist_name'] ??
+                    song['metadata']?['artist'] ??
+                    '';
+                final imageUrl = song['image'] ??
+                    song['coverImage'] ??
+                    song['properties']?['coverImage'] ??
+                    song['metadata']?['image'] ??
+                    '';
                 final coverUrl = imageUrl.toString().startsWith('ipfs://')
                     ? 'https://ipfs.io/ipfs/' + imageUrl.toString().substring(7)
                     : imageUrl;
-                final url = song['musicFileUrl'] ?? song['properties']?['Song_url'] ?? song['metadata']?['media_url'] ?? '';
+                final url = song['musicFileUrl'] ??
+                    song['properties']?['Song_url'] ??
+                    song['metadata']?['media_url'] ??
+                    '';
                 return GestureDetector(
-                  onTap: () => Provider.of<MusicPlayerProvider>(context, listen: false).playSong(
+                  onTap: () =>
+                      Provider.of<MusicPlayerProvider>(context, listen: false)
+                          .playSong(
                     title,
                     artist,
                     coverUrl,
@@ -406,18 +463,21 @@ class _TopPlaylistsSectionState extends State<_TopPlaylistsSection> {
                                   height: 90,
                                   width: 120,
                                   fit: BoxFit.cover,
-                                  errorBuilder: (context, error, stackTrace) => Container(
+                                  errorBuilder: (context, error, stackTrace) =>
+                                      Container(
                                     height: 90,
                                     width: 120,
                                     color: Colors.grey[800],
-                                    child: Icon(Icons.music_note, color: Colors.white, size: 40),
+                                    child: Icon(Icons.music_note,
+                                        color: Colors.white, size: 40),
                                   ),
                                 )
                               : Container(
                                   height: 90,
                                   width: 120,
                                   color: Colors.grey[800],
-                                  child: Icon(Icons.music_note, color: Colors.white, size: 40),
+                                  child: Icon(Icons.music_note,
+                                      color: Colors.white, size: 40),
                                 ),
                         ),
                         const SizedBox(height: 8),
@@ -425,7 +485,10 @@ class _TopPlaylistsSectionState extends State<_TopPlaylistsSection> {
                           padding: const EdgeInsets.symmetric(horizontal: 8.0),
                           child: Text(
                             title,
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -434,7 +497,8 @@ class _TopPlaylistsSectionState extends State<_TopPlaylistsSection> {
                           padding: const EdgeInsets.symmetric(horizontal: 8.0),
                           child: Text(
                             artist,
-                            style: const TextStyle(color: Colors.white70, fontSize: 12),
+                            style: const TextStyle(
+                                color: Colors.white70, fontSize: 12),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -483,7 +547,10 @@ class _ExclusiveDropsSection extends StatelessWidget {
             height: 150,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              children: rowDrops.map((drop) => _buildExclusiveDropCard(drop['title']!, drop['image']!)).toList(),
+              children: rowDrops
+                  .map((drop) =>
+                      _buildExclusiveDropCard(drop['title']!, drop['image']!))
+                  .toList(),
             ),
           ),
         );

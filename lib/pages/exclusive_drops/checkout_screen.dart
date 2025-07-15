@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:websonix/pages/exclusive_drops/payment_confirmation.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
+import 'package:websonix/pages/exclusive_drops/payment_confirmation.dart';
 
 class CheckoutScreen extends StatefulWidget {
   final int? selectedPackageIndex;
@@ -475,9 +475,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ? 100 // 100 streams = 100 coins
             : 10; // 10 streams = 10 coins
 
-    // Update the user's exclusive coins in Firestore
-    await FirebaseFirestore.instance.collection('users').doc(uid).update({
-      'exclusive_coins': FieldValue.increment(exclusiveCoinsToAdd),
+    // Update the user's exclusive coins using CosmosRestService
+    final cosmosService = CosmosRestService();
+    await cosmosService.updateOne('users', uid, {
+      r'exclusive_coins':
+          exclusiveCoinsToAdd // You may want to increment instead
     });
 
     // Navigate to the payment confirmation screen

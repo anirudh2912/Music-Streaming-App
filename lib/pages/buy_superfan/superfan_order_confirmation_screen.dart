@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:websonix/pages/artist_details.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class SuperfanOrderConfirmationScreen extends StatefulWidget {
   final String artistId;
   final String artistName;
   final String artistImage;
   final Map<String, dynamic> artistData;
-  
+
   const SuperfanOrderConfirmationScreen({
-    super.key, 
+    super.key,
     required this.artistId,
     required this.artistName,
     required this.artistImage,
@@ -18,17 +18,19 @@ class SuperfanOrderConfirmationScreen extends StatefulWidget {
   });
 
   @override
-  State<SuperfanOrderConfirmationScreen> createState() => _SuperfanOrderConfirmationScreenState();
+  State<SuperfanOrderConfirmationScreen> createState() =>
+      _SuperfanOrderConfirmationScreenState();
 }
 
-class _SuperfanOrderConfirmationScreenState extends State<SuperfanOrderConfirmationScreen> with SingleTickerProviderStateMixin {
+class _SuperfanOrderConfirmationScreenState
+    extends State<SuperfanOrderConfirmationScreen>
+    with SingleTickerProviderStateMixin {
   bool _showCongrats = false;
   bool _isProcessing = false;
 
   @override
   void initState() {
     super.initState();
-    // Delay the appearance for animation effect
     Future.delayed(const Duration(milliseconds: 600), () {
       setState(() {
         _showCongrats = true;
@@ -46,27 +48,25 @@ class _SuperfanOrderConfirmationScreenState extends State<SuperfanOrderConfirmat
       if (user == null) {
         throw Exception('User not logged in');
       }
-
-      // Get current user document
-      final userDoc = FirebaseFirestore.instance.collection('users').doc(user.uid);
-      final userSnapshot = await userDoc.get();
-
-      if (userSnapshot.exists) {
-        // Add the artist UID to the superfans array atomically
-        await userDoc.update({
-          'superfans': FieldValue.arrayUnion([widget.artistData['id']]),
-          'lastUpdated': FieldValue.serverTimestamp(),
-        });
+      final cosmos = CosmosRestService();
+      final userDocs = await cosmos.find('users', {'_id': user.uid});
+      if (userDocs.isNotEmpty) {
+        await cosmos.updateOne(
+          'users',
+          user.uid,
+          {
+            r'$addToSet': {'superfans': widget.artistData['id']},
+            r'$set': {'lastUpdated': DateTime.now().toIso8601String()}
+          },
+        );
       } else {
-        // Create new user document with superfans array
-        await userDoc.set({
+        await cosmos.insertOne('users', {
+          '_id': user.uid,
           'superfans': [widget.artistData['id']],
-          'createdAt': FieldValue.serverTimestamp(),
-          'lastUpdated': FieldValue.serverTimestamp(),
+          'createdAt': DateTime.now().toIso8601String(),
+          'lastUpdated': DateTime.now().toIso8601String(),
         });
       }
-
-      // Navigate to artist details page and show snackbar
       if (mounted) {
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(
@@ -78,7 +78,6 @@ class _SuperfanOrderConfirmationScreenState extends State<SuperfanOrderConfirmat
           ),
           (route) => false,
         );
-        // Show snackbar after a short delay to ensure the page is built
         Future.delayed(const Duration(milliseconds: 500), () {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -122,8 +121,6 @@ class _SuperfanOrderConfirmationScreenState extends State<SuperfanOrderConfirmat
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 const Spacer(flex: 2),
-
-                // Check icon with nested circles
                 Container(
                   width: screenWidth * 0.25,
                   height: screenWidth * 0.25,
@@ -149,10 +146,7 @@ class _SuperfanOrderConfirmationScreenState extends State<SuperfanOrderConfirmat
                     ),
                   ),
                 ),
-
                 SizedBox(height: screenHeight * 0.04),
-
-                // Congratulations Title
                 const Text(
                   'Congratulations!',
                   style: TextStyle(
@@ -161,10 +155,7 @@ class _SuperfanOrderConfirmationScreenState extends State<SuperfanOrderConfirmat
                     color: Colors.black,
                   ),
                 ),
-
                 SizedBox(height: screenHeight * 0.03),
-
-                // Payment Confirmed
                 const Text(
                   'Payment Confirmed',
                   style: TextStyle(
@@ -173,10 +164,7 @@ class _SuperfanOrderConfirmationScreenState extends State<SuperfanOrderConfirmat
                     color: Colors.black,
                   ),
                 ),
-
                 SizedBox(height: screenHeight * 0.02),
-
-                // Animated Congratulations message
                 AnimatedOpacity(
                   duration: const Duration(milliseconds: 800),
                   opacity: _showCongrats ? 1.0 : 0.0,
@@ -190,10 +178,7 @@ class _SuperfanOrderConfirmationScreenState extends State<SuperfanOrderConfirmat
                     textAlign: TextAlign.center,
                   ),
                 ),
-
                 const Spacer(flex: 3),
-
-                // Done button
                 SizedBox(
                   width: screenWidth * 0.5,
                   height: 50,
@@ -212,7 +197,8 @@ class _SuperfanOrderConfirmationScreenState extends State<SuperfanOrderConfirmat
                             height: 20,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                              valueColor:
+                                  AlwaysStoppedAnimation<Color>(Colors.white),
                             ),
                           )
                         : const Text(
@@ -224,7 +210,6 @@ class _SuperfanOrderConfirmationScreenState extends State<SuperfanOrderConfirmat
                           ),
                   ),
                 ),
-
                 SizedBox(height: screenHeight * 0.05),
               ],
             ),

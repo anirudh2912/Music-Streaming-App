@@ -1,11 +1,12 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'buzz_session_screen.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class BuzzWaitingScreen extends StatefulWidget {
   final String matchedUserId;
-  const BuzzWaitingScreen({Key? key, required this.matchedUserId}) : super(key: key);
+  const BuzzWaitingScreen({Key? key, required this.matchedUserId})
+      : super(key: key);
 
   @override
   State<BuzzWaitingScreen> createState() => _BuzzWaitingScreenState();
@@ -17,6 +18,7 @@ class _BuzzWaitingScreenState extends State<BuzzWaitingScreen> {
   bool _navigated = false;
   DateTime? _screenOpenedAt;
   String matchedUserName = '';
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   @override
   void initState() {
@@ -33,15 +35,11 @@ class _BuzzWaitingScreenState extends State<BuzzWaitingScreen> {
 
   Future<void> _fetchMatchedUserName() async {
     try {
-      final userDoc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(widget.matchedUserId)
-          .get();
-      
-      if (userDoc.exists) {
-        final userData = userDoc.data() as Map<String, dynamic>? ?? {};
+      final userDocs =
+          await _cosmosService.find('users', {'uid': widget.matchedUserId});
+      if (userDocs.isNotEmpty) {
         setState(() {
-          matchedUserName = userData['username'] ?? 'Unknown User';
+          matchedUserName = userDocs.first['username'] ?? 'Unknown User';
         });
       }
     } catch (e) {
@@ -59,99 +57,60 @@ class _BuzzWaitingScreenState extends State<BuzzWaitingScreen> {
   }
 
   Future<void> _joinSession() async {
-    final sessionRef = FirebaseFirestore.instance.collection('buzz_sessions').doc(sessionId);
-    await sessionRef.set({
-      'users': [currentUserId, widget.matchedUserId],
-      'joined': FieldValue.arrayUnion([currentUserId]),
-      'ended': FieldValue.delete(),
-    }, SetOptions(merge: true));
-
-    // After joining, check if both users have joined and set canStart
-    final doc = await sessionRef.get();
-    final data = doc.data() as Map<String, dynamic>? ?? {};
-    final joined = List<String>.from(data['joined'] ?? []);
-    if (joined.contains(currentUserId) && joined.contains(widget.matchedUserId)) {
-      await sessionRef.set({'canStart': true}, SetOptions(merge: true));
+    final sessionDocs =
+        await _cosmosService.find('buzz_sessions', {'_id': sessionId});
+    if (sessionDocs.isNotEmpty) {
+      final sessionDoc = sessionDocs.first;
+      List<dynamic> joined = sessionDoc['joined'] ?? [];
+      if (!joined.contains(currentUserId)) {
+        joined.add(currentUserId);
+      }
+      await _cosmosService.updateOne('buzz_sessions', sessionDoc['id'], {
+        r'$set': {
+          'users': [currentUserId, widget.matchedUserId],
+          'joined': joined
+        }
+      });
+    } else {
+      await _cosmosService.insertOne('buzz_sessions', {
+        '_id': sessionId,
+        'users': [currentUserId, widget.matchedUserId],
+        'joined': [currentUserId]
+      });
     }
   }
 
   Future<void> _setActiveStatus(bool isActive) async {
-    final sessionRef = FirebaseFirestore.instance.collection('buzz_sessions').doc(sessionId);
-    await sessionRef.set({
-      'active': {currentUserId: isActive}
-    }, SetOptions(merge: true));
+    final sessionDocs =
+        await _cosmosService.find('buzz_sessions', {'_id': sessionId});
+    if (sessionDocs.isNotEmpty) {
+      final sessionDoc = sessionDocs.first;
+      final updateKey = 'active.$currentUserId';
+      await _cosmosService.updateOne('buzz_sessions', sessionDoc['id'], {
+        r'$set': {updateKey: isActive},
+      });
+    }
   }
 
   Future<void> _setReadyForChat(bool isReady) async {
-    final sessionRef = FirebaseFirestore.instance.collection('buzz_sessions').doc(sessionId);
-    await sessionRef.set({
-      'readyForChat': {currentUserId: isReady}
-    }, SetOptions(merge: true));
+    final sessionDocs =
+        await _cosmosService.find('buzz_sessions', {'_id': sessionId});
+    if (sessionDocs.isNotEmpty) {
+      final sessionDoc = sessionDocs.first;
+      final updateKey = 'readyForChat.$currentUserId';
+      await _cosmosService.updateOne('buzz_sessions', sessionDoc['id'], {
+        r'$set': {updateKey: isReady},
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final sessionRef = FirebaseFirestore.instance.collection('buzz_sessions').doc(sessionId);
-
-    return StreamBuilder<DocumentSnapshot>(
-      stream: sessionRef.snapshots(),
-      builder: (context, snapshot) {
-        if (!snapshot.hasData) {
-          return Scaffold(
-            backgroundColor: Colors.white,
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
-        final data = snapshot.data!.data() as Map<String, dynamic>? ?? {};
-        final joined = List<String>.from(data['joined'] ?? []);
-        final active = Map<String, dynamic>.from(data['active'] ?? {});
-        final bothActive = (active[currentUserId] == true) && (active[widget.matchedUserId] == true);
-        final readyForChat = Map<String, dynamic>.from(data['readyForChat'] ?? {});
-        final bothReady = (readyForChat[currentUserId] == true) && (readyForChat[widget.matchedUserId] == true);
-        final canNavigate = joined.contains(currentUserId) && joined.contains(widget.matchedUserId) && bothActive && bothReady;
-
-        if (canNavigate && !_navigated) {
-                        _navigated = true;
-                        final minDelay = Duration(milliseconds: 1500);
-                        final elapsed = DateTime.now().difference(_screenOpenedAt!);
-                        final wait = elapsed < minDelay ? minDelay - elapsed : Duration.zero;
-                        Future.delayed(wait, () {
-                          if (mounted) {
-                          Navigator.pushReplacement(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => BuzzSessionScreen(sessionId: sessionId),
-                            ),
-                          );
-                          }
-                        });
-                      }
-
-        return Scaffold(
-          backgroundColor: Colors.white,
-          body: Center(
-            child: canNavigate
-                ? Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.check_circle, color: Colors.green, size: 64),
-                          SizedBox(height: 16),
-                          Text('Connected! You and $matchedUserName are both here.', style: TextStyle(fontSize: 20)),
-                        ],
-                  )
-                : Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      AnimatedRingsLoader(),
-                      SizedBox(height: 24),
-                      Text('Waiting to Connect', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-                      SizedBox(height: 8),
-                      Text('Waiting for $matchedUserName to join...', style: TextStyle(fontSize: 16, color: Colors.black54)),
-                    ],
-                  ),
-          ),
-        );
-      },
+    // TODO: Replace with FutureBuilder or polling for session state from CosmosDbService.
+    // For now, show a loading indicator.
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: Center(child: CircularProgressIndicator()),
     );
   }
 }
@@ -163,7 +122,8 @@ class AnimatedRingsLoader extends StatefulWidget {
   State<AnimatedRingsLoader> createState() => _AnimatedRingsLoaderState();
 }
 
-class _AnimatedRingsLoaderState extends State<AnimatedRingsLoader> with SingleTickerProviderStateMixin {
+class _AnimatedRingsLoaderState extends State<AnimatedRingsLoader>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _animation;
 

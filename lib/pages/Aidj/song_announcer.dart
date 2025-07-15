@@ -84,16 +84,16 @@ class SongAnnouncer {
     }
   }
 
-  Future<String> _getFunFact(String songName, String artistName) async {
-    try {
-      print("Getting fun fact for: $songName by $artistName");
+Future<String> _getFunFact(String songName, String artistName) async {
+  try {
+    print("Getting fun fact for: $songName by $artistName");
 
       // Use Azure OpenAI deployment instead of HuggingFace
       final endpoint =
           'https://Ministral-3B-yccpo.eastus2.models.ai.azure.com/v1/chat/completions';
       final apiKey = dotenv.env['AZURE_INFERENCE_CREDENTIAL'];
 
-      String prompt = """
+    String prompt = """
     Generate a fun fact about the song '$songName' by $artistName in a single sentence.
     If you don't know about this specific song, share a fun fact about the artist $artistName instead.
     If you don't know about either the song or artist, provide a completely random, interesting music-related fact.
@@ -102,13 +102,13 @@ class SongAnnouncer {
 
       print("Sending Azure API request with prompt: $prompt");
 
-      final response = await http.post(
+    final response = await http.post(
         Uri.parse(endpoint),
-        headers: {
-          'Content-Type': 'application/json',
+      headers: {
+        'Content-Type': 'application/json',
           'Authorization': 'Bearer $apiKey',
-        },
-        body: json.encode({
+      },
+      body: json.encode({
           "messages": [
             {
               "role": "system",
@@ -120,19 +120,19 @@ class SongAnnouncer {
           "max_tokens": 100,
           "temperature": 0.7,
           "top_p": 0.9
-        }),
-      );
+      }),
+    );
 
       print("Azure API response status code: ${response.statusCode}");
       print("Azure API response body: ${response.body}");
 
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
+    if (response.statusCode == 200) {
+      final data = json.decode(response.body);
         final aiResponse = data['choices'][0]['message']['content'];
         if (aiResponse != null && aiResponse.isNotEmpty) {
           String fact = aiResponse.trim();
-          print("Successfully extracted fact: $fact");
-          return fact;
+                print("Successfully extracted fact: $fact");
+                return fact;
         }
       }
 
@@ -153,11 +153,11 @@ class SongAnnouncer {
       String randomFact = fallbackFacts.first;
       print("Using fallback fact: $randomFact");
       return randomFact;
-    } catch (e) {
-      print("Top-level error in _getFunFact: $e");
-      return "The average person listens to over 13 years of music in their lifetime!";
-    }
+  } catch (e) {
+    print("Top-level error in _getFunFact: $e");
+    return "The average person listens to over 13 years of music in their lifetime!";
   }
+}
 
   Future<void> stop() async {
     await flutterTts.stop();

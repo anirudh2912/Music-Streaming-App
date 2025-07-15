@@ -4,7 +4,7 @@ import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import 'pollwidget.dart';
 import 'gifts_screen.dart';
 import 'superchat_screen.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:stream_video/stream_video.dart';
@@ -37,7 +37,7 @@ class ChatMessage {
   final List<String> emojis;
   final bool isSuperchat;
   final double? superchatAmount;
-  final Timestamp? timestamp;
+  final DateTime? timestamp;
   final bool isGift;
   final String? giftIcon;
   final DateTime? removalTimestamp;
@@ -102,6 +102,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
   final List<Map<String, dynamic>> _activeGiftAnimations = [];
   final List<SentGift> _activeSentGifts = [];
   final List<Superchat> _activeSuperchats = [];
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   int _coinBalance = 200;
   final List<Gift> _gifts = [
@@ -154,70 +155,26 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
         camera: stream_video.TrackOption.disabled(),
         microphone: stream_video.TrackOption.disabled(),
       );
-      FirebaseFirestore.instance
-          .collection('live_rooms')
-          .doc(widget.call.callCid.id)
-          .snapshots()
-          .listen((snapshot) {
-            if (snapshot.exists && snapshot.data()?['isLive'] == false) {
-              _leaveRoom();
-              Navigator.pop(context);
-            }
-          });
-      final user = FirebaseAuth.instance.currentUser;
-      if (user != null) {
-        FirebaseFirestore.instance
-            .collection('live_rooms')
-            .doc(widget.call.callCid.id)
-            .collection('participants')
-            .doc(user.uid)
-            .snapshots()
-            .listen((snapshot) async {
-              if (snapshot.exists &&
-                  snapshot.data()?['role'] == 'host' &&
-                  !_isCoHost) {
-                // Enable camera/mic and switch UI
-                await widget.call.setCameraEnabled(enabled: true);
-                await widget.call.setMicrophoneEnabled(enabled: true);
-                setState(() {
-                  _isCoHost = true;
-                });
-                // Optionally, switch to host UI if you have a separate screen
-                // Navigator.pushReplacement(context, MaterialPageRoute(
-                //   builder: (context) => HostLiveStreamScreen(call: widget.call, isHost: true),
-                // ));
-              }
-            });
-      }
-      FirebaseFirestore.instance
-          .collection('live_rooms')
-          .doc(widget.call.callCid.id)
-          .collection('gifts')
-          .orderBy('timestamp', descending: true)
-          .snapshots()
-          .listen((snapshot) {
-            for (var change in snapshot.docChanges) {
-              if (change.type == DocumentChangeType.added) {
-                final data = change.doc.data() as Map<String, dynamic>;
-                setState(() {
-                  _activeGiftAnimations.add({
-                    'icon': data['icon'] ?? '🎁',
-                    'key': UniqueKey(),
-                  });
-                  Future.delayed(const Duration(seconds: 5), () {
-                    setState(() {
-                      _activeGiftAnimations.removeWhere(
-                        (anim) => anim['key'] == change.doc.id,
-                      );
-                    });
-                  });
-                });
-              }
-            }
-          });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _initAsyncNonHost();
+      });
     }
     // Start periodic cleanup for timed messages
     _startTimedMessageCleanup();
+  }
+
+  Future<void> _initAsyncNonHost() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      final existingParticipant = await _cosmosService.findOne(
+          'participants', '${widget.call.callCid.id}_${user.uid}');
+      if (existingParticipant != null) {
+        setState(() {
+          _isCoHost = existingParticipant['role'] == 'host';
+        });
+      }
+    }
+    // TODO: Implement polling or a stream for participant and gifts if needed
   }
 
   @override
@@ -233,48 +190,27 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
-    final existingRequest =
-        await FirebaseFirestore.instance
-            .collection('live_rooms')
-            .doc(widget.call.callCid.id)
-            .collection('join_requests')
-            .where('userId', isEqualTo: user.uid)
-            .where('status', isEqualTo: 'pending')
-            .get();
+    final existingRequest = await _cosmosService.findOne(
+        'join_requests', '${widget.call.callCid.id}_${user.uid}');
 
-    if (existingRequest.docs.isNotEmpty) {
+    if (existingRequest != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Join request already sent.')),
+        const SnackBar(content: Text('Join request already sent!')),
       );
       return;
     }
 
-    await FirebaseFirestore.instance
-        .collection('live_rooms')
-        .doc(widget.call.callCid.id)
-        .collection('join_requests')
-        .add({
-          'userId': user.uid,
-          'username': user.displayName ?? 'Anonymous',
-          'status': 'pending',
-          'timestamp': FieldValue.serverTimestamp(),
-        });
+    await _cosmosService.insertOne('join_requests', {
+      'roomId': widget.call.callCid.id,
+      'userId': user.uid,
+      'username': user.displayName ?? 'Anonymous',
+      'status': 'pending',
+      'timestamp': DateTime.now(),
+    });
 
-    await FirebaseFirestore.instance
-        .collection('live_rooms')
-        .doc(widget.call.callCid.id)
-        .collection('participants')
-        .doc(user.uid)
-        .set({
-          'userId': user.uid,
-          'role': 'viewer',
-          'active': true,
-          'timestamp': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Join request sent.')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Join request sent!')),
+    );
   }
 
   Future<void> _enableCoHost() async {
@@ -316,14 +252,12 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
 
       // Configure WebRTC tracks
       rejoinCall.connectOptions = CallConnectOptions(
-        camera:
-            cameraStatus.isGranted
-                ? TrackOption.enabled()
-                : TrackOption.disabled(),
-        microphone:
-            micStatus.isGranted
-                ? TrackOption.enabled()
-                : TrackOption.disabled(),
+        camera: cameraStatus.isGranted
+            ? TrackOption.enabled()
+            : TrackOption.disabled(),
+        microphone: micStatus.isGranted
+            ? TrackOption.enabled()
+            : TrackOption.disabled(),
       );
 
       // Auto-grant permissions
@@ -381,10 +315,8 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
   Future<void> _leaveRoom() async {
     // Mark room as not live if host leaves
     if (widget.isHost) {
-      await FirebaseFirestore.instance
-          .collection('live_rooms')
-          .doc(widget.call.callCid.id)
-          .update({'isLive': false});
+      await _cosmosService
+          .updateOne('live_rooms', widget.call.callCid.id, {'isLive': false});
     }
     await widget.call.leave();
     await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
@@ -411,11 +343,10 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
   void _openSuperchatList() {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder:
-            (context) => SuperchatScreen(
-              superchats: _activeSuperchats,
-              onAddSuperchat: _showSuperchatDialog,
-            ),
+        builder: (context) => SuperchatScreen(
+          superchats: _activeSuperchats,
+          onAddSuperchat: _showSuperchatDialog,
+        ),
       ),
     );
   }
@@ -423,16 +354,15 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
   void _openGiftsList() {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder:
-            (context) => GiftsScreen(
-              gifts: _activeSentGifts,
-              onSendGift: () {
-                Navigator.pop(context);
-                setState(() {
-                  _currentView = 'gift';
-                });
-              },
-            ),
+        builder: (context) => GiftsScreen(
+          gifts: _activeSentGifts,
+          onSendGift: () {
+            Navigator.pop(context);
+            setState(() {
+              _currentView = 'gift';
+            });
+          },
+        ),
       ),
     );
   }
@@ -525,10 +455,9 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
           child: _buildLiveVideo(),
         ),
         Expanded(
-          child:
-              _currentView == 'main'
-                  ? _buildDefaultView(false)
-                  : _buildChatOverlay(),
+          child: _currentView == 'main'
+              ? _buildDefaultView(false)
+              : _buildChatOverlay(),
         ),
       ],
     );
@@ -539,8 +468,8 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
   }
 
   Widget _buildLiveVideo() {
-    return StreamBuilder<CallState>(
-      stream: widget.call.state.asStream(),
+    return FutureBuilder<CallState>(
+      future: widget.call.state.asStream().first,
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
@@ -585,16 +514,15 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
           );
         } else if (participantsWithVideo.length == 2) {
           return Row(
-            children:
-                participantsWithVideo.map((participant) {
-                  return Expanded(
-                    child: stream_video.StreamVideoRenderer(
-                      call: widget.call,
-                      videoTrackType: stream_video.SfuTrackType.video,
-                      participant: participant,
-                    ),
-                  );
-                }).toList(),
+            children: participantsWithVideo.map((participant) {
+              return Expanded(
+                child: stream_video.StreamVideoRenderer(
+                  call: widget.call,
+                  videoTrackType: stream_video.SfuTrackType.video,
+                  participant: participant,
+                ),
+              );
+            }).toList(),
           );
         } else {
           // More than 2: grid
@@ -694,11 +622,10 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                       onTap: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(
-                            builder:
-                                (context) => VirtualGiftScreen(
-                                  roomId: widget.call.callCid.id,
-                                  availableGifts: _gifts,
-                                ),
+                            builder: (context) => VirtualGiftScreen(
+                              roomId: widget.call.callCid.id,
+                              availableGifts: _gifts,
+                            ),
                           ),
                         );
                       },
@@ -754,12 +681,11 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                         child: ChatInput(
                           controller: _chatController,
                           onSend: () => _sendChatMessage(),
-                          onEmojiTap:
-                              () => setState(
-                                () => _showEmojiPicker = !_showEmojiPicker,
-                              ),
-                          onGiftTap:
-                              () => setState(() => _showGiftPicker = true),
+                          onEmojiTap: () => setState(
+                            () => _showEmojiPicker = !_showEmojiPicker,
+                          ),
+                          onGiftTap: () =>
+                              setState(() => _showGiftPicker = true),
                         ),
                       ),
                     ),
@@ -938,14 +864,11 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                     Flexible(
                       child: Container(
                         color: Colors.white,
-                        child: StreamBuilder<QuerySnapshot>(
-                          stream:
-                              FirebaseFirestore.instance
-                                  .collection('live_rooms')
-                                  .doc(widget.call.callCid.id)
-                                  .collection('messages')
-                                  .orderBy('timestamp', descending: true)
-                                  .snapshots(),
+                        child: FutureBuilder<List<Map<String, dynamic>>>(
+                          future: () async {
+                            return await _cosmosService.find(
+                                'messages', {'roomId': widget.call.callCid.id});
+                          }(),
                           builder: (context, snapshot) {
                             if (!snapshot.hasData) {
                               return const Center(
@@ -954,55 +877,43 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                             }
                             final now = DateTime.now();
                             // Firestore messages
-                            final messages =
-                                snapshot.data!.docs.map((doc) {
-                                  final messageData =
-                                      doc.data() as Map<String, dynamic>;
-                                  return ChatMessage(
-                                    username:
-                                        messageData['username'] ?? 'Anonymous',
-                                    message: messageData['message'] ?? '',
-                                    emojis: List<String>.from(
-                                      messageData['emojis'] ?? [],
-                                    ),
-                                    isSuperchat:
-                                        messageData['isSuperchat'] ?? false,
-                                    superchatAmount:
-                                        messageData['superchatAmount']
-                                            ?.toDouble(),
-                                    timestamp: messageData['timestamp'],
-                                    isGift: messageData['isGift'] ?? false,
-                                    giftIcon: messageData['giftIcon'],
-                                    removalTimestamp:
-                                        messageData['removalTimestamp']
-                                            ?.toDate(),
-                                  );
-                                }).toList();
+                            final messages = snapshot.data!
+                                .map((doc) => ChatMessage(
+                                      username: doc['username'] ?? 'Anonymous',
+                                      message: doc['message'] ?? '',
+                                      emojis: List<String>.from(
+                                          doc['emojis'] ?? []),
+                                      isSuperchat: doc['isSuperchat'] ?? false,
+                                      superchatAmount:
+                                          doc['superchatAmount']?.toDouble(),
+                                      timestamp: doc['timestamp']?.toDate(),
+                                      isGift: doc['isGift'] ?? false,
+                                      giftIcon: doc['giftIcon'],
+                                      removalTimestamp:
+                                          doc['removalTimestamp']?.toDate(),
+                                    ))
+                                .toList();
                             // Local timed messages (not yet in Firestore)
-                            final localMessages =
-                                _localTimedMessages
-                                    .where(
-                                      (msg) =>
-                                          msg.removalTimestamp == null ||
-                                          msg.removalTimestamp!.isAfter(now),
-                                    )
-                                    .toList();
+                            final localMessages = _localTimedMessages
+                                .where(
+                                  (msg) =>
+                                      msg.removalTimestamp == null ||
+                                      msg.removalTimestamp!.isAfter(now),
+                                )
+                                .toList();
                             // Merge and filter out expired
-                            final allMessages =
-                                [...localMessages, ...messages]
-                                    .where(
-                                      (msg) =>
-                                          msg.removalTimestamp == null ||
-                                          msg.removalTimestamp!.isAfter(now),
-                                    )
-                                    .toList();
+                            final allMessages = [...localMessages, ...messages]
+                                .where(
+                                  (msg) =>
+                                      msg.removalTimestamp == null ||
+                                      msg.removalTimestamp!.isAfter(now),
+                                )
+                                .toList();
                             allMessages.sort((a, b) {
-                              final aTime =
-                                  a.timestamp?.toDate() ??
+                              final aTime = a.timestamp ??
                                   a.removalTimestamp ??
                                   DateTime.now();
-                              final bTime =
-                                  b.timestamp?.toDate() ??
+                              final bTime = b.timestamp ??
                                   b.removalTimestamp ??
                                   DateTime.now();
                               return bTime.compareTo(aTime);
@@ -1025,26 +936,26 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                                       children: [
                                         _isAssetPath(message.giftIcon!)
                                             ? Image.asset(
-                                              message.giftIcon!,
-                                              width: 32,
-                                              height: 32,
-                                              errorBuilder:
-                                                  (
-                                                    context,
-                                                    error,
-                                                    stackTrace,
-                                                  ) => Icon(
-                                                    Icons.card_giftcard,
-                                                    color: Colors.purple,
-                                                    size: 32,
-                                                  ),
-                                            )
+                                                message.giftIcon!,
+                                                width: 32,
+                                                height: 32,
+                                                errorBuilder: (
+                                                  context,
+                                                  error,
+                                                  stackTrace,
+                                                ) =>
+                                                    Icon(
+                                                  Icons.card_giftcard,
+                                                  color: Colors.purple,
+                                                  size: 32,
+                                                ),
+                                              )
                                             : Text(
-                                              message.giftIcon!,
-                                              style: const TextStyle(
-                                                fontSize: 32,
+                                                message.giftIcon!,
+                                                style: const TextStyle(
+                                                  fontSize: 32,
+                                                ),
                                               ),
-                                            ),
                                         const SizedBox(width: 8),
                                         Text(
                                           '${message.username} sent a gift!',
@@ -1075,12 +986,11 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                         child: ChatInput(
                           controller: _chatController,
                           onSend: () => _sendChatMessage(),
-                          onEmojiTap:
-                              () => setState(
-                                () => _showEmojiPicker = !_showEmojiPicker,
-                              ),
-                          onGiftTap:
-                              () => setState(() => _showGiftPicker = true),
+                          onEmojiTap: () => setState(
+                            () => _showEmojiPicker = !_showEmojiPicker,
+                          ),
+                          onGiftTap: () =>
+                              setState(() => _showGiftPicker = true),
                         ),
                       ),
                     ),
@@ -1301,17 +1211,15 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
     if (textToSend.isEmpty && !isEmoji) return;
     final user = FirebaseAuth.instance.currentUser;
     final username = user?.displayName ?? 'Anonymous';
-    await FirebaseFirestore.instance
-        .collection('live_rooms')
-        .doc(widget.call.callCid.id)
-        .collection('messages')
-        .add({
-          'username': username,
-          'message': isEmoji ? '' : textToSend,
-          'emojis': isEmoji ? [textToSend] : [],
-          'isSuperchat': false,
-          'timestamp': FieldValue.serverTimestamp(),
-        });
+    await _cosmosService.insertOne('messages', {
+      'roomId': widget.call.callCid.id,
+      'username': username,
+      'message': isEmoji ? '' : textToSend,
+      'emojis': isEmoji ? [textToSend] : [],
+      'isSuperchat': false,
+      'timestamp': DateTime.now(),
+      'removalTimestamp': isEmoji ? null : DateTime.now(),
+    });
     if (!isEmoji) {
       setState(() {
         _chatController.clear();
@@ -1321,8 +1229,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
 
   void _sendSuperchat() async {
     if (_superchatController.text.trim().isEmpty ||
-        _superchatAmountController.text.trim().isEmpty)
-      return;
+        _superchatAmountController.text.trim().isEmpty) return;
     double? amount = double.tryParse(_superchatAmountController.text.trim());
     if (amount == null) return;
     final user = FirebaseAuth.instance.currentUser;
@@ -1340,17 +1247,16 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
     final avatarColor =
         avatarColors[DateTime.now().millisecond % avatarColors.length];
 
-    await FirebaseFirestore.instance
-        .collection('live_rooms')
-        .doc(widget.call.callCid.id)
-        .collection('messages')
-        .add({
-          'username': username,
-          'message': _superchatController.text.trim(),
-          'isSuperchat': true,
-          'superchatAmount': amount,
-          'timestamp': FieldValue.serverTimestamp(),
-        });
+    await _cosmosService.insertOne('messages', {
+      'roomId': widget.call.callCid.id,
+      'username': username,
+      'message': _superchatController.text.trim(),
+      'isSuperchat': true,
+      'superchatAmount': amount,
+      'timestamp': DateTime.now(),
+      'removalTimestamp': DateTime.now(),
+      'avatarColor': avatarColor.value,
+    });
 
     setState(() {
       _activeSuperchats.add(
@@ -1394,12 +1300,11 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
             width: 32,
             height: 32,
             margin: const EdgeInsets.only(bottom: 4),
-            child:
-                image.isNotEmpty
-                    ? Image.asset(image, fit: BoxFit.contain)
-                    : const Center(
-                      child: Text('🎁', style: TextStyle(fontSize: 24)),
-                    ),
+            child: image.isNotEmpty
+                ? Image.asset(image, fit: BoxFit.contain)
+                : const Center(
+                    child: Text('🎁', style: TextStyle(fontSize: 24)),
+                  ),
           ),
           Text(
             text,
@@ -1558,13 +1463,12 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                         ],
                       ),
                       padding: EdgeInsets.all(12),
-                      child:
-                          isAsset
-                              ? Image.asset(gift.icon, width: 64, height: 64)
-                              : Text(
-                                gift.icon,
-                                style: const TextStyle(fontSize: 100),
-                              ),
+                      child: isAsset
+                          ? Image.asset(gift.icon, width: 64, height: 64)
+                          : Text(
+                              gift.icon,
+                              style: const TextStyle(fontSize: 100),
+                            ),
                     ),
                     const SizedBox(height: 8),
                     Row(
@@ -1846,17 +1750,12 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
-    final participantDoc =
-        await FirebaseFirestore.instance
-            .collection('live_rooms')
-            .doc(widget.call.callCid.id)
-            .collection('participants')
-            .doc(user.uid)
-            .get();
+    final participantDoc = await _cosmosService.findOne(
+        'participants', '${widget.call.callCid.id}_${user.uid}');
 
-    if (participantDoc.exists) {
+    if (participantDoc != null) {
       setState(() {
-        _hasEditAccess = participantDoc.data()?['hasEditAccess'] ?? false;
+        _isCoHost = participantDoc['role'] == 'host';
       });
     }
   }
@@ -1911,18 +1810,15 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
     final avatarColor =
         avatarColors[DateTime.now().millisecond % avatarColors.length];
 
-    await FirebaseFirestore.instance
-        .collection('live_rooms')
-        .doc(widget.call.callCid.id)
-        .collection('gifts')
-        .add({
-          'senderName': username,
-          'icon': gift.icon,
-          'coins': gift.coins,
-          'avatarText': username[0].toUpperCase(),
-          'avatarColor': avatarColor.value,
-          'timestamp': FieldValue.serverTimestamp(),
-        });
+    await _cosmosService.insertOne('gifts', {
+      'roomId': widget.call.callCid.id,
+      'senderName': username,
+      'giftIcon': gift.icon,
+      'coins': gift.coins,
+      'avatarText': username.isNotEmpty ? username[0].toUpperCase() : 'A',
+      'avatarColor': avatarColor.value,
+      'timestamp': DateTime.now(),
+    });
 
     setState(() {
       _activeSentGifts.add(
@@ -1990,26 +1886,25 @@ class FloatingEmojiPicker extends StatelessWidget {
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              children:
-                  emojis
-                      .map(
-                        (emoji) => GestureDetector(
-                          onTap: () => onEmojiSelected(emoji),
-                          child: Container(
-                            margin: const EdgeInsets.symmetric(vertical: 6),
-                            padding: const EdgeInsets.all(8),
-                            decoration: const BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Text(
-                              emoji,
-                              style: const TextStyle(fontSize: 22),
-                            ),
-                          ),
+              children: emojis
+                  .map(
+                    (emoji) => GestureDetector(
+                      onTap: () => onEmojiSelected(emoji),
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(vertical: 6),
+                        padding: const EdgeInsets.all(8),
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
                         ),
-                      )
-                      .toList(),
+                        child: Text(
+                          emoji,
+                          style: const TextStyle(fontSize: 22),
+                        ),
+                      ),
+                    ),
+                  )
+                  .toList(),
             ),
           ),
         ],
@@ -2030,10 +1925,9 @@ class _FloatingGiftAnimation extends StatelessWidget {
       builder: (context, value, child) {
         final bottom =
             40.0 + (screenHeight * 0.2) * (1 - value); // move up 20% of screen
-        final opacity =
-            value < 0.1
-                ? value * 10
-                : value > 0.8
+        final opacity = value < 0.1
+            ? value * 10
+            : value > 0.8
                 ? 1 - (value - 0.8) * 5
                 : 1.0;
         return Positioned(
@@ -2041,20 +1935,18 @@ class _FloatingGiftAnimation extends StatelessWidget {
           bottom: bottom,
           child: Opacity(
             opacity: opacity,
-            child:
-                icon.endsWith('.png')
-                    ? Image.asset(
-                      icon,
-                      width: 64,
-                      height: 64,
-                      errorBuilder:
-                          (c, e, s) => Icon(
-                            Icons.card_giftcard,
-                            color: Colors.purple,
-                            size: 64,
-                          ),
-                    )
-                    : Text(icon, style: const TextStyle(fontSize: 64)),
+            child: icon.endsWith('.png')
+                ? Image.asset(
+                    icon,
+                    width: 64,
+                    height: 64,
+                    errorBuilder: (c, e, s) => Icon(
+                      Icons.card_giftcard,
+                      color: Colors.purple,
+                      size: 64,
+                    ),
+                  )
+                : Text(icon, style: const TextStyle(fontSize: 64)),
           ),
         );
       },

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/login/musictype.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class ProfileScreen extends StatefulWidget {
   final String email;
@@ -8,8 +8,8 @@ class ProfileScreen extends StatefulWidget {
   final String userId; // Add userId parameter
 
   const ProfileScreen({
-    super.key, 
-    required this.email, 
+    super.key,
+    required this.email,
     required this.profileImage,
     required this.userId, // Add userId parameter
   });
@@ -40,8 +40,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     // Age validation - check if user is at least 13 years old
     final DateTime now = DateTime.now();
-    final int age = now.year - dob!.year - ((now.month > dob!.month || (now.month == dob!.month && now.day >= dob!.day)) ? 0 : 1);
-    
+    final int age = now.year -
+        dob!.year -
+        ((now.month > dob!.month ||
+                (now.month == dob!.month && now.day >= dob!.day))
+            ? 0
+            : 1);
+
     if (age < 13) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -61,19 +66,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     try {
-      // Save to Firestore using userId instead of email as document ID
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(widget.userId)
-          .update({
+      // Save to database using userId instead of email as document ID
+      final cosmosBaseUrl = 'https://websonixsql.documents.azure.com:443/';
+      final cosmos = CosmosRestService(baseUrl: cosmosBaseUrl);
+      await cosmos.updateOne('users', widget.userId, {
         'username': username,
         'dob': dob?.toIso8601String(),
         'gender': selectedGender,
-        // Keep existing data
         'email': widget.email,
         'profileImage': widget.profileImage,
       });
-
+      // After saving, go to next page
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
@@ -114,26 +117,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _fetchProfileData() async {
     try {
-      DocumentSnapshot userDoc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(widget.userId)
-          .get();
-      
-      if (userDoc.exists) {
-        Map<String, dynamic> userData = userDoc.data() as Map<String, dynamic>;
-        
+      final cosmos = CosmosRestService(); // Use .env config
+      print(
+          '[DEBUG] Fetching user profile for id: \'${widget.userId}\' from users collection');
+      final users = await cosmos.find('users', {'id': widget.userId});
+      print('[DEBUG] Query result for user: ' + users.toString());
+      final user = users.isNotEmpty ? users.first : null;
+      if (user != null) {
         setState(() {
-          username = userData['username'] ?? '';
-          
-          if (userData['dob'] != null && userData['dob'].toString().isNotEmpty) {
-            dob = DateTime.parse(userData['dob']);
+          username = user['username'] ?? '';
+          if (user['dob'] != null && user['dob'].toString().isNotEmpty) {
+            dob = DateTime.parse(user['dob']);
           }
-          
-          selectedGender = userData['gender'];
+          selectedGender = user['gender'];
         });
       }
     } catch (e) {
-      print('Error fetching profile data: $e');
+      print('[DEBUG] Error fetching profile data: $e');
     }
   }
 

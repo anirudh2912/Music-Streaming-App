@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:async'; // At the top of your file
+import 'dart:async';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class QuizScreen extends StatefulWidget {
   const QuizScreen({super.key});
@@ -40,6 +40,7 @@ class _QuizScreenState extends State<QuizScreen> {
   final AudioPlayer backgroundMusicPlayer = AudioPlayer();
   final AudioPlayer correctSoundPlayer = AudioPlayer();
   final AudioPlayer wrongSoundPlayer = AudioPlayer();
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   @override
   void initState() {
@@ -163,14 +164,12 @@ class _QuizScreenState extends State<QuizScreen> {
 
   Future<void> _fetchLeaderboard() async {
     try {
-      final QuerySnapshot snapshot = await FirebaseFirestore.instance
-          .collection('leaderboard')
-          .orderBy('score', descending: true)
-          .limit(3)
-          .get();
-
+      final leaderboardDocs = await _cosmosService.find('leaderboard', {});
+      leaderboardDocs
+          .sort((a, b) => (b['score'] ?? 0).compareTo(a['score'] ?? 0));
+      final limited = leaderboardDocs.take(3).toList();
       setState(() {
-        leaderboard = snapshot.docs
+        leaderboard = limited
             .map((doc) => {
                   'username': doc['username'],
                   'score': doc['score'],
@@ -227,13 +226,12 @@ class _QuizScreenState extends State<QuizScreen> {
     _showLeaderboardPopupAndGameOver();
   }
 
-
   Future<void> _saveScore() async {
     try {
-      await FirebaseFirestore.instance.collection('leaderboard').add({
+      await _cosmosService.insertOne('leaderboard', {
         'username': playerName,
         'score': score,
-        'timestamp': FieldValue.serverTimestamp(),
+        'timestamp': DateTime.now().toIso8601String(),
       });
       await _fetchLeaderboard();
     } catch (e) {
@@ -416,7 +414,13 @@ class _QuizScreenState extends State<QuizScreen> {
                       return Row(
                         children: [
                           AnimatedScale(
-                            scale: (isLost && i == lives && previousLives > lives && isCorrect == false && submitted) ? 1.4 : 1.0,
+                            scale: (isLost &&
+                                    i == lives &&
+                                    previousLives > lives &&
+                                    isCorrect == false &&
+                                    submitted)
+                                ? 1.4
+                                : 1.0,
                             duration: const Duration(milliseconds: 250),
                             curve: Curves.elasticOut,
                             child: Icon(
@@ -443,10 +447,12 @@ class _QuizScreenState extends State<QuizScreen> {
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
                       ),
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 18, vertical: 8),
                       elevation: 0,
                     ),
-                    child: const Text('Quit', style: TextStyle(fontWeight: FontWeight.bold)),
+                    child: const Text('Quit',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
                   ),
                 ),
               ],
@@ -539,7 +545,10 @@ class _QuizScreenState extends State<QuizScreen> {
                   const SizedBox(width: 6),
                   Text(
                     '${(timer ~/ 60).toString().padLeft(2, '0')} min ${(timer % 60).toString().padLeft(2, '0')} sec',
-                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600),
                   ),
                 ],
               ),
@@ -702,7 +711,8 @@ class _QuizScreenState extends State<QuizScreen> {
             borderRadius: BorderRadius.circular(8),
           ),
         ),
-        child: Text('Submit', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        child: Text('Submit',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
       ),
     );
   }
@@ -847,30 +857,29 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   Future<void> _showLeaderboardPopupAndGameOver() async {
-    // Fetch all leaderboard entries sorted by score descending
-    final QuerySnapshot snapshot = await FirebaseFirestore.instance
-        .collection('leaderboard')
-        .orderBy('score', descending: true)
-        .get();
-    final entries = snapshot.docs
+    final leaderboardDocs = await _cosmosService.find('leaderboard', {});
+    leaderboardDocs
+        .sort((a, b) => (b['score'] ?? 0).compareTo(a['score'] ?? 0));
+    final entries = leaderboardDocs
         .map((doc) => {
               'username': doc['username'],
               'score': doc['score'],
             })
         .toList();
-    // Find user index
-    int userIndex = entries.indexWhere((e) => e['username'] == playerName && e['score'] == score);
+    int userIndex = entries
+        .indexWhere((e) => e['username'] == playerName && e['score'] == score);
     if (userIndex == -1) {
-      // fallback: match only username
       userIndex = entries.indexWhere((e) => e['username'] == playerName);
     }
-    // Calculate slice
     int start = (userIndex <= 3) ? 0 : userIndex - 3;
-    int end = (userIndex >= entries.length - 3) ? entries.length : userIndex + 4;
+    int end =
+        (userIndex >= entries.length - 3) ? entries.length : userIndex + 4;
     final displayEntries = entries.sublist(start, end);
-    // Trophy colors for top 3
-    List<Color> trophyColors = [Color(0xFFFFD700), Color(0xFFC0C0C0), Color(0xFFCD7F32)];
-    // Show leaderboard dialog
+    List<Color> trophyColors = [
+      Color(0xFFFFD700),
+      Color(0xFFC0C0C0),
+      Color(0xFFCD7F32)
+    ];
     await showDialog(
       context: context,
       barrierDismissible: false,
@@ -899,16 +908,27 @@ class _QuizScreenState extends State<QuizScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Leaderboard', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white, shadows: [Shadow(color: Color(0xFF9A51D7).withOpacity(0.5), blurRadius: 8)])),
+              Text('Leaderboard',
+                  style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                      shadows: [
+                        Shadow(
+                            color: Color(0xFF9A51D7).withOpacity(0.5),
+                            blurRadius: 8)
+                      ])),
               const SizedBox(height: 18),
               ...displayEntries.asMap().entries.map((entry) {
-                int rank = start + entry.key + 1;
+                int rank = (start + entry.key + 1).toInt();
                 bool isUser = (rank - 1) == userIndex;
                 Color? rowColor;
                 if (rank <= 3) rowColor = trophyColors[rank - 1];
                 String medal = '';
-                if (isUser && rank == 1) medal = '🥇 ';
-                else if (isUser && rank == 2) medal = '🥈 ';
+                if (isUser && rank == 1)
+                  medal = '🥇 ';
+                else if (isUser && rank == 2)
+                  medal = '🥈 ';
                 else if (isUser && rank == 3) medal = '🥉 ';
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
@@ -926,17 +946,28 @@ class _QuizScreenState extends State<QuizScreen> {
                             ],
                           )
                         : null,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     child: Row(
                       children: [
-                        Text('$rank.', style: TextStyle(fontWeight: FontWeight.bold, color: rowColor ?? (isUser ? Colors.white : Color(0xFFE0E0E0)), fontSize: 16)),
+                        Text('$rank.',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: rowColor ??
+                                    (isUser ? Colors.white : Color(0xFFE0E0E0)),
+                                fontSize: 16)),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            isUser ? '$medal$playerName' : entry.value['username'],
+                            isUser
+                                ? '$medal$playerName'
+                                : entry.value['username'],
                             style: TextStyle(
-                              fontWeight: isUser ? FontWeight.bold : FontWeight.normal,
-                              color: isUser ? Colors.white : (rowColor ?? Color(0xFFE0E0E0)),
+                              fontWeight:
+                                  isUser ? FontWeight.bold : FontWeight.normal,
+                              color: isUser
+                                  ? Colors.white
+                                  : (rowColor ?? Color(0xFFE0E0E0)),
                               fontSize: isUser ? 18 : 16,
                               letterSpacing: isUser ? 0.5 : 0,
                             ),
@@ -945,8 +976,10 @@ class _QuizScreenState extends State<QuizScreen> {
                         Text(
                           '${entry.value['score']}',
                           style: TextStyle(
-                            fontWeight: isUser ? FontWeight.bold : FontWeight.normal,
-                            color: isUser ? Color(0xFF80D8FF) : Color(0xFF80D8FF),
+                            fontWeight:
+                                isUser ? FontWeight.bold : FontWeight.normal,
+                            color:
+                                isUser ? Color(0xFF80D8FF) : Color(0xFF80D8FF),
                             fontSize: 16,
                           ),
                         ),
@@ -973,7 +1006,9 @@ class _QuizScreenState extends State<QuizScreen> {
                     shadowColor: Colors.transparent,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
-                  child: const Text('Continue', style: TextStyle(fontSize: 16, fontWeight: FontWeight.normal)),
+                  child: const Text('Continue',
+                      style: TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.normal)),
                 ),
               ),
             ],
@@ -981,7 +1016,6 @@ class _QuizScreenState extends State<QuizScreen> {
         ),
       ),
     );
-    // After closing leaderboard, show game over dialog
     _showGameOverDialog();
   }
 
@@ -1007,7 +1041,8 @@ class _QuizScreenState extends State<QuizScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.celebration_rounded, color: Colors.purple, size: 50),
+              const Icon(Icons.celebration_rounded,
+                  color: Colors.purple, size: 50),
               const SizedBox(height: 12),
               const Text(
                 'Game Over!',
@@ -1044,9 +1079,12 @@ class _QuizScreenState extends State<QuizScreen> {
                   ),
                   onPressed: () {
                     Navigator.of(context).pop(); // Close dialog
-                    Navigator.of(context).pop(); // Return to previous screen (game selection)
+                    Navigator.of(context)
+                        .pop(); // Return to previous screen (game selection)
                   },
-                  child: const Text('OK', style: TextStyle(fontSize: 16, fontWeight: FontWeight.normal)),
+                  child: const Text('OK',
+                      style: TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.normal)),
                 ),
               ),
             ],

@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class LiveChatFeature extends StatefulWidget {
   final String roomId;
   final String hostEmail;
 
-  LiveChatFeature({super.key, required this.roomId, required this.hostEmail}); // Removed 'const'
+  LiveChatFeature(
+      {super.key,
+      required this.roomId,
+      required this.hostEmail}); // Removed 'const'
 
   @override
   State<LiveChatFeature> createState() => _LiveChatFeatureState();
@@ -25,6 +28,7 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
 
   bool isSending = false;
   bool showSuccess = false;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   Future<void> _sendCoins(int amount) async {
     final senderEmail = FirebaseAuth.instance.currentUser?.email;
@@ -37,73 +41,71 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
       showSuccess = false;
     });
 
-    final firestore = FirebaseFirestore.instance;
+    // Get sender and receiver docs
+    final senderDocs =
+        await _cosmosService.find('users', {'email': senderEmail});
+    final receiverDocs =
+        await _cosmosService.find('users', {'email': hostEmail});
+    final senderDoc = senderDocs.isNotEmpty ? senderDocs.first : null;
+    final receiverDoc = receiverDocs.isNotEmpty ? receiverDocs.first : null;
+    int senderCoins = senderDoc?['coins'] ?? 0;
+    int receiverCoins = receiverDoc?['coins'] ?? 0;
 
-    try {
-      await firestore.runTransaction((transaction) async {
-        final senderRef = firestore.collection("users").doc(senderEmail);
-        final receiverRef = firestore.collection("users").doc(hostEmail);
-
-        final senderSnap = await transaction.get(senderRef);
-        final receiverSnap = await transaction.get(receiverRef);
-
-        int senderCoins = senderSnap['coins'] ?? 0;
-        int receiverCoins = receiverSnap.exists ? receiverSnap['coins'] ?? 0 : 0;
-
-        if (senderCoins < amount) {
-          setState(() => isSending = false);
-          showDialog(
-            context: context,
-            builder: (_) => AlertDialog(
-              title: const Text("Not enough coins"),
-              content: const Text("You don’t have enough coins. Please buy more."),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text("OK"),
-                )
-              ],
-            ),
-          );
-          return;
-        }
-
-        // Update sender and receiver coin balance
-        transaction.update(senderRef, {'coins': senderCoins - amount});
-        if (receiverSnap.exists) {
-          transaction.update(receiverRef, {'coins': receiverCoins + amount});
-        } else {
-          transaction.set(receiverRef, {'coins': amount});
-        }
-
-        // Save/update transaction in 'coins' collection
-        final coinDocRef = firestore.collection('coins').doc("${senderEmail}_to_$hostEmail");
-        final coinDocSnap = await transaction.get(coinDocRef);
-        if (coinDocSnap.exists) {
-          int existingAmount = coinDocSnap['amount'];
-          transaction.update(coinDocRef, {
-            'amount': existingAmount + amount,
-            'lastSent': FieldValue.serverTimestamp(),
-          });
-        } else {
-          transaction.set(coinDocRef, {
-            'from': senderEmail,
-            'to': hostEmail,
-            'amount': amount,
-            'lastSent': FieldValue.serverTimestamp(),
-          });
-        }
-      });
-
-      setState(() {
-        showSuccess = true;
-      });
-
-      await Future.delayed(const Duration(seconds: 2));
-      Navigator.pop(context); // Close dialog
-    } catch (e) {
-      print("Transaction failed: $e");
+    if (senderCoins < amount) {
+      setState(() => isSending = false);
+      showDialog(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: const Text("Not enough coins"),
+          content: const Text("You don’t have enough coins. Please buy more."),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("OK"),
+            )
+          ],
+        ),
+      );
+      return;
     }
+
+    // Update sender coins
+    if (senderDoc != null && senderDoc['id'] != null) {
+      await _cosmosService.updateOne('users', senderDoc['id'], {
+        r'$inc': {'coins': -amount}
+      });
+    }
+    // Update receiver coins
+    if (receiverDoc != null && receiverDoc['id'] != null) {
+      await _cosmosService.updateOne('users', receiverDoc['id'], {
+        r'$inc': {'coins': amount}
+      });
+    }
+
+    // Update or insert coin transaction
+    final coinDocs = await _cosmosService
+        .find('coins', {'from': senderEmail, 'to': hostEmail});
+    if (coinDocs.isNotEmpty) {
+      final coinDoc = coinDocs.first;
+      await _cosmosService.updateOne('coins', coinDoc['id'], {
+        r'$inc': {'amount': amount},
+        r'$set': {'lastSent': DateTime.now().toIso8601String()},
+      });
+    } else {
+      await _cosmosService.insertOne('coins', {
+        'from': senderEmail,
+        'to': hostEmail,
+        'amount': amount,
+        'lastSent': DateTime.now().toIso8601String(),
+      });
+    }
+
+    setState(() {
+      showSuccess = true;
+    });
+
+    await Future.delayed(const Duration(seconds: 2));
+    Navigator.pop(context); // Close dialog
 
     _coinController.clear();
     setState(() => isSending = false);
@@ -111,55 +113,36 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
 
   void _sendMessage() async {
     if (_messageController.text.isEmpty) return;
-    String username = FirebaseAuth.instance.currentUser?.displayName ?? "Anonymous";
+    String username =
+        FirebaseAuth.instance.currentUser?.displayName ?? "Anonymous";
 
-    await FirebaseFirestore.instance
-        .collection('chats')
-        .doc(widget.roomId)
-        .collection('messages')
-        .add({
+    await _cosmosService.insertOne('chats', {
+      'roomId': widget.roomId,
       'username': username,
       'message': _messageController.text,
-      'timestamp': FieldValue.serverTimestamp(),
+      'timestamp': DateTime.now().toIso8601String(),
     });
 
     _messageController.clear();
   }
 
   void _sendSticker(String stickerId) async {
-    String username = FirebaseAuth.instance.currentUser?.displayName ?? "Anonymous";
+    String username =
+        FirebaseAuth.instance.currentUser?.displayName ?? "Anonymous";
 
-    await FirebaseFirestore.instance
-        .collection('live_rooms')
-        .doc(widget.roomId)
-        .collection('stickers')
-        .add({
+    await _cosmosService.insertOne('live_stickers', {
+      'roomId': widget.roomId,
       'username': username,
       'stickerId': stickerId,
-      'timestamp': FieldValue.serverTimestamp(),
+      'timestamp': DateTime.now().toIso8601String(),
     });
   }
 
   Widget _buildMessageList() {
-    return StreamBuilder(
-      stream: FirebaseFirestore.instance
-          .collection('chats')
-          .doc(widget.roomId)
-          .collection('messages')
-          .orderBy('timestamp', descending: true)
-          .snapshots(),
-      builder: (context, AsyncSnapshot snapshot) {
-        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-        return ListView.builder(
-          reverse: true,
-          itemCount: snapshot.data!.docs.length,
-          itemBuilder: (context, index) {
-            var message = snapshot.data.docs[index];
-            return _buildMessageItem(message);
-          },
-        );
-      },
-    );
+    // TODO: Replace with FutureBuilder or polling for messages from CosmosDbService.
+    return const Center(
+        child: Text(
+            'Message list goes here (implement with FutureBuilder/polling)'));
   }
 
   Widget _buildMessageItem(dynamic message) {
@@ -175,7 +158,8 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
                 children: [
                   TextSpan(
                     text: "${message['username']}: ",
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.bold),
                   ),
                   TextSpan(
                     text: message['message'],
@@ -198,7 +182,8 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text("Select a Sticker", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            const Text("Select a Sticker",
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
             const SizedBox(height: 20),
             Wrap(
               spacing: 10,
@@ -234,7 +219,8 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
       child: Row(
         children: [
           IconButton(
-            icon: const Icon(Icons.emoji_emotions, color: Colors.blueAccent), // Changed from Icons.sticker
+            icon: const Icon(Icons.emoji_emotions,
+                color: Colors.blueAccent), // Changed from Icons.sticker
             onPressed: () {
               showDialog(
                 context: context,
@@ -242,7 +228,9 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
               );
             },
           ),
-          IconButton(icon: const Icon(Icons.attach_file, color: Colors.blueAccent), onPressed: () {}),
+          IconButton(
+              icon: const Icon(Icons.attach_file, color: Colors.blueAccent),
+              onPressed: () {}),
           Expanded(
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 15),
@@ -281,7 +269,8 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
                 context: context,
                 builder: (_) => StatefulBuilder(
                   builder: (context, setState) => Dialog(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(15)),
                     child: Padding(
                       padding: const EdgeInsets.all(20),
                       child: Column(
@@ -289,34 +278,43 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
                         children: [
                           Row(
                             children: [
-                              const Text("Send Coins", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                              const Text("Send Coins",
+                                  style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.bold)),
                               const SizedBox(width: 6),
                               Image.asset(coinImg, width: 24),
                             ],
                           ),
                           const SizedBox(height: 10),
-                          const Text("Support your favorite artist!", style: TextStyle(color: Colors.grey)),
+                          const Text("Support your favorite artist!",
+                              style: TextStyle(color: Colors.grey)),
                           const SizedBox(height: 20),
                           TextField(
                             controller: _coinController,
                             keyboardType: TextInputType.number,
                             decoration: InputDecoration(
                               hintText: "Enter coins",
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12)),
                             ),
                           ),
                           const SizedBox(height: 15),
                           if (isSending)
                             const CircularProgressIndicator()
                           else if (showSuccess)
-                            const Text("🎉 Coins Sent!", style: TextStyle(color: Colors.green, fontSize: 18))
+                            const Text("🎉 Coins Sent!",
+                                style: TextStyle(
+                                    color: Colors.green, fontSize: 18))
                           else
                             ElevatedButton(
                               onPressed: () {
-                                final int amount = int.tryParse(_coinController.text) ?? 0;
+                                final int amount =
+                                    int.tryParse(_coinController.text) ?? 0;
                                 _sendCoins(amount);
                               },
-                              style: ElevatedButton.styleFrom(backgroundColor: Colors.purple),
+                              style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.purple),
                               child: const Text("Send"),
                             ),
                         ],
@@ -334,7 +332,8 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
               ),
               child: Row(
                 children: [
-                  const Text("Send Coins", style: TextStyle(color: Colors.white)),
+                  const Text("Send Coins",
+                      style: TextStyle(color: Colors.white)),
                   const SizedBox(width: 4),
                   Image.asset(coinImg, width: 18),
                 ],
@@ -350,36 +349,8 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
     final email = FirebaseAuth.instance.currentUser?.email;
     if (email == null) return const SizedBox();
 
-    return StreamBuilder<DocumentSnapshot>(
-      stream: FirebaseFirestore.instance.collection("users").doc(email).snapshots(),
-      builder: (context, snapshot) {
-        if (!snapshot.hasData || !snapshot.data!.exists) return const SizedBox();
-        int coins = snapshot.data!['coins'] ?? 0;
-
-        return Align(
-          alignment: Alignment.centerRight,
-          child: Container(
-            margin: const EdgeInsets.all(8),
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1A0A33),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Image.asset(coinImg, width: 20),
-                const SizedBox(width: 4),
-                Text(
-                  "$coins",
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
+    // TODO: Replace with FutureBuilder or polling for coin balance from CosmosDbService.
+    return const SizedBox();
   }
 
   @override

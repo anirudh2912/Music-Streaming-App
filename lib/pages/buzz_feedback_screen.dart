@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 // import 'package:webs/pages/dashboard/dashboard_artist.dart';
 
 class BuzzFeedbackScreen extends StatefulWidget {
   final String sessionId;
-  const BuzzFeedbackScreen({Key? key, required this.sessionId}) : super(key: key);
+  const BuzzFeedbackScreen({Key? key, required this.sessionId})
+      : super(key: key);
 
   @override
   _BuzzFeedbackScreenState createState() => _BuzzFeedbackScreenState();
@@ -20,6 +21,7 @@ class _BuzzFeedbackScreenState extends State<BuzzFeedbackScreen> {
 
   final List<String> _vibeEmojis = ['🥳', '❤️', '🤝', '🎉', '🎊', '✨'];
   late String currentUserId;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   @override
   void initState() {
@@ -29,31 +31,36 @@ class _BuzzFeedbackScreenState extends State<BuzzFeedbackScreen> {
   }
 
   void _fetchLastMessages() async {
-    FirebaseFirestore.instance
-        .collection('buzz_sessions')
-        .doc(widget.sessionId)
-        .collection('messages')
-        .orderBy('timestamp', descending: true)
-        .limit(20)
-        .snapshots()
-        .listen((snapshot) {
-      String? userMsg;
-      String? otherMsg;
-      for (var doc in snapshot.docs) {
-        final data = doc.data();
-        if (userMsg == null && data['senderId'] == currentUserId) {
-          userMsg = data['text'] ?? '';
-        }
-        if (otherMsg == null && data['senderId'] != currentUserId) {
-          otherMsg = data['text'] ?? '';
-        }
-        if (userMsg != null && otherMsg != null) break;
+    final sessionDocs =
+        await _cosmosService.find('buzz_sessions', {'_id': widget.sessionId});
+    if (sessionDocs.isEmpty) return;
+    final sessionDoc = sessionDocs.first;
+    final messages = await _cosmosService
+        .find('buzz_messages', {'sessionId': widget.sessionId});
+    messages.sort((a, b) {
+      final at = a['timestamp'];
+      final bt = b['timestamp'];
+      if (at is String && bt is String) {
+        return DateTime.parse(bt).compareTo(DateTime.parse(at));
       }
-      setState(() {
-        userLastMessage = userMsg;
-        otherLastMessage = otherMsg;
-        _loading = false;
-      });
+      return 0;
+    });
+    final limitedMessages = messages.take(20).toList();
+    String? userMsg;
+    String? otherMsg;
+    for (var data in limitedMessages) {
+      if (userMsg == null && data['senderId'] == currentUserId) {
+        userMsg = data['text'] ?? '';
+      }
+      if (otherMsg == null && data['senderId'] != currentUserId) {
+        otherMsg = data['text'] ?? '';
+      }
+      if (userMsg != null && otherMsg != null) break;
+    }
+    setState(() {
+      userLastMessage = userMsg;
+      otherLastMessage = otherMsg;
+      _loading = false;
     });
   }
 
@@ -68,33 +75,31 @@ class _BuzzFeedbackScreenState extends State<BuzzFeedbackScreen> {
     }
     // Store feedback about the other user for future sessions
     try {
-      // Save emoji and recommendation to session feedback
-      await FirebaseFirestore.instance
-        .collection('buzz_sessions')
-        .doc(widget.sessionId)
-        .collection('feedback')
-        .doc(currentUserId)
-        .set({
-          'emoji': _vibeEmojis[_selectedVibeIndex!],
-          'recommend': _recommendation,
-          'timestamp': FieldValue.serverTimestamp(),
-        });
+      // Save emoji and recommendation to session feedback (CosmosDB)
+      await _cosmosService.insertOne('buzz_session_feedback', {
+        'sessionId': widget.sessionId,
+        'userId': currentUserId,
+        'emoji': _vibeEmojis[_selectedVibeIndex!],
+        'recommend': _recommendation,
+        'timestamp': DateTime.now().toIso8601String(),
+      });
 
       // Fetch the matched userId (the other user in the session)
-      final sessionDoc = await FirebaseFirestore.instance.collection('buzz_sessions').doc(widget.sessionId).get();
-      final data = sessionDoc.data() as Map<String, dynamic>? ?? {};
-      final joined = List<String>.from(data['joined'] ?? []);
-      final matchedUserId = joined.firstWhere((id) => id != currentUserId, orElse: () => '');
-      if (matchedUserId.isNotEmpty && userLastMessage != null && userLastMessage!.isNotEmpty) {
-        await FirebaseFirestore.instance
-          .collection('buzz_feedback_about_user')
-          .doc(matchedUserId)
-          .collection('messages')
-          .add({
-            'fromUserId': currentUserId,
-            'text': userLastMessage,
-            'timestamp': FieldValue.serverTimestamp(),
-          });
+      final sessionDocs =
+          await _cosmosService.find('buzz_sessions', {'_id': widget.sessionId});
+      final sessionData = sessionDocs.isNotEmpty ? sessionDocs.first : {};
+      final joined = List<String>.from(sessionData['joined'] ?? []);
+      final matchedUserId =
+          joined.firstWhere((id) => id != currentUserId, orElse: () => '');
+      if (matchedUserId.isNotEmpty &&
+          userLastMessage != null &&
+          userLastMessage!.isNotEmpty) {
+        await _cosmosService.insertOne('buzz_feedback_about_user', {
+          'userId': matchedUserId,
+          'fromUserId': currentUserId,
+          'text': userLastMessage,
+          'timestamp': DateTime.now().toIso8601String(),
+        });
       }
     } catch (e) {
       print('Error saving feedback about user: $e');
@@ -130,11 +135,15 @@ class _BuzzFeedbackScreenState extends State<BuzzFeedbackScreen> {
             children: [
               _buildMessageBox('Your message', userLastMessage),
               const SizedBox(height: 16),
-              _buildMessageBox('Their message',
-                otherLastMessage ?? (_loading ? 'Loading...' : 'Waiting for their message...')
-              ),
+              _buildMessageBox(
+                  'Their message',
+                  otherLastMessage ??
+                      (_loading
+                          ? 'Loading...'
+                          : 'Waiting for their message...')),
               const SizedBox(height: 32),
-              const Text('Session Vibe', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const Text('Session Vibe',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
               const SizedBox(height: 16),
               _buildVibeSelector(),
               const SizedBox(height: 32),
@@ -143,15 +152,18 @@ class _BuzzFeedbackScreenState extends State<BuzzFeedbackScreen> {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: (userLastMessage == null || otherLastMessage == null)
-                      ? null
-                      : _onDonePressed,
+                  onPressed:
+                      (userLastMessage == null || otherLastMessage == null)
+                          ? null
+                          : _onDonePressed,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFFFF3DDC),
                     padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30)),
                   ),
-                  child: const Text('Done', style: TextStyle(fontSize: 18, color: Colors.white)),
+                  child: const Text('Done',
+                      style: TextStyle(fontSize: 18, color: Colors.white)),
                 ),
               ),
             ],
@@ -171,7 +183,9 @@ class _BuzzFeedbackScreenState extends State<BuzzFeedbackScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: TextStyle(color: Colors.grey[600], fontWeight: FontWeight.bold)),
+          Text(title,
+              style: TextStyle(
+                  color: Colors.grey[600], fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           Text(
             message ?? 'Loading...',
@@ -197,10 +211,13 @@ class _BuzzFeedbackScreenState extends State<BuzzFeedbackScreen> {
             child: Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: _selectedVibeIndex == index ? Colors.grey[300] : Colors.transparent,
+                color: _selectedVibeIndex == index
+                    ? Colors.grey[300]
+                    : Colors.transparent,
                 shape: BoxShape.circle,
               ),
-              child: Text(_vibeEmojis[index], style: const TextStyle(fontSize: 28)),
+              child: Text(_vibeEmojis[index],
+                  style: const TextStyle(fontSize: 28)),
             ),
           );
         }),
@@ -227,8 +244,10 @@ class _BuzzFeedbackScreenState extends State<BuzzFeedbackScreen> {
           ElevatedButton(
             onPressed: () => setState(() => _recommendation = true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: _recommendation == true ? Colors.blue : Colors.white,
-              foregroundColor: _recommendation == true ? Colors.white : Colors.black,
+              backgroundColor:
+                  _recommendation == true ? Colors.blue : Colors.white,
+              foregroundColor:
+                  _recommendation == true ? Colors.white : Colors.black,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
                 side: const BorderSide(color: Colors.blue),
@@ -241,9 +260,11 @@ class _BuzzFeedbackScreenState extends State<BuzzFeedbackScreen> {
           OutlinedButton(
             onPressed: () => setState(() => _recommendation = false),
             style: OutlinedButton.styleFrom(
-              backgroundColor: _recommendation == false ? Colors.grey[300] : Colors.white,
+              backgroundColor:
+                  _recommendation == false ? Colors.grey[300] : Colors.white,
               foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20)),
               side: BorderSide(color: Colors.grey[400]!),
             ),
             child: const Text("Don't Recommend"),

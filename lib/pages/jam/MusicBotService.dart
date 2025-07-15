@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import 'package:just_audio/just_audio.dart';
 import 'package:websonix/services/stream_token_service.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class MusicBotService {
   final String roomId;
@@ -63,12 +63,14 @@ class MusicBotService {
             'Successfully loaded audio with duration: ${duration?.inMilliseconds ?? 0}ms');
 
         // Update Firestore with song info early.
-        await FirebaseFirestore.instance
-            .collection('audio_rooms')
-            .doc(roomId)
-            .update({
-          'songDuration': duration?.inMilliseconds ?? 225000,
-        });
+        final cosmos = CosmosRestService();
+        await cosmos.updateOne(
+          'audio_rooms',
+          roomId,
+          {
+            r'$set': {'songDuration': duration?.inMilliseconds ?? 225000}
+          },
+        );
       } catch (audioError) {
         debugPrint('Error loading audio from URL: $audioError');
         // Continue anyway – we’ll attempt to join the call.

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import 'dart:async';
 import 'dart:math';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class VoiceChatView extends StatefulWidget {
   final stream_video.Call call;
@@ -28,7 +29,7 @@ class _VoiceChatViewState extends State<VoiceChatView> {
   final currentUser = FirebaseAuth.instance.currentUser;
 
   late StreamSubscription<stream_video.CallState> _callStateSubscription;
-  late StreamSubscription<DocumentSnapshot> _roomStateSubscription;
+  StreamSubscription? _roomStateSubscription;
 
   // Game and call state variables
   String currentRandomLetter = "";
@@ -54,12 +55,29 @@ class _VoiceChatViewState extends State<VoiceChatView> {
       _onCallStateChanged();
     });
 
-    // Listen to room state changes.
-    _roomStateSubscription = FirebaseFirestore.instance
-        .collection('voice_chat_rooms')
-        .doc(widget.roomId)
-        .snapshots()
-        .listen(_onRoomStateChanged);
+    // Listen to room state changes (polling CosmosDB every 2 seconds)
+    _roomStateSubscription =
+        Stream.periodic(Duration(seconds: 2)).asyncMap((_) async {
+      final cosmos = CosmosRestService();
+      final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
+      final db = dotenv.env['COSMOSDB_DATABASE'];
+      final collection =
+          dotenv.env['COSMOSDB_VOICE_CHAT_COLLECTION'] ?? 'voice_chat_rooms';
+      final url =
+          'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
+      final body = {
+        "query": "SELECT * FROM c WHERE c.id = @roomId",
+        "parameters": [
+          {"name": "@roomId", "value": "${widget.roomId}"}
+        ]
+      };
+      final result =
+          await cosmos.queryCosmos(url: url, method: 'POST', body: body);
+      final docs = (result['Documents'] ?? result['documents'] ?? []) as List;
+      return docs.isNotEmpty ? docs.first : null;
+    }).listen((data) {
+      if (data != null) _onRoomStateChanged(data);
+    });
 
     // Reset microphone with delays.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -78,7 +96,6 @@ class _VoiceChatViewState extends State<VoiceChatView> {
   }
 
   void _onCallStateChanged() {
-    // Update UI based on call state changes (e.g., update active user name)
     if (mounted) {
       setState(() {
         // (Your logic to update active user name goes here.)
@@ -86,11 +103,8 @@ class _VoiceChatViewState extends State<VoiceChatView> {
     }
   }
 
-  void _onRoomStateChanged(DocumentSnapshot snapshot) {
-    if (!snapshot.exists || !mounted) return;
-    final data = snapshot.data() as Map<String, dynamic>?;
-    if (data == null) return;
-
+  void _onRoomStateChanged(Map<String, dynamic> data) {
+    if (!mounted) return;
     setState(() {
       currentRandomLetter = data['currentLetter'] ?? "";
       isGameStarted = data['gameStarted'] ?? false;
@@ -99,7 +113,6 @@ class _VoiceChatViewState extends State<VoiceChatView> {
       if (currentUser != null && playerScores.containsKey(currentUser!.uid)) {
         myScore = playerScores[currentUser!.uid];
       }
-      // Additional game timer, round countdown logic if needed...
     });
   }
 
@@ -109,7 +122,7 @@ class _VoiceChatViewState extends State<VoiceChatView> {
     letterRotationTimer?.cancel();
     gameTimer?.cancel();
     _callStateSubscription.cancel();
-    _roomStateSubscription.cancel();
+    _roomStateSubscription?.cancel();
     _leaveRoom();
     super.dispose();
   }
@@ -117,7 +130,7 @@ class _VoiceChatViewState extends State<VoiceChatView> {
   Future<void> _leaveRoom() async {
     try {
       await widget.call.leave();
-      // Update the Firestore room document accordingly.
+      // Optionally update the MongoDB room document accordingly.
     } catch (e) {
       // Handle error on leaving room.
     }
@@ -146,21 +159,32 @@ class _VoiceChatViewState extends State<VoiceChatView> {
   /// --- HOST APPROVAL PANEL ---
   /// This widget is only visible when the user is the host.
   Widget _buildHostApprovalPanel() {
-    return StreamBuilder<DocumentSnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('voice_chat_rooms')
-          .doc(widget.roomId)
-          .snapshots(),
+    return FutureBuilder<Map<String, dynamic>?>(
+      future: (() async {
+        final cosmos = CosmosRestService();
+        final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
+        final db = dotenv.env['COSMOSDB_DATABASE'];
+        final collection =
+            dotenv.env['COSMOSDB_VOICE_CHAT_COLLECTION'] ?? 'voice_chat_rooms';
+        final url =
+            'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
+        final body = {
+          "query": "SELECT * FROM c WHERE c.id = @roomId",
+          "parameters": [
+            {"name": "@roomId", "value": "${widget.roomId}"}
+          ]
+        };
+        final result =
+            await cosmos.queryCosmos(url: url, method: 'POST', body: body);
+        final docs = (result['Documents'] ?? result['documents'] ?? []) as List;
+        return docs.isNotEmpty ? docs.first as Map<String, dynamic> : null;
+      })(),
       builder: (context, snapshot) {
-        if (!snapshot.hasData) return const SizedBox();
-        final data = snapshot.data!.data() as Map<String, dynamic>?;
-        if (data == null) return const SizedBox();
-
+        if (!snapshot.hasData || snapshot.data == null) return const SizedBox();
+        final data = snapshot.data!;
         final List<dynamic> waitingParticipants =
             data['waitingParticipants'] as List<dynamic>? ?? [];
-
         if (waitingParticipants.isEmpty) return const SizedBox();
-
         return Container(
           color: Colors.black45,
           padding: const EdgeInsets.all(8.0),
@@ -177,7 +201,6 @@ class _VoiceChatViewState extends State<VoiceChatView> {
                 children: waitingParticipants.map((participant) {
                   final String uid = participant['uid'] ?? 'N/A';
                   final String name = participant['name'] ?? 'Unknown';
-
                   return Card(
                     color: Colors.white12,
                     child: ListTile(
@@ -217,70 +240,107 @@ class _VoiceChatViewState extends State<VoiceChatView> {
 
   /// Approve a waiting participant: Remove from waitingParticipants and add uid to joinedParticipants.
   Future<void> _approveParticipant(Map<String, dynamic> participant) async {
-    final roomRef = FirebaseFirestore.instance
-        .collection('voice_chat_rooms')
-        .doc(widget.roomId);
+    final cosmos = CosmosRestService();
+    final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
+    final db = dotenv.env['COSMOSDB_DATABASE'];
+    final collection =
+        dotenv.env['COSMOSDB_VOICE_CHAT_COLLECTION'] ?? 'voice_chat_rooms';
+    final url =
+        'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
+    final body = {
+      "query": "SELECT * FROM c WHERE c.id = @roomId",
+      "parameters": [
+        {"name": "@roomId", "value": "${widget.roomId}"}
+      ]
+    };
+    final result =
+        await cosmos.queryCosmos(url: url, method: 'POST', body: body);
+    final docs = (result['Documents'] ?? result['documents'] ?? []) as List;
+    final roomData = docs.isNotEmpty ? docs.first : null;
 
-    try {
-      // Manually remove by filtering
-      final roomSnapshot = await roomRef.get();
-      final data = roomSnapshot.data() as Map<String, dynamic>;
-      final List<dynamic> currentWaiting =
-          List.from(data['waitingParticipants'] ?? []);
-
-      final updatedWaiting =
-          currentWaiting.where((p) => p['uid'] != participant['uid']).toList();
-
-      await roomRef.update({
-        'waitingParticipants': updatedWaiting,
-        'joinedParticipants': FieldValue.arrayUnion([participant]),
-      });
-
+    if (roomData == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Approved ${participant['name']}')),
+        SnackBar(content: Text('Room not found.')),
       );
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error approving participant: $e')),
-      );
+      return;
     }
+
+    final currentWaiting = List.from(roomData['waitingParticipants'] ?? []);
+    final updatedWaiting =
+        currentWaiting.where((p) => p['uid'] != participant['uid']).toList();
+    final docUrl =
+        'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs/${widget.roomId}';
+    await cosmos.queryCosmos(
+      url: docUrl,
+      method: 'PUT',
+      body: {
+        'id': widget.roomId,
+        'waitingParticipants': updatedWaiting,
+      },
+    );
+    await cosmos.queryCosmos(
+      url: docUrl,
+      method: 'PUT',
+      body: {
+        'id': widget.roomId,
+        'joinedParticipants': [
+          ...(roomData['joinedParticipants'] ?? []),
+          participant
+        ],
+      },
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Approved ${participant['name']}')),
+    );
   }
 
   /// Reject a waiting participant: Simply remove from waitingParticipants.
   Future<void> _rejectParticipant(Map<String, dynamic> participant) async {
-    final roomRef = FirebaseFirestore.instance
-        .collection('voice_chat_rooms')
-        .doc(widget.roomId);
+    final cosmos = CosmosRestService();
+    final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
+    final db = dotenv.env['COSMOSDB_DATABASE'];
+    final collection =
+        dotenv.env['COSMOSDB_VOICE_CHAT_COLLECTION'] ?? 'voice_chat_rooms';
+    final url =
+        'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
+    final body = {
+      "query": "SELECT * FROM c WHERE c.id = @roomId",
+      "parameters": [
+        {"name": "@roomId", "value": "${widget.roomId}"}
+      ]
+    };
+    final result =
+        await cosmos.queryCosmos(url: url, method: 'POST', body: body);
+    final docs = (result['Documents'] ?? result['documents'] ?? []) as List;
+    final roomData = docs.isNotEmpty ? docs.first : null;
 
-    try {
-      // Manually fetch and filter waitingParticipants list
-      final roomSnapshot = await roomRef.get();
-      final data = roomSnapshot.data() as Map<String, dynamic>;
-      final List<dynamic> currentWaiting =
-          List.from(data['waitingParticipants'] ?? []);
-
-      // Filter out the participant by UID
-      final updatedWaiting =
-          currentWaiting.where((p) => p['uid'] != participant['uid']).toList();
-
-      await roomRef.update({
-        'waitingParticipants': updatedWaiting,
-      });
-
+    if (roomData == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Rejected ${participant['name']}')),
+        SnackBar(content: Text('Room not found.')),
       );
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error rejecting participant: $e')),
-      );
+      return;
     }
+
+    final currentWaiting = List.from(roomData['waitingParticipants'] ?? []);
+    final updatedWaiting =
+        currentWaiting.where((p) => p['uid'] != participant['uid']).toList();
+    final docUrl =
+        'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs/${widget.roomId}';
+    await cosmos.queryCosmos(
+      url: docUrl,
+      method: 'PUT',
+      body: {
+        'id': widget.roomId,
+        'waitingParticipants': updatedWaiting,
+      },
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Rejected ${participant['name']}')),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    // For host (creator) and listener, you might show different layouts.
-    // Here we wrap the UI in a Column so the host can see the approval panel above the rest.
     return Scaffold(
       backgroundColor: const Color(0xFF121212),
       appBar: AppBar(

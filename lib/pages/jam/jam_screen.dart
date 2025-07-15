@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/jam/jam_room_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import 'package:websonix/services/socket_service.dart';
 import 'package:websonix/pages/jam/jam_centra.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class JamScreen extends StatelessWidget {
   const JamScreen({super.key});
@@ -163,28 +163,30 @@ class JamScreen extends StatelessWidget {
       // Create a timestamp for synchronization
       final currentTime = DateTime.now().millisecondsSinceEpoch;
 
-      // Create a room document in Firestore with audio information
-      final roomRef =
-          await FirebaseFirestore.instance.collection('audio_rooms').add({
+      // Create a room document in Cosmos with audio information
+      final cosmos = CosmosRestService();
+      final roomDoc = {
         'name': roomName,
         'hostName': user.displayName ?? 'Anonymous',
         'hostId': user.uid,
         'isActive': true,
         'viewerCount': 0,
-        'createdAt': FieldValue.serverTimestamp(),
+        'createdAt': DateTime.now().toIso8601String(),
         'audioUrl':
             'https://websonix.blob.core.windows.net/websonix/musicuploaded/undefined/songs/Millionaire.mp3',
         'audioStartTime': currentTime,
         'isPlaying': true,
         'currentPosition': 0,
         'lastUpdateTime': currentTime,
-      });
+      };
+      final insertResult = await cosmos.insertOne('audio_rooms', roomDoc);
+      final roomId = insertResult['id'].toString();
 
       // Use the connected Stream Video client (but only for audio)
       final client = stream_video.StreamVideo.instance;
       final call = client.makeCall(
         callType: stream_video.StreamCallType.audioRoom(),
-        id: roomRef.id,
+        id: roomId,
       );
 
       // Set call options for the host (enable microphone but disable camera)
@@ -215,11 +217,11 @@ class JamScreen extends StatelessWidget {
         final socketService = SocketService();
         socketService.connect();
         socketService.joinRoom(
-  role: 'listener',
-  roomId: roomRef.id,
-  name: FirebaseAuth.instance.currentUser?.displayName ?? "Anonymous",
-  userId: FirebaseAuth.instance.currentUser?.uid ?? '',
-);
+          role: 'listener',
+          roomId: roomId,
+          name: FirebaseAuth.instance.currentUser?.displayName ?? "Anonymous",
+          userId: FirebaseAuth.instance.currentUser?.uid ?? '',
+        );
 
         // Navigate to AudioStreamView with the room name
         if (context.mounted) {
@@ -228,7 +230,7 @@ class JamScreen extends StatelessWidget {
             MaterialPageRoute(
               builder: (context) => AudioStreamView(
                 audioCall: call,
-                roomId: roomRef.id,
+                roomId: roomId,
                 isHost: true,
                 roomName: roomName,
               ),

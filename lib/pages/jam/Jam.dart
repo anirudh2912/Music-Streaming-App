@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import 'dart:async';
 import 'MusicBotService.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class AudioRoomScreen extends StatefulWidget {
   const AudioRoomScreen({Key? key}) : super(key: key);
@@ -32,29 +32,33 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
       if (user == null) throw Exception("User not logged in");
 
       // Create a room document in Firestore with minimal information
-      final roomRef =
-          await FirebaseFirestore.instance.collection('audio_rooms').add({
+      final cosmos = CosmosRestService();
+      final roomDoc = {
         'name': _roomController.text.trim(),
         'hostName': user.displayName ?? 'Anonymous',
         'hostId': user.uid,
         'isActive': true,
         'viewerCount': 0,
-        'createdAt': FieldValue.serverTimestamp(),
+        'createdAt': DateTime.now().toIso8601String(),
         'songTitle': 'Millionaire',
-        'songUrl': 'https://websonix.blob.core.windows.net/websonix/musicuploaded/undefined/songs/Millionaire.mp3',
-      });
+        'songUrl':
+            'https://websonix.blob.core.windows.net/websonix/musicuploaded/undefined/songs/Millionaire.mp3',
+      };
+      final insertResult = await cosmos.insertOne('audio_rooms', roomDoc);
+      final roomId = insertResult['insertedId'].toString();
 
       // Use the connected Stream Video client
       final client = stream_video.StreamVideo.instance;
       final call = client.makeCall(
         callType: stream_video.StreamCallType.audioRoom(),
-        id: roomRef.id,
+        id: roomId,
       );
 
       // Set call options for the host (enable microphone but disable camera)
       call.connectOptions = stream_video.CallConnectOptions(
         camera: stream_video.TrackOption.disabled(),
-        microphone: stream_video.TrackOption.enabled(), // Enable microphone for host
+        microphone:
+            stream_video.TrackOption.enabled(), // Enable microphone for host
       );
 
       // Setup permission handler
@@ -72,19 +76,20 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
         await call.join();
 
         // Create and initialize the music bot service
-      Future.delayed(Duration(seconds: 10), () async {
-        // Create and initialize the music bot service
-        final songUrl = 'https://websonix.blob.core.windows.net/websonix/musicuploaded/undefined/songs/Millionaire.mp3';
-        final botService = MusicBotService(roomId: roomRef.id, songUrl: songUrl);
-        await botService.initialize();
-      });
+        Future.delayed(Duration(seconds: 10), () async {
+          // Create and initialize the music bot service
+          final songUrl =
+              'https://websonix.blob.core.windows.net/websonix/musicuploaded/undefined/songs/Millionaire.mp3';
+          final botService = MusicBotService(roomId: roomId, songUrl: songUrl);
+          await botService.initialize();
+        });
 
         Navigator.push(
           context,
           MaterialPageRoute(
             builder: (context) => AudioStreamView(
               audioCall: call,
-              roomId: roomRef.id,
+              roomId: roomId,
               isHost: true,
             ),
           ),
@@ -92,7 +97,9 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
       } else {
         debugPrint('Failed to create audio room: ${result.toString()}');
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to create audio room: ${result.toString()}')),
+          SnackBar(
+              content:
+                  Text('Failed to create audio room: ${result.toString()}')),
         );
       }
     } catch (e) {
@@ -108,16 +115,13 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text("Audio Rooms")),
-      body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('audio_rooms')
-            .where('isActive', isEqualTo: true)
-            .snapshots(),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _fetchActiveRooms(),
         builder: (context, snapshot) {
           if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
-          final rooms = snapshot.data!.docs;
+          final rooms = snapshot.data!;
           return Column(
             children: [
               Padding(
@@ -150,49 +154,57 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
                           final client = stream_video.StreamVideo.instance;
                           final call = client.makeCall(
                             callType: stream_video.StreamCallType.audioRoom(),
-                            id: room.id,
+                            id: room['_id'].toString(),
                           );
 
                           // Enable microphone for participants but initially set to disabled
                           call.connectOptions = stream_video.CallConnectOptions(
                             camera: stream_video.TrackOption.disabled(),
-                            microphone: stream_video.TrackOption.disabled(), // Initially disabled for participants
+                            microphone: stream_video.TrackOption
+                                .disabled(), // Initially disabled for participants
                           );
 
                           // Set up permission request handler
                           call.onPermissionRequest = (permissionRequest) {
-                            debugPrint('Permission requested: ${permissionRequest.permissions}');
+                            debugPrint(
+                                'Permission requested: ${permissionRequest.permissions}');
                             // Auto-grant permissions when requested
                             call.grantPermissions(
                               userId: permissionRequest.user.id,
-                              permissions: permissionRequest.permissions.toList(),
+                              permissions:
+                                  permissionRequest.permissions.toList(),
                             );
                           };
 
                           final joinResult = await call.join();
                           if (joinResult.isSuccess) {
                             // Update listener count
-                            await FirebaseFirestore.instance
-                                .collection('audio_rooms')
-                                .doc(room.id)
-                                .update({
-                              'viewerCount': FieldValue.increment(1),
-                            });
+                            final cosmos = CosmosRestService();
+                            await cosmos.updateOne(
+                              'audio_rooms',
+                              room['_id'].toString(),
+                              {
+                                r'$inc': {'viewerCount': 1}
+                              },
+                            );
 
                             Navigator.push(
                               context,
                               MaterialPageRoute(
                                 builder: (context) => AudioStreamView(
                                   audioCall: call,
-                                  roomId: room.id,
+                                  roomId: room['_id'].toString(),
                                   isHost: false,
                                 ),
                               ),
                             );
                           } else {
-                            debugPrint('Failed to join audio room: ${joinResult.toString()}');
+                            debugPrint(
+                                'Failed to join audio room: ${joinResult.toString()}');
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Failed to join audio room: ${joinResult.toString()}')),
+                              SnackBar(
+                                  content: Text(
+                                      'Failed to join audio room: ${joinResult.toString()}')),
                             );
                           }
                         },
@@ -230,62 +242,65 @@ class _AudioStreamViewState extends State<AudioStreamView> {
   bool _isMicEnabled = false;
   bool _isPlaying = true;
   Duration _currentPosition = Duration.zero;
-  Duration _totalDuration = const Duration(minutes: 3, seconds: 45); // Default duration
-  late Stream<DocumentSnapshot> _roomStream;
+  Duration _totalDuration =
+      const Duration(minutes: 3, seconds: 45); // Default duration
+  Map<String, dynamic>? _roomInfo;
   String _songTitle = 'Millionaire';
-  
+
   // Custom event subscriptions
   late final StreamSubscription _songUpdateSubscription;
 
   @override
   void initState() {
     super.initState();
-    _roomStream = FirebaseFirestore.instance
-        .collection('audio_rooms')
-        .doc(widget.roomId)
-        .snapshots();
-    
     _checkMicrophoneStatus();
-    _listenToRoomInfo();
-    
+    _fetchRoomInfo();
+
     // Set up the permission request handler
     widget.audioCall.onPermissionRequest = (permissionRequest) {
-      debugPrint('Permission requested in AudioStreamView: ${permissionRequest.permissions}');
+      debugPrint(
+          'Permission requested in AudioStreamView: ${permissionRequest.permissions}');
       // Auto-grant permissions when requested
       widget.audioCall.grantPermissions(
         userId: permissionRequest.user.id,
         permissions: permissionRequest.permissions.toList(),
       );
     };
-    
+
     // Set up event listener for song progress updates
     _setupEventListener();
   }
 
-  void _listenToRoomInfo() {
-    _roomStream.listen((snapshot) {
-      if (!snapshot.exists) return;
-      
-      final data = snapshot.data() as Map<String, dynamic>;
+  Future<void> _fetchRoomInfo() async {
+    final cosmos = CosmosRestService();
+    final docs = await cosmos.find('audio_rooms', {'_id': widget.roomId});
+    if (docs.isNotEmpty) {
+      final room = docs.first;
       setState(() {
-        _songTitle = data['songTitle'] ?? 'Millionaire';
-        if (data.containsKey('songDuration')) {
-          _totalDuration = Duration(milliseconds: data['songDuration'] ?? 225000);
+        _roomInfo = room;
+        _songTitle = room['songTitle'] ?? 'Millionaire';
+        if (room.containsKey('songDuration')) {
+          _totalDuration =
+              Duration(milliseconds: room['songDuration'] ?? 225000);
         }
       });
-    });
+    }
   }
 
   void _setupEventListener() {
     _songUpdateSubscription = widget.audioCall.callEvents.listen((event) {
-      if (mounted && event is stream_video.StreamCallCustomEvent && event.eventType == 'songUpdate') {
+      if (mounted &&
+          event is stream_video.StreamCallCustomEvent &&
+          event.eventType == 'songUpdate') {
         final data = event.custom;
         // Check that data is non-null and a Map<String, dynamic>
         if (data != null && data is Map<String, dynamic>) {
           setState(() {
             _isPlaying = (data['isPlaying'] as bool?) ?? true;
-            _currentPosition = Duration(milliseconds: (data['position'] as int?) ?? 0);
-            _totalDuration = Duration(milliseconds: (data['duration'] as int?) ?? 225000);
+            _currentPosition =
+                Duration(milliseconds: (data['position'] as int?) ?? 0);
+            _totalDuration =
+                Duration(milliseconds: (data['duration'] as int?) ?? 225000);
           });
         }
       }
@@ -303,7 +318,8 @@ class _AudioStreamViewState extends State<AudioStreamView> {
     widget.audioCall.state.listen((callState) {
       if (mounted) {
         setState(() {
-          _isMicEnabled = callState.localParticipant?.audioTrack?.muted == false;
+          _isMicEnabled =
+              callState.localParticipant?.audioTrack?.muted == false;
         });
       }
     });
@@ -345,32 +361,35 @@ class _AudioStreamViewState extends State<AudioStreamView> {
   }
 
   // Send a control command to the bot
-  Future<void> _sendBotCommand(String command, {Map<String, dynamic>? payload}) async {
+  Future<void> _sendBotCommand(String command,
+      {Map<String, dynamic>? payload}) async {
     try {
       final Map<String, dynamic> commandData = {
         'command': command,
         'roomId': widget.roomId,
       };
-      
+
       if (payload != null) {
         commandData.addAll(payload);
       }
-      
+
       // Convert Map<String, dynamic> to Map<String, Object>
-      final Map<String, Object> objectData = Map<String, Object>.from(commandData);
-      
+      final Map<String, Object> objectData =
+          Map<String, Object>.from(commandData);
+
       await widget.audioCall.sendCustomEvent(
         eventType: "botControl",
         custom: objectData,
       );
-      
+
       // Update UI state immediately for responsive feel
       if (command == 'play') {
         setState(() => _isPlaying = true);
       } else if (command == 'pause') {
         setState(() => _isPlaying = false);
       } else if (command == 'seek') {
-        setState(() => _currentPosition = Duration(milliseconds: payload?['position'] ?? 0));
+        setState(() => _currentPosition =
+            Duration(milliseconds: payload?['position'] ?? 0));
       }
     } catch (e) {
       debugPrint('Error sending bot command: $e');
@@ -387,50 +406,48 @@ class _AudioStreamViewState extends State<AudioStreamView> {
 
   Future<void> _seekTo(Duration position) async {
     if (widget.isHost) {
-      await _sendBotCommand('seek', payload: {'position': position.inMilliseconds});
+      await _sendBotCommand('seek',
+          payload: {'position': position.inMilliseconds});
     }
   }
 
   @override
-  void dispose() {
+  Future<void> dispose() async {
     // Cancel event subscriptions
     _songUpdateSubscription.cancel();
-    
+
     // For listeners, decrement viewer count when leaving
+    final cosmos = CosmosRestService();
     if (!widget.isHost) {
-      FirebaseFirestore.instance
-          .collection('audio_rooms')
-          .doc(widget.roomId)
-          .update({
-        'viewerCount': FieldValue.increment(-1),
-      }).catchError((error) {
+      await cosmos.updateOne(
+        'audio_rooms',
+        widget.roomId,
+        {
+          r'$inc': {'viewerCount': -1}
+        },
+      ).catchError((error) {
         debugPrint('Error updating viewer count: $error');
       });
     } else {
       // For host, check if listeners remain
-      FirebaseFirestore.instance
-          .collection('audio_rooms')
-          .doc(widget.roomId)
-          .get()
-          .then((doc) {
-        if (doc.exists) {
-          final data = doc.data() as Map<String, dynamic>;
-          final viewerCount = data['viewerCount'] ?? 0;
-
-          // If no listeners remain, close the room
-          if (viewerCount <= 0) {
-            FirebaseFirestore.instance
-                .collection('audio_rooms')
-                .doc(widget.roomId)
-                .update({
-              'isActive': false,
-            });
-            
-            // Send stop command to the bot
-            _sendBotCommand('stop');
-          }
+      final docs = await cosmos.find('audio_rooms', {'_id': widget.roomId});
+      if (docs.isNotEmpty) {
+        final room = docs.first;
+        final viewerCount = room['viewerCount'] ?? 0;
+        if (viewerCount <= 0) {
+          await cosmos.updateOne(
+            'audio_rooms',
+            widget.roomId,
+            {
+              r'$set': {'isActive': false}
+            },
+          ).catchError((error) {
+            debugPrint('Error updating room status: $error');
+          });
+          // Send stop command to the bot
+          _sendBotCommand('stop');
         }
-      });
+      }
     }
 
     super.dispose();
@@ -447,7 +464,8 @@ class _AudioStreamViewState extends State<AudioStreamView> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.isHost ? "Music Room (Host)" : "Music Room (Listener)"),
+        title:
+            Text(widget.isHost ? "Music Room (Host)" : "Music Room (Listener)"),
         actions: [
           // Add microphone toggle button in AppBar
           IconButton(
@@ -463,36 +481,37 @@ class _AudioStreamViewState extends State<AudioStreamView> {
               if (widget.isHost) {
                 await _sendBotCommand('stop');
               }
-              
+
               // Leave the call
               await widget.audioCall.leave();
 
               if (widget.isHost) {
                 // Host is leaving, check if listeners remain
-                DocumentSnapshot doc = await FirebaseFirestore.instance
-                    .collection('audio_rooms')
-                    .doc(widget.roomId)
-                    .get();
-
-                if (doc.exists) {
-                  final data = doc.data() as Map<String, dynamic>;
-                  final viewerCount = data['viewerCount'] ?? 0;
-
-                  // If no listeners, close the room
+                final cosmos = CosmosRestService();
+                final docs =
+                    await cosmos.find('audio_rooms', {'_id': widget.roomId});
+                if (docs.isNotEmpty) {
+                  final room = docs.first;
+                  final viewerCount = room['viewerCount'] ?? 0;
                   if (viewerCount <= 0) {
-                    await FirebaseFirestore.instance
-                        .collection('audio_rooms')
-                        .doc(widget.roomId)
-                        .update({
-                      'isActive': false,
+                    await cosmos.updateOne(
+                      'audio_rooms',
+                      widget.roomId,
+                      {
+                        r'$set': {'isActive': false}
+                      },
+                    ).catchError((error) {
+                      debugPrint('Error updating room status: $error');
                     });
                   } else {
-                    // Mark that host has left
-                    await FirebaseFirestore.instance
-                        .collection('audio_rooms')
-                        .doc(widget.roomId)
-                        .update({
-                      'hostLeft': true,
+                    await cosmos.updateOne(
+                      'audio_rooms',
+                      widget.roomId,
+                      {
+                        r'$set': {'hostLeft': true}
+                      },
+                    ).catchError((error) {
+                      debugPrint('Error updating hostLeft status: $error');
                     });
                   }
                 }
@@ -565,8 +584,10 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                           activeTrackColor: Colors.blue,
                           inactiveTrackColor: Colors.grey[800],
                           thumbColor: Colors.blue,
-                          thumbShape: RoundSliderThumbShape(enabledThumbRadius: 8.0),
-                          overlayShape: RoundSliderOverlayShape(overlayRadius: 16.0),
+                          thumbShape:
+                              RoundSliderThumbShape(enabledThumbRadius: 8.0),
+                          overlayShape:
+                              RoundSliderOverlayShape(overlayRadius: 16.0),
                         ),
                         child: Slider(
                           value: _currentPosition.inSeconds.toDouble(),
@@ -578,7 +599,8 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                               ? (value) {
                                   // Allow host to seek
                                   setState(() {
-                                    _currentPosition = Duration(seconds: value.toInt());
+                                    _currentPosition =
+                                        Duration(seconds: value.toInt());
                                   });
                                 }
                               : null,
@@ -606,7 +628,9 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                       // Only host can control playback
                       IconButton(
                         icon: Icon(
-                          _isPlaying ? Icons.pause_circle_filled : Icons.play_circle_filled,
+                          _isPlaying
+                              ? Icons.pause_circle_filled
+                              : Icons.play_circle_filled,
                           size: 50,
                           color: Colors.blue,
                         ),
@@ -615,7 +639,9 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                     ] else ...[
                       // Listener sees playback status
                       Icon(
-                        _isPlaying ? Icons.pause_circle_filled : Icons.play_circle_filled,
+                        _isPlaying
+                            ? Icons.pause_circle_filled
+                            : Icons.play_circle_filled,
                         size: 50,
                         color: Colors.grey,
                       ),
@@ -633,12 +659,17 @@ class _AudioStreamViewState extends State<AudioStreamView> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 // Listener count
-                StreamBuilder<DocumentSnapshot>(
-                  stream: _roomStream,
+                FutureBuilder<Map<String, dynamic>?>(
+                  future: () async {
+                    final cosmos = CosmosRestService();
+                    final docs = await cosmos
+                        .find('audio_rooms', {'_id': widget.roomId});
+                    return docs.isNotEmpty ? docs.first : null;
+                  }(),
                   builder: (context, snapshot) {
-                    if (snapshot.hasData) {
-                      final data = snapshot.data!.data() as Map<String, dynamic>?;
-                      final viewerCount = data?['viewerCount'] ?? 0;
+                    if (snapshot.hasData && snapshot.data != null) {
+                      final data = snapshot.data!;
+                      final viewerCount = data['viewerCount'] ?? 0;
                       return Text(
                         "$viewerCount listeners",
                         style: TextStyle(fontSize: 16),
@@ -681,7 +712,8 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                     child: StreamBuilder<stream_video.CallState>(
                       stream: widget.audioCall.state.asStream(),
                       builder: (context, snapshot) {
-                        final callState = snapshot.data ?? widget.audioCall.state.value;
+                        final callState =
+                            snapshot.data ?? widget.audioCall.state.value;
 
                         final participants = callState.callParticipants
                             .where((p) => !p.name.contains('MusicBot'))
@@ -698,12 +730,15 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                             final isLocal = participant.sessionId ==
                                 callState.localParticipant?.sessionId;
                             final isSpeaking = participant.isSpeaking;
-                            final isAudioEnabled = participant.audioTrack?.muted == false;
-                            final hasAudioPermission = participant.audioTrack != null;
+                            final isAudioEnabled =
+                                participant.audioTrack?.muted == false;
+                            final hasAudioPermission =
+                                participant.audioTrack != null;
 
                             return ListTile(
                               leading: CircleAvatar(
-                                backgroundColor: isSpeaking ? Colors.green : Colors.grey,
+                                backgroundColor:
+                                    isSpeaking ? Colors.green : Colors.grey,
                                 child: Icon(
                                   Icons.person,
                                   color: Colors.white,
@@ -712,7 +747,9 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                               title: Text(
                                 "${participant.name ?? 'Anonymous'} ${isLocal ? '(You)' : ''}",
                                 style: TextStyle(
-                                  fontWeight: isLocal ? FontWeight.bold : FontWeight.normal,
+                                  fontWeight: isLocal
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
                                 ),
                               ),
                               subtitle: Text(
@@ -720,20 +757,28 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                                     ? "Speaking"
                                     : (isAudioEnabled
                                         ? "Mic on"
-                                        : (hasAudioPermission ? "Mic off" : "Mic off")),
+                                        : (hasAudioPermission
+                                            ? "Mic off"
+                                            : "Mic off")),
                                 style: TextStyle(
                                   color: isSpeaking
                                       ? Colors.green
                                       : (isAudioEnabled
                                           ? Colors.blue
-                                          : (hasAudioPermission ? Colors.grey : Colors.red)),
+                                          : (hasAudioPermission
+                                              ? Colors.grey
+                                              : Colors.red)),
                                 ),
                               ),
                               trailing: isLocal
                                   ? IconButton(
                                       icon: Icon(
-                                        isAudioEnabled ? Icons.mic : Icons.mic_off,
-                                        color: isAudioEnabled ? Colors.green : Colors.red,
+                                        isAudioEnabled
+                                            ? Icons.mic
+                                            : Icons.mic_off,
+                                        color: isAudioEnabled
+                                            ? Colors.green
+                                            : Colors.red,
                                       ),
                                       onPressed: _toggleMicrophone,
                                     )
@@ -752,4 +797,10 @@ class _AudioStreamViewState extends State<AudioStreamView> {
       ),
     );
   }
+}
+
+Future<List<Map<String, dynamic>>> _fetchActiveRooms() async {
+  final cosmos = CosmosRestService();
+  final rooms = await cosmos.find('audio_rooms', {'isActive': true});
+  return List<Map<String, dynamic>>.from(rooms);
 }

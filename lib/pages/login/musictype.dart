@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/login/singer.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class MusictypePage extends StatefulWidget {
   final String email;
   final String userId; // Add userId parameter
 
   const MusictypePage({
-    super.key, 
+    super.key,
     required this.email,
     required this.userId, // Add userId parameter
   });
@@ -42,25 +43,22 @@ class _MusictypePageState extends State<MusictypePage> {
 
   Future<void> _loadExistingPreferences() async {
     try {
-      DocumentSnapshot prefsDoc = await FirebaseFirestore.instance
-          .collection('preferences')
-          .doc(widget.userId)
-          .get();
-      
-      if (prefsDoc.exists) {
-        Map<String, dynamic> data = prefsDoc.data() as Map<String, dynamic>;
-        if (data.containsKey('selectedGenres')) {
-          List<dynamic> savedGenres = data['selectedGenres'];
-          setState(() {
-            selectedGenres = savedGenres
-                .map((genre) => genres.indexOf(genre.toString()))
-                .where((index) => index != -1)
-                .toList();
-          });
-        }
+      final cosmos = CosmosRestService(); // Use .env config
+      print(
+          '[DEBUG] Fetching preferences for id: \'${widget.userId}\' from preferences collection');
+      final prefs = await cosmos.find('preferences', {'id': widget.userId});
+      print('[DEBUG] Query result for preferences: ' + prefs.toString());
+      if (prefs.isNotEmpty && prefs.first.containsKey('selectedGenres')) {
+        List<dynamic> savedGenres = prefs.first['selectedGenres'];
+        setState(() {
+          selectedGenres = savedGenres
+              .map((genre) => genres.indexOf(genre.toString()))
+              .where((index) => index != -1)
+              .toList();
+        });
       }
     } catch (e) {
-      print('Error loading preferences: $e');
+      print('[DEBUG] Error loading preferences: $e');
     }
   }
 
@@ -71,18 +69,17 @@ class _MusictypePageState extends State<MusictypePage> {
       );
       return;
     }
-    
     try {
-      // Save preferences using userId instead of email as document ID
-      await FirebaseFirestore.instance
-          .collection('preferences')
-          .doc(widget.userId)
-          .set({
+      final cosmos = CosmosRestService();
+      print('[PREFERENCES] Saving preferences for id: ${widget.userId}');
+      final prefsData = {
+        'id': widget.userId,
         'selectedGenres': selectedGenres.map((index) => genres[index]).toList(),
-        'userId': widget.userId, // Store userId for reference
-        'email': widget.email, // Store email for backward compatibility
-      });
-
+        'email': widget.email,
+      };
+      // Always upsert (update or insert)
+      await cosmos.updateOne('preferences', widget.userId, prefsData);
+      print('[PREFERENCES] Save successful.');
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -93,7 +90,7 @@ class _MusictypePageState extends State<MusictypePage> {
         ),
       );
     } catch (e) {
-      print(e);
+      print('[PREFERENCES] Preferences save failed: $e');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("Preferences save failed: $e")),
       );
@@ -117,7 +114,6 @@ class _MusictypePageState extends State<MusictypePage> {
                     fontSize: 26,
                     fontWeight: FontWeight.w600),
               ),
-              
               SizedBox(height: 20),
               GridView.builder(
                 itemCount: genres.length,
@@ -170,10 +166,11 @@ class _MusictypePageState extends State<MusictypePage> {
               SizedBox(height: 20),
               Center(
                 child: ElevatedButton(
-                  onPressed: selectedGenres.length >= 5 ? _savePreferences : null,
+                  onPressed:
+                      selectedGenres.length >= 5 ? _savePreferences : null,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: selectedGenres.length >= 5 
-                        ? Color(0xFFE817BB) 
+                    backgroundColor: selectedGenres.length >= 5
+                        ? Color(0xFFE817BB)
                         : Colors.grey,
                     padding: EdgeInsets.symmetric(horizontal: 40, vertical: 12),
                     shape: RoundedRectangleBorder(

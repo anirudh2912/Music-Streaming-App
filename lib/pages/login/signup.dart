@@ -3,7 +3,6 @@ import 'package:websonix/pages/login/algorand_account_service.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:lottie/lottie.dart';
 import 'package:websonix/pages/homepage.dart';
 import 'package:websonix/pages/login/musictype.dart';
@@ -13,6 +12,8 @@ import 'package:websonix/services/stream_token_service.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import './profile.dart';
 import 'package:websonix/pages/tabs2.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class SignupPage extends StatefulWidget {
   const SignupPage({super.key});
@@ -28,37 +29,51 @@ class _SignupPageState extends State<SignupPage> {
   bool isLoginMode = false; // Start with signup mode
   bool isVerificationSent = false;
 
-  // Check if user profile exists
+  // Check if user profile exists using SQL query
   Future<bool> _checkProfileExists(String userId) async {
     try {
-      DocumentSnapshot userDoc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .get();
-      
-      if (userDoc.exists) {
-        Map<String, dynamic> userData = userDoc.data() as Map<String, dynamic>;
-        // Check if crucial profile fields exist and are not empty
-        return userData.containsKey('username') && 
-               userData['username'] != null && 
-               userData['username'].toString().isNotEmpty;
-      }
-      return false;
+      print('[LOGIN] Checking user profile for userId: $userId');
+      final cosmos = CosmosRestService(); // Use .env config
+      final query = 'SELECT * FROM c WHERE c.id = "$userId"';
+      print('[LOGIN] Cosmos SQL Query: $query');
+      final url =
+          '${cosmos.baseUrl}dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/users/docs';
+      final users = await cosmos.queryCosmos(
+        url: url,
+        method: 'POST',
+        body: {'query': query},
+      );
+      print('[LOGIN] User query result: $users');
+      final docs = users['Documents'] ?? [];
+      final user = docs.isNotEmpty ? docs.first : null;
+      print('[LOGIN] User profile found: ${user != null}');
+      if (user != null) print('[LOGIN] User profile data: $user');
+      return user != null;
     } catch (e) {
       print('Error checking profile: $e');
       return false;
     }
   }
 
-  // Check if preferences exist
+  // Check if preferences exist using SQL query
   Future<bool> _checkPreferencesExist(String userId) async {
     try {
-      DocumentSnapshot prefsDoc = await FirebaseFirestore.instance
-          .collection('preferences')
-          .doc(userId)
-          .get();
-      
-      return prefsDoc.exists;
+      print('[LOGIN] Checking preferences for userId: $userId');
+      final cosmos = CosmosRestService(); // Use .env config
+      final query = 'SELECT * FROM c WHERE c.id = "$userId"';
+      print('[LOGIN] Cosmos SQL Query: $query');
+      final url =
+          '${cosmos.baseUrl}dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/preferences/docs';
+      final prefs = await cosmos.queryCosmos(
+        url: url,
+        method: 'POST',
+        body: {'query': query},
+      );
+      print('[LOGIN] Preferences query result: $prefs');
+      final docs = prefs['Documents'] ?? [];
+      print('[LOGIN] Preferences found: ${docs.isNotEmpty}');
+      if (docs.isNotEmpty) print('[LOGIN] Preferences data: ${docs.first}');
+      return docs.isNotEmpty;
     } catch (e) {
       print('Error checking preferences: $e');
       return false;
@@ -66,12 +81,13 @@ class _SignupPageState extends State<SignupPage> {
   }
 
   // Navigate based on user completion status
-  Future<void> _navigateBasedOnUserStatus(String userId, String userEmail) async {
+  Future<void> _navigateBasedOnUserStatus(
+      String userId, String userEmail) async {
     bool hasProfile = await _checkProfileExists(userId);
     bool hasPreferences = await _checkPreferencesExist(userId);
 
     if (!hasProfile) {
-      // User needs to complete profile first
+      print('[LOGIN] Redirecting to ProfileScreen');
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
@@ -83,7 +99,7 @@ class _SignupPageState extends State<SignupPage> {
         ),
       );
     } else if (!hasPreferences) {
-      // User has profile but needs preferences
+      print('[LOGIN] Redirecting to MusictypePage');
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
@@ -94,7 +110,7 @@ class _SignupPageState extends State<SignupPage> {
         ),
       );
     } else {
-      // User has completed everything, go to main app
+      print('[LOGIN] Redirecting to TabsScreen (homepage)');
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (context) => TabsScreen()),
@@ -120,42 +136,48 @@ class _SignupPageState extends State<SignupPage> {
         email: email!,
         password: password!,
       );
-      
+
       // Get the user ID
       String userId = userCredential.user!.uid;
-      
+
       // Send confirmation email
       await userCredential.user?.sendEmailVerification();
 
-      // Create initial user document
-      await FirebaseFirestore.instance.collection('users').doc(userId).set({
-        'uid': userId,
-        'email': email,
-        'createdAt': DateTime.now(),
-        'profileImage': '',
-        'name': '',
-        'coins': 0,
-      });
-
-      await generateAndStoreAlgorandAccount(userId);
+      // Use Cosmos DB SQL query to check if user exists
+      final exists = await _checkProfileExists(userId);
+      if (!exists) {
+        final cosmos = CosmosRestService();
+        await cosmos.insertOne('users', {
+          'id': userId,
+          'uid': userId,
+          'email': email,
+          'createdAt': DateTime.now().toIso8601String(),
+          'profileImage': '',
+          'name': '',
+          'coins': 0,
+        });
+        await generateAndStoreAlgorandAccount(userId);
+      } else {
+        print('[LOGIN] User already exists in Cosmos DB, skipping insert.');
+      }
 
       // Show verification message
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text("Please check your email and verify your account before logging in"),
+          content: Text(
+              "Please check your email and verify your account before logging in"),
           duration: Duration(seconds: 5),
         ),
       );
-      
+
       // Set verification sent flag
       setState(() {
         isVerificationSent = true;
         isLoginMode = true; // Switch to login mode
       });
-      
+
       // Sign out to force verification
       await _auth.signOut();
-      
     } catch (e) {
       print(e);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -181,28 +203,28 @@ class _SignupPageState extends State<SignupPage> {
         email: email!,
         password: password!,
       );
-      
+
       // Check if email is verified
       firebase_auth.User? user = userCredential.user;
       if (user != null && !user.emailVerified) {
         // Sign out the user since they shouldn't be logged in yet
         await _auth.signOut();
-        
+
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text("Please verify your email before logging in. Check your inbox for a verification link."),
+          content: Text(
+              "Please verify your email before logging in. Check your inbox for a verification link."),
           duration: Duration(seconds: 5),
         ));
         return;
       }
-      
+
       String userId = user!.uid;
-      
+
       // Authenticate with Stream Video
       await _authenticateWithStream();
-      
+
       // Navigate based on user completion status
       await _navigateBasedOnUserStatus(userId, email!);
-      
     } catch (e) {
       print(e);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -218,39 +240,41 @@ class _SignupPageState extends State<SignupPage> {
       );
       return;
     }
-    
+
     try {
       // Get users with this email
       var methods = await _auth.fetchSignInMethodsForEmail(email!);
-      
+
       if (methods.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text("No account found with this email")),
         );
         return;
       }
-      
+
       // Need to sign in first to get user object
       if (password == null || password!.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Please enter your password to resend verification")),
+          SnackBar(
+              content:
+                  Text("Please enter your password to resend verification")),
         );
         return;
       }
-      
+
       // Try to sign in first to get user object
-      firebase_auth.UserCredential userCredential = 
+      firebase_auth.UserCredential userCredential =
           await _auth.signInWithEmailAndPassword(
         email: email!,
         password: password!,
       );
-      
+
       await userCredential.user?.sendEmailVerification();
-      
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("Verification email sent to $email")),
       );
-      
+
       // Sign out again since they shouldn't be logged in yet
       await _auth.signOut();
     } catch (e) {
@@ -267,7 +291,7 @@ class _SignupPageState extends State<SignupPage> {
         // User canceled the Google Sign In
         return;
       }
-      
+
       final GoogleSignInAuthentication googleAuth =
           await googleUser.authentication;
 
@@ -280,41 +304,36 @@ class _SignupPageState extends State<SignupPage> {
       // Sign in with the credential
       final userCredential = await _auth.signInWithCredential(credential);
       final user = userCredential.user;
-      
+
       if (user == null) {
         throw Exception("Failed to sign in with Google");
       }
-      
+
       String userId = user.uid;
       String userEmail = user.email ?? '';
-      
-      // Check if user exists in Firestore
-      bool isNewUser = false;
-      DocumentSnapshot userDoc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .get();
-          
-      if (!userDoc.exists) {
-        isNewUser = true;
-        // Create user document with Google profile data
-        await FirebaseFirestore.instance.collection('users').doc(userId).set({
+      // Use Cosmos DB SQL query to check if user exists
+      final exists = await _checkProfileExists(userId);
+      if (!exists) {
+        final cosmos = CosmosRestService();
+        await cosmos.insertOne('users', {
+          'id': userId, // Set both id and uid to the Firebase UID
           'uid': userId,
           'email': userEmail,
-          'createdAt': DateTime.now(),
+          'createdAt': DateTime.now().toIso8601String(),
           'profileImage': user.photoURL ?? '',
           'name': user.displayName ?? '',
           'coins': 0,
         });
         await generateAndStoreAlgorandAccount(userId);
+      } else {
+        print('[LOGIN] User already exists in Cosmos DB, skipping insert.');
       }
 
       // Authenticate with Stream Video
       await _authenticateWithStream();
-      
+
       // Navigate based on user completion status
       await _navigateBasedOnUserStatus(userId, userEmail);
-      
     } catch (e) {
       print(e);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -324,51 +343,51 @@ class _SignupPageState extends State<SignupPage> {
   }
 
   Widget _buildResendVerificationButton() {
-  return TextButton(
-    onPressed: () async {
-      if (email == null || email!.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Please enter your email address")),
-        );
-        return;
-      }
-      
-      try {
-        // Try to sign in first to get user object
-        firebase_auth.UserCredential userCredential = 
-            await _auth.signInWithEmailAndPassword(
-          email: email!,
-          password: password ?? '', // Password is needed for signing in
-        );
-        
-        await userCredential.user?.sendEmailVerification();
-        
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Verification email sent to $email")),
-        );
-        
-        // Sign out again since they shouldn't be logged in yet
-        await _auth.signOut();
-      } catch (e) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Could not send verification email: $e")),
-        );
-      }
-    },
-    child: Text(
-      "Resend verification email",
-      style: TextStyle(
-        color: Colors.blue,
-        fontSize: MediaQuery.of(context).size.width * 0.035,
+    return TextButton(
+      onPressed: () async {
+        if (email == null || email!.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text("Please enter your email address")),
+          );
+          return;
+        }
+
+        try {
+          // Try to sign in first to get user object
+          firebase_auth.UserCredential userCredential =
+              await _auth.signInWithEmailAndPassword(
+            email: email!,
+            password: password ?? '', // Password is needed for signing in
+          );
+
+          await userCredential.user?.sendEmailVerification();
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text("Verification email sent to $email")),
+          );
+
+          // Sign out again since they shouldn't be logged in yet
+          await _auth.signOut();
+        } catch (e) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text("Could not send verification email: $e")),
+          );
+        }
+      },
+      child: Text(
+        "Resend verification email",
+        style: TextStyle(
+          color: Colors.blue,
+          fontSize: MediaQuery.of(context).size.width * 0.035,
+        ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   Future<void> _authenticateWithStream() async {
     final user = firebase_auth.FirebaseAuth.instance.currentUser;
     if (user == null) return;
-    
+
     String userId = user.uid;
     String userName = user.displayName ?? 'Test User';
 
@@ -434,7 +453,7 @@ class _SignupPageState extends State<SignupPage> {
                     fontSize: screenWidth * 0.055),
               ),
               SizedBox(height: screenHeight * 0.045),
-              
+
               // Show verification message if just signed up
               if (isVerificationSent && isLoginMode)
                 Container(
@@ -450,7 +469,7 @@ class _SignupPageState extends State<SignupPage> {
                     textAlign: TextAlign.center,
                   ),
                 ),
-              
+
               Container(
                 width: screenWidth * 0.9,
                 decoration: BoxDecoration(
@@ -496,7 +515,6 @@ class _SignupPageState extends State<SignupPage> {
                 ),
               ),
               SizedBox(height: screenHeight * 0.03),
-              
 
               // Primary Action Button (Login/Signup)
               GestureDetector(
@@ -526,9 +544,8 @@ class _SignupPageState extends State<SignupPage> {
               ),
 
               SizedBox(height: screenHeight * 0.02),
-              
+
               if (isLoginMode) _buildResendVerificationButton(),
-          
 
               // Google Sign-in Button
               GestureDetector(

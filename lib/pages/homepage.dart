@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:websonix/pages/liked_songs_screen.dart';
 import '../pages/artist_details.dart';
 import 'package:provider/provider.dart';
@@ -17,6 +16,14 @@ class Homepage extends StatefulWidget {
 }
 
 class _HomepageState extends State<Homepage> {
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      Provider.of<NftProvider>(context, listen: false).fetchNfts();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -50,57 +57,50 @@ class _HomepageState extends State<Homepage> {
                           final user = FirebaseAuth.instance.currentUser;
                           if (user != null) {
                             try {
-                              final userPlaylists = await FirebaseFirestore
-                                  .instance
-                                  .collection('playlists')
-                                  .where('createdBy', isEqualTo: user.email)
-                                  .get();
-
-                              if (userPlaylists.docs.isEmpty) {
-                                final websonixPlaylist = await FirebaseFirestore
-                                    .instance
-                                    .collection('playlists')
-                                    .where('name', isEqualTo: 'Websonix')
-                                    .get()
-                                    .then((snapshot) => snapshot.docs.first);
-
-                                print(
-                                    'Using Websonix playlist: ${websonixPlaylist['name']} (ID: ${websonixPlaylist.id})');
-
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => PlaylistDetail(
-                                      playlist: {
-                                        'id': websonixPlaylist.id,
-                                        'name': websonixPlaylist['name'] ??
-                                            'Websonix Playlist',
-                                        'image': 'lib/assets/chaleya.png',
-                                        'songs':
-                                            websonixPlaylist['songs'] ?? [],
-                                      },
-                                    ),
-                                  ),
-                                );
-                              } else {
-                                final playlist = userPlaylists.docs.first;
-                                print(
-                                    'Using user playlist: ${playlist['name']} (ID: ${playlist.id})');
-
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => PlaylistDetail(
-                                      playlist: {
-                                        'id': playlist.id,
-                                        'name': playlist['name'],
-                                        'image': 'lib/assets/chaleya.png',
-                                        'songs': playlist['songs'] ?? [],
-                                      },
-                                    ),
-                                  ),
-                                );
-                              }
+                              // Removed CosmosDbService.connect();
+                              // Removed final playlistsColl = CosmosDbService.db.collection('playlists');
+                              // Removed final userPlaylists = await playlistsColl
+                              //     .find({'createdBy': user.email}).toList();
+                              // Removed if (userPlaylists.isEmpty) {
+                              // Removed final websonixPlaylist = await playlistsColl
+                              //     .findOne({'name': 'Websonix'});
+                              // Removed if (websonixPlaylist != null) {
+                              // Removed print(
+                              //     'Using Websonix playlist: ${websonixPlaylist['name']} (ID: ${websonixPlaylist['_id']})');
+                              // Removed Navigator.push(
+                              //   context,
+                              //   MaterialPageRoute(
+                              //     builder: (context) => PlaylistDetail(
+                              //       playlist: {
+                              //         'id': websonixPlaylist['_id'],
+                              //         'name': websonixPlaylist['name'] ??
+                              //             'Websonix Playlist',
+                              //         'image': 'lib/assets/chaleya.png',
+                              //         'songs':
+                              //             websonixPlaylist['songs'] ?? [],
+                              //       },
+                              //     ),
+                              //   ),
+                              // );
+                              // }
+                              // } else {
+                              // Removed final playlist = userPlaylists.first;
+                              // Removed print(
+                              //     'Using user playlist: ${playlist['name']} (ID: ${playlist['_id']})');
+                              // Removed Navigator.push(
+                              //   context,
+                              //   MaterialPageRoute(
+                              //     builder: (context) => PlaylistDetail(
+                              //       playlist: {
+                              //         'id': playlist['_id'],
+                              //         'name': playlist['name'],
+                              //         'image': 'lib/assets/chaleya.png',
+                              //         'songs': playlist['songs'] ?? [],
+                              //       },
+                              //     ),
+                              //   ),
+                              // );
+                              // }
                             } catch (e) {
                               print('Error loading playlist: $e');
                               ScaffoldMessenger.of(context).showSnackBar(
@@ -230,6 +230,8 @@ class _HomepageState extends State<Homepage> {
                         return const Center(child: CircularProgressIndicator());
                       }
                       final nfts = nftProvider.nfts;
+                      print('NFTs in provider: ' +
+                          nfts.toString()); // Debug print
                       if (nfts.isEmpty) {
                         return const Center(child: Text('No NFTs found'));
                       }
@@ -418,14 +420,12 @@ class HorizontalMusicSection extends StatelessWidget {
   final String title;
   final String collection;
   final int limit;
-  final Query? customQuery;
 
   const HorizontalMusicSection({
     super.key,
     required this.title,
     this.collection = 'nfts',
     this.limit = 10,
-    this.customQuery,
   });
 
   @override
@@ -444,26 +444,22 @@ class HorizontalMusicSection extends StatelessWidget {
         const SizedBox(height: 10),
         SizedBox(
           height: 200,
-          child: StreamBuilder<QuerySnapshot>(
-            stream: customQuery != null
-                ? customQuery!.snapshots()
-                : FirebaseFirestore.instance
-                    .collection(collection)
-                    .limit(limit)
-                    .snapshots(),
-            builder: (context, snapshot) {
-              if (snapshot.hasError) {
-                return const Center(child: Text('Something went wrong'));
-              }
-              if (snapshot.connectionState == ConnectionState.waiting) {
+          child: Consumer2<NftProvider, ArtistProvider>(
+            builder: (context, nftProvider, artistProvider, _) {
+              final docs = nftProvider.nfts.take(limit).toList();
+              if (nftProvider.isLoading && !nftProvider.hasLoaded) {
+                nftProvider.fetchNfts();
                 return const Center(child: CircularProgressIndicator());
               }
-              final docs = snapshot.data?.docs ?? [];
+              if (docs.isEmpty) {
+                return const Center(child: Text('No NFTs found'));
+              }
               return ListView.builder(
                 scrollDirection: Axis.horizontal,
                 itemCount: docs.length,
                 itemBuilder: (context, index) {
-                  return _buildNFTCardHorizontal(context, docs[index]);
+                  return _buildNFTCardHorizontal(
+                      context, docs[index], artistProvider);
                 },
               );
             },
@@ -474,10 +470,9 @@ class HorizontalMusicSection extends StatelessWidget {
     );
   }
 
-  Widget _buildNFTCardHorizontal(BuildContext context, DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+  Widget _buildNFTCardHorizontal(BuildContext context,
+      Map<String, dynamic> data, ArtistProvider artistProvider) {
     final metadata = data['metadata'] as Map<String, dynamic>;
-
     String imageUrl = metadata['image'] ?? '';
     String musicFileUrl = data['musicFileUrl'] ?? '';
     String songName = metadata['name'] ?? 'Unknown';
@@ -487,131 +482,101 @@ class HorizontalMusicSection extends StatelessWidget {
       imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
     }
 
-    return FutureBuilder<DocumentSnapshot>(
-      future: FirebaseFirestore.instance
-          .collection('artists')
-          .where('username', isEqualTo: username)
-          .get()
-          .then((snapshot) => snapshot.docs.first),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return Container(
-            width: 140,
-            height: 200,
-            child: Center(child: CircularProgressIndicator()),
-          );
-        }
-        if (snapshot.hasError || !snapshot.hasData) {
-          return Container(
-            width: 140,
-            height: 200,
-            child: Center(child: Text('Error loading artist')),
-          );
-        }
+    final artistDataWithId = artistProvider.getArtistByUsername(username) ?? {};
+    String stageName = artistDataWithId['stageName'] ?? username;
 
-        final artistData = snapshot.data!.data() as Map<String, dynamic>;
-        final doc = snapshot.data!;
-        final artistDataWithId = {
-          ...artistData,
-          'id': doc.id,
-        };
-        String stageName = artistDataWithId['stageName'] ?? 'Unknown Artist';
-
-        return GestureDetector(
-          onTap: () {
-            context.read<MusicPlayerProvider>().playSong(
-                  songName,
-                  stageName,
-                  imageUrl,
-                  musicFileUrl,
-                );
-          },
-          child: Container(
-            width: 140,
-            margin: const EdgeInsets.only(right: 16),
-            decoration: BoxDecoration(
-              color: const Color(0xFF251440),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.2),
-                  blurRadius: 6,
-                  offset: const Offset(0, 3),
-                ),
-              ],
+    return GestureDetector(
+      onTap: () {
+        context.read<MusicPlayerProvider>().playSong(
+              songName,
+              stageName,
+              imageUrl,
+              musicFileUrl,
+            );
+      },
+      child: Container(
+        width: 140,
+        margin: const EdgeInsets.only(right: 16),
+        decoration: BoxDecoration(
+          color: const Color(0xFF251440),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.2),
+              blurRadius: 6,
+              offset: const Offset(0, 3),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ClipRRect(
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(16),
-                    topRight: Radius.circular(16),
-                  ),
-                  child: Image.network(
-                    imageUrl,
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(16),
+                topRight: Radius.circular(16),
+              ),
+              child: Image.network(
+                imageUrl,
+                width: 140,
+                height: 140,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) {
+                  return Container(
                     width: 140,
                     height: 140,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) {
-                      return Container(
-                        width: 140,
-                        height: 140,
-                        color: Colors.grey,
-                        child: const Icon(Icons.error),
+                    color: Colors.grey,
+                    child: const Icon(Icons.error),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    songName,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 16,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                  ),
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => ArtistDetails(
+                            artistName: stageName,
+                            artistImage: artistDataWithId['profilePicture'] ??
+                                'default_image_url',
+                            artistData: artistDataWithId,
+                          ),
+                        ),
                       );
                     },
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        songName,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 16,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
+                    child: Text(
+                      stageName,
+                      style: const TextStyle(
+                        color: Color(0xFF706687),
+                        fontSize: 14,
                       ),
-                      GestureDetector(
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => ArtistDetails(
-                                artistName: stageName,
-                                artistImage:
-                                    artistDataWithId['profilePicture'] ??
-                                        'default_image_url',
-                                artistData: artistDataWithId,
-                              ),
-                            ),
-                          );
-                        },
-                        child: Text(
-                          stageName,
-                          style: const TextStyle(
-                            color: Color(0xFF706687),
-                            fontSize: 14,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
-                        ),
-                      ),
-                    ],
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        );
-      },
+          ],
+        ),
+      ),
     );
   }
 }

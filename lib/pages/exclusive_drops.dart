@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 import 'package:websonix/pages/exclusive_drops/unlock_exclusive_drops_screen.dart';
 import 'package:websonix/providers/music_player_provider.dart';
 import 'package:provider/provider.dart';
@@ -99,24 +99,21 @@ class ExclusiveDrops extends StatelessWidget {
                   // Grid for trending drops
                   SizedBox(
                     height: 360, // Set a fixed height to prevent overflow
-                    child: StreamBuilder<QuerySnapshot>(
-                      stream: FirebaseFirestore.instance
-                          .collection('nfts')
-                          .snapshots(),
+                    child: FutureBuilder<List<Map<String, dynamic>>>(
+                      future: _fetchNFTs(),
                       builder: (context, snapshot) {
                         if (snapshot.hasError) {
-                          print('Error fetching data: ${snapshot.error}');
+                          print('Error fetching data:  [${snapshot.error}');
                           return const Center(
                               child: Text('Something went wrong'));
                         }
-                        if (snapshot.connectionState ==
-                            ConnectionState.waiting) {
+                        if (!snapshot.hasData) {
                           return const Center(
                               child: CircularProgressIndicator());
                         }
 
-                        final docs = snapshot.data?.docs ?? [];
-                        print('Fetched ${docs.length} documents');
+                        final docs = snapshot.data ?? [];
+                        print('Fetched  [${docs.length}] documents');
 
                         if (docs.isEmpty) {
                           return const Center(
@@ -133,8 +130,7 @@ class ExclusiveDrops extends StatelessWidget {
                           ),
                           itemCount: docs.length,
                           itemBuilder: (context, index) {
-                            final data =
-                                docs[index].data() as Map<String, dynamic>;
+                            final data = docs[index];
                             String imagePath = data['metadata']['image'] ??
                                 'lib/assets/default_image.png'; // Fetch image from metadata
                             final name = data['metadata']['name'] ??
@@ -404,27 +400,17 @@ class ExclusiveDrops extends StatelessWidget {
         throw Exception("User not authenticated");
       }
 
-      final userDoc =
-          FirebaseFirestore.instance.collection('users').doc(user.uid);
+      final cosmosService = CosmosRestService();
+      final users = await cosmosService.find('users', {'uid': user.uid});
+      final userDoc = users.isNotEmpty ? users.first : null;
+      int currentCoins = userDoc?['exclusive_coins'] ?? 0;
 
-      // Using a transaction for more reliable updates
-      await FirebaseFirestore.instance.runTransaction((transaction) async {
-        DocumentSnapshot snapshot = await transaction.get(userDoc);
+      if (currentCoins <= 0) {
+        throw Exception("Insufficient coins");
+      }
 
-        if (!snapshot.exists) {
-          throw Exception("User document does not exist");
-        }
-
-        // Cast the data to Map<String, dynamic>
-        Map<String, dynamic> userData = snapshot.data() as Map<String, dynamic>;
-        int currentCoins = userData['exclusive_coins'] ?? 0;
-
-        if (currentCoins <= 0) {
-          throw Exception("Insufficient coins");
-        }
-
-        transaction.update(userDoc, {'exclusive_coins': currentCoins - 1});
-      });
+      await cosmosService
+          .updateOne('users', user.uid, {'exclusive_coins': currentCoins - 1});
 
       print("Coin deducted successfully");
     } catch (e) {
@@ -438,10 +424,10 @@ class ExclusiveDrops extends StatelessWidget {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
-    final userDoc =
-        FirebaseFirestore.instance.collection('users').doc(user.uid);
-    final userData = await userDoc.get();
-    int exclusiveCoins = userData.data()?['exclusive_coins'] ?? 0;
+    final cosmosService = CosmosRestService();
+    final users = await cosmosService.find('users', {'uid': user.uid});
+    final userDoc = users.isNotEmpty ? users.first : null;
+    int exclusiveCoins = userDoc?['exclusive_coins'] ?? 0;
 
     if (exclusiveCoins <= 0) {
       // Show dialog to buy more coins
@@ -536,6 +522,12 @@ class ExclusiveDrops extends StatelessWidget {
       }
     }
   }
+
+  Future<List<Map<String, dynamic>>> _fetchNFTs() async {
+    final cosmosService = CosmosRestService();
+    final nfts = await cosmosService.find('nfts');
+    return nfts;
+  }
 }
 
 class TrendingCard extends StatefulWidget {
@@ -566,35 +558,35 @@ class _TrendingCardState extends State<TrendingCard> {
   Timer? _timer;
   AudioPlayer _audioPlayer = AudioPlayer();
 
-void _startPreview() async {
-  setState(() {
-    _showCountdown = true;
-    _countdown = 10;
-  });
-
-  // Play the song from the musicFileUrl using UrlSource
-  await _audioPlayer.play(UrlSource(widget.musicFileUrl)); // Use UrlSource
-
-  // Stop the song after 10 seconds
-  Future.delayed(const Duration(seconds: 10), () {
-    _audioPlayer.stop(); // Stop the song
+  void _startPreview() async {
     setState(() {
-      _showCountdown = false; // Hide the countdown
+      _showCountdown = true;
+      _countdown = 10;
     });
-  });
 
-  _timer?.cancel();
-  _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-    setState(() {
-      if (_countdown > 0) {
-        _countdown--;
-      } else {
-        _showCountdown = false;
-        timer.cancel();
-      }
+    // Play the song from the musicFileUrl using UrlSource
+    await _audioPlayer.play(UrlSource(widget.musicFileUrl)); // Use UrlSource
+
+    // Stop the song after 10 seconds
+    Future.delayed(const Duration(seconds: 10), () {
+      _audioPlayer.stop(); // Stop the song
+      setState(() {
+        _showCountdown = false; // Hide the countdown
+      });
     });
-  });
-}
+
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      setState(() {
+        if (_countdown > 0) {
+          _countdown--;
+        } else {
+          _showCountdown = false;
+          timer.cancel();
+        }
+      });
+    });
+  }
 
   void _showBuyMoreCoinsDialog(BuildContext context) {
     showDialog(

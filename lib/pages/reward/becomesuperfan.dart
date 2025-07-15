@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/components/customdrawer.dart';
 import 'package:websonix/pages/buy_superfan/superfandescription.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 
 class BecomesuperfanPage extends StatefulWidget {
   const BecomesuperfanPage({super.key});
@@ -16,7 +16,14 @@ class _BecomesuperfanPageState extends State<BecomesuperfanPage> {
 
   // Example artist usernames for demo; replace with your real data source
   final List<String> artistUsernames = [
-    'varunpadha', 'salena_artist', 'arijit', 'taylor', 'travis', 'kendrick', 'benny', 'pritam'
+    'varunpadha',
+    'salena_artist',
+    'arijit',
+    'taylor',
+    'travis',
+    'kendrick',
+    'benny',
+    'pritam'
   ];
 
   void selectArtist(int index) {
@@ -29,24 +36,27 @@ class _BecomesuperfanPageState extends State<BecomesuperfanPage> {
     if (selectedArtistIndex != null) {
       String artistId = artistUsernames[selectedArtistIndex!];
       try {
-        // Fetch artist data from Firestore
-        final query = await FirebaseFirestore.instance
-            .collection('artists')
-            .where('username', isEqualTo: artistId)
-            .get();
-        if (query.docs.isNotEmpty) {
-          final artistData = query.docs.first.data();
-      Navigator.push(
-        context,
-        MaterialPageRoute(
+        // Fetch artist data from CosmosRestService
+        final cosmos = CosmosRestService();
+        final artistData = await cosmos.queryCosmos(
+          url: '/artists?username=${Uri.encodeComponent(artistId)}',
+          method: 'GET',
+        );
+        final artist = (artistData is List && artistData.isNotEmpty)
+            ? artistData.first
+            : artistData;
+        if (artist != null) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
               builder: (context) => SuperfandescriptionPage(
-                image: artistData['profilePicture'] ?? 'lib/assets/singer.jpeg',
-                artistName: artistData['stageName'] ?? artistId,
+                image: artist['profilePicture'] ?? 'lib/assets/singer.jpeg',
+                artistName: artist['stageName'] ?? artistId,
                 artistId: artistId,
-                artistData: artistData,
+                artistData: artist,
               ),
-        ),
-      );
+            ),
+          );
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -163,7 +173,9 @@ class _BecomesuperfanPageState extends State<BecomesuperfanPage> {
                     fontWeight: FontWeight.bold,
                     color: Colors.white),
               ),
-              SizedBox(height: 10,),
+              SizedBox(
+                height: 10,
+              ),
               Padding(
                 padding: EdgeInsets.all(8),
                 child: Column(
@@ -204,8 +216,8 @@ class _BecomesuperfanPageState extends State<BecomesuperfanPage> {
                                             : null,
                                         child: CircleAvatar(
                                           radius: isSelected ? 47 : 50,
-                                          backgroundImage:
-                                              AssetImage('lib/assets/singer.jpeg'),
+                                          backgroundImage: AssetImage(
+                                              'lib/assets/singer.jpeg'),
                                         ),
                                       ),
                                       SizedBox(height: 5),
@@ -272,8 +284,8 @@ class _BecomesuperfanPageState extends State<BecomesuperfanPage> {
                                 ),
                                 Text(
                                   'Artist',
-                                  style:
-                                      TextStyle(color: Colors.grey, fontSize: 10),
+                                  style: TextStyle(
+                                      color: Colors.grey, fontSize: 10),
                                 ),
                               ],
                             ),
