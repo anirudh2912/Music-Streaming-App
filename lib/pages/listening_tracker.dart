@@ -108,6 +108,8 @@ class ListeningTracker {
         await _cosmosService.updateOne('coins', userEmail, {
           'coins': (doc['coins'] ?? 0) + coinsToAward,
           'lastUpdated': DateTime.now(),
+        }, extraHeaders: {
+          'x-ms-documentdb-partitionkey': '["$userEmail"]'
         });
       } else {
         await _cosmosService.insertOne('coins', {
@@ -162,7 +164,8 @@ class ListeningTracker {
       userData['artists.$username'] =
           (userData['artists.$username'] ?? 0) + seconds;
       userData['lastActivity'] = timestamp;
-      await _cosmosService.updateOne('userListeningStats', userEmail, userData);
+      await _cosmosService.updateOne('userListeningStats', userEmail, userData,
+          extraHeaders: {'x-ms-documentdb-partitionkey': '["$userEmail"]'});
 
       // Song stats
       final songDoc = await _cosmosService.findOne('songStats', songId);
@@ -175,7 +178,8 @@ class ListeningTracker {
       if (playCountUpdate) {
         songData['playCount'] = (songData['playCount'] ?? 0) + 1;
       }
-      await _cosmosService.updateOne('songStats', songId, songData);
+      await _cosmosService.updateOne('songStats', songId, songData,
+          extraHeaders: {'x-ms-documentdb-partitionkey': '["$songId"]'});
 
       // Artist-song stats
       final artistSongId = '$username-$songId';

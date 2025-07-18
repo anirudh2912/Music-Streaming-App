@@ -71,8 +71,9 @@ class OnlineStatusService {
     try {
       final cosmos = CosmosRestService();
       await cosmos.updateOne('users', _currentUserId!, {
-        'online': isOnline,
-        'lastSeen': DateTime.now().toIso8601String(),
+        'lastLogin': DateTime.now().toIso8601String(),
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["$_currentUserId"]'
       });
     } catch (e) {
       print('Error setting online status: $e');
@@ -572,8 +573,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 // Custom token service
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Load environment variables from .env file
-  await dotenv.load(fileName: ".env");
+  await dotenv.load();
+  print(
+      'COSMOSDB_BASE_URL:  [32m${dotenv.env['COSMOSDB_BASE_URL']} [0m'); // Debug print
   await Firebase.initializeApp(
     name: "WebSoniX-ji",
     options: DefaultFirebaseOptions.currentPlatform,

@@ -151,6 +151,14 @@ class _JamRoomScreenState extends State<JamRoomScreen> {
           'createdAt': DateTime.now().toIso8601String(),
           'active': true,
         };
+        // Build the full CosmosDB URL even if baseUrl is just the account name
+        String baseUrl = cosmos.baseUrl;
+        if (!baseUrl.startsWith('http')) {
+          baseUrl = 'https://' +
+              baseUrl.replaceAll(RegExp(r'^https?://'), '') +
+              '.documents.azure.com:443/';
+        }
+        // Use baseUrl for any CosmosDB document access below
         final insertResult = await cosmos.insertOne('jam_rooms', roomDoc);
         roomId = insertResult['insertedId']?.toString() ?? '';
       }

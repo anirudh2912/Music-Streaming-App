@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:websonix/providers/music_player_provider.dart';
 import 'package:websonix/providers/liked_songs_provider.dart';
 import 'package:websonix/providers/artist_provider.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class LikedSongsScreen extends StatelessWidget {
   const LikedSongsScreen({super.key});
@@ -68,9 +69,12 @@ class LikedSongsScreen extends StatelessWidget {
                               CircularProgressIndicator(color: Colors.white));
                     }
                     if (snapshot.hasError || !snapshot.hasData) {
+                      print('Error loading liked songs: \\${snapshot.error}');
                       return Center(
-                          child: Text('Error loading liked songs',
-                              style: TextStyle(color: Colors.white)));
+                          child: Text(
+                            'Error loading liked songs: \\${snapshot.error ?? 'Unknown error'}',
+                            style: TextStyle(color: Colors.white),
+                          ));
                     }
                     final docs = snapshot.data!;
                     return ListView.builder(
@@ -89,10 +93,19 @@ class LikedSongsScreen extends StatelessWidget {
       List<String> songIds) async {
     if (songIds.isEmpty) return [];
     final cosmosService = CosmosRestService();
-    final docs = await cosmosService.find('nfts', {
-      '_id': {'\$in': songIds}
-    });
-    return docs;
+    // CosmosDB SQL IN clause for id and _id
+    final inClause =
+        songIds.map((id) => "'${id.replaceAll("'", "''")}'").join(', ');
+    final sql =
+        "SELECT * FROM c WHERE c.id IN ($inClause) OR c._id IN ($inClause)";
+    final url = '${cosmosService.baseUrl}/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/nfts/docs';
+final docs = await cosmosService.queryCosmos(
+  url: url,
+  method: 'POST',
+  body: {'query': sql, 'parameters': []},
+);
+    return (docs['Documents'] ?? docs['documents'] ?? [])
+        .cast<Map<String, dynamic>>();
   }
 
   Widget _buildSongListTile(BuildContext context, Map<String, dynamic> data) {

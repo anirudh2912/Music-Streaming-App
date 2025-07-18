@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 import '../components/premium_button_appbar.dart';
@@ -8,6 +9,8 @@ import '../components/music_player_bar.dart';
 import '../services/artist_stats_service.dart';
 import 'package:websonix/providers/playlist_provider.dart';
 import '../services/cosmos_rest_service.dart';
+import 'package:websonix/providers/nft_provider.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class AddSongsToPlaylist extends StatefulWidget {
   final String playlistName;
@@ -21,16 +24,20 @@ class AddSongsToPlaylist extends StatefulWidget {
 }
 
 class _AddSongsToPlaylistState extends State<AddSongsToPlaylist> {
-  List<Map<String, String>> songs = [
-    {"title": "On My Way", "artist": "Alan Walker, Sabrina Carpenter, Farruko"},
-    {"title": "On My Way", "artist": "Alan Walker, Sabrina Carpenter, Farruko"},
-    {"title": "On My Way", "artist": "Alan Walker, Sabrina Carpenter, Farruko"},
-    {"title": "On My Way", "artist": "Alan Walker, Sabrina Carpenter, Farruko"},
-    {"title": "On My Way", "artist": "Alan Walker, Sabrina Carpenter, Farruko"},
-  ];
   Set<int> addedSongs = {};
   bool showTopNotification = false;
   bool playlistCreated = false;
+
+  // Helper to get selected song IDs
+  List<String> getSelectedSongIds(List<Map<String, dynamic>> allNfts) {
+    return addedSongs
+        .map((index) {
+          final nft = allNfts[index];
+          return nft['id']?.toString() ?? nft['_id']?.toString() ?? '';
+        })
+        .where((id) => id.isNotEmpty)
+        .toList();
+  }
 
   void _showTopNotification() {
     setState(() {
@@ -44,17 +51,10 @@ class _AddSongsToPlaylistState extends State<AddSongsToPlaylist> {
     });
   }
 
-  Future<List<Map<String, dynamic>>> _fetchAllSongs() async {
-    final cosmos = CosmosRestService();
-    final docs = await cosmos.queryCosmos(
-      url: '/nfts',
-      method: 'GET',
-    );
-    return List<Map<String, dynamic>>.from(docs);
-  }
-
   @override
   Widget build(BuildContext context) {
+    final nftProvider = Provider.of<NftProvider>(context);
+    final allNfts = nftProvider.nfts;
     return Scaffold(
       backgroundColor: Color(0xFF140A20),
       body: Stack(
@@ -146,117 +146,107 @@ class _AddSongsToPlaylistState extends State<AddSongsToPlaylist> {
                   ),
                 ),
                 Expanded(
-                  child: FutureBuilder<List<Map<String, dynamic>>>(
-                    future: _fetchAllSongs(),
-                    builder: (context, snapshot) {
-                      if (!snapshot.hasData) {
-                        return Center(child: CircularProgressIndicator());
+                  child: ListView.builder(
+                    itemCount: allNfts.length,
+                    itemBuilder: (context, index) {
+                      final data = allNfts[index];
+                      final metadata =
+                          data['metadata'] as Map<String, dynamic>?;
+                      final songTitle = metadata?['name'] ?? 'Unknown Song';
+                      final artist = data['username'] ?? 'Unknown Artist';
+                      String imageUrl = metadata?['image'] ?? '';
+                      if (imageUrl.startsWith('ipfs://')) {
+                        imageUrl = imageUrl.replaceFirst(
+                            'ipfs://', 'https://ipfs.io/ipfs/');
                       }
-                      final songs = snapshot.data!;
-                      return ListView.builder(
-                        itemCount: songs.length,
-                        itemBuilder: (context, index) {
-                          final data = songs[index];
-                          final metadata =
-                              data['metadata'] as Map<String, dynamic>?;
-                          final songTitle = metadata?['name'] ?? 'Unknown Song';
-                          final artist = data['username'] ?? 'Unknown Artist';
-                          String imageUrl = metadata?['image'] ?? '';
-                          if (imageUrl.startsWith('ipfs://')) {
-                            imageUrl = imageUrl.replaceFirst(
-                                'ipfs://', 'https://ipfs.io/ipfs/');
-                          }
-                          void openPlayback() {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => SongPlaybackPage(
-                                  songTitle: songTitle,
-                                  artistName: artist,
-                                  albumArtPath: imageUrl.isNotEmpty
-                                      ? imageUrl
-                                      : 'lib/assets/starboy.png',
+                      void openPlayback() {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => SongPlaybackPage(
+                              songTitle: songTitle,
+                              artistName: artist,
+                              albumArtPath: imageUrl.isNotEmpty
+                                  ? imageUrl
+                                  : 'lib/assets/starboy.png',
+                            ),
+                          ),
+                        );
+                      }
+
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 24.0, vertical: 4),
+                        child: Row(
+                          children: [
+                            GestureDetector(
+                              onTap: openPlayback,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: imageUrl.isNotEmpty
+                                    ? Image.network(
+                                        imageUrl,
+                                        width: 40,
+                                        height: 40,
+                                        fit: BoxFit.cover,
+                                        errorBuilder:
+                                            (context, error, stackTrace) {
+                                          return Container(
+                                              width: 40,
+                                              height: 40,
+                                              color: Colors.white24);
+                                        },
+                                      )
+                                    : Container(
+                                        width: 40,
+                                        height: 40,
+                                        color: Colors.white24),
+                              ),
+                            ),
+                            SizedBox(width: 12),
+                            Expanded(
+                              child: GestureDetector(
+                                onTap: openPlayback,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(songTitle,
+                                        style: TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold)),
+                                    Text(artist,
+                                        style: TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 12)),
+                                  ],
                                 ),
                               ),
-                            );
-                          }
-
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 24.0, vertical: 4),
-                            child: Row(
-                              children: [
-                                GestureDetector(
-                                  onTap: openPlayback,
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(8),
-                                    child: imageUrl.isNotEmpty
-                                        ? Image.network(
-                                            imageUrl,
-                                            width: 40,
-                                            height: 40,
-                                            fit: BoxFit.cover,
-                                            errorBuilder:
-                                                (context, error, stackTrace) {
-                                              return Container(
-                                                  width: 40,
-                                                  height: 40,
-                                                  color: Colors.white24);
-                                            },
-                                          )
-                                        : Container(
-                                            width: 40,
-                                            height: 40,
-                                            color: Colors.white24),
-                                  ),
-                                ),
-                                SizedBox(width: 12),
-                                Expanded(
-                                  child: GestureDetector(
-                                    onTap: openPlayback,
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(songTitle,
-                                            style: TextStyle(
-                                                color: Colors.white,
-                                                fontWeight: FontWeight.bold)),
-                                        Text(artist,
-                                            style: TextStyle(
-                                                color: Colors.white70,
-                                                fontSize: 12)),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                playlistCreated && addedSongs.contains(index)
-                                    ? IconButton(
-                                        icon: Icon(Icons.play_arrow,
-                                            color: Colors.blue),
-                                        onPressed: openPlayback,
-                                      )
-                                    : IconButton(
-                                        icon: Icon(
-                                          addedSongs.contains(index)
-                                              ? Icons.check
-                                              : Icons.add_circle_outline,
-                                          color: Colors.pink,
-                                        ),
-                                        onPressed: () {
-                                          setState(() {
-                                            if (addedSongs.contains(index)) {
-                                              addedSongs.remove(index);
-                                            } else {
-                                              addedSongs.add(index);
-                                            }
-                                          });
-                                        },
-                                      ),
-                              ],
                             ),
-                          );
-                        },
+                            playlistCreated && addedSongs.contains(index)
+                                ? IconButton(
+                                    icon: Icon(Icons.play_arrow,
+                                        color: Colors.blue),
+                                    onPressed: openPlayback,
+                                  )
+                                : IconButton(
+                                    icon: Icon(
+                                      addedSongs.contains(index)
+                                          ? Icons.check
+                                          : Icons.add_circle_outline,
+                                      color: Colors.pink,
+                                    ),
+                                    onPressed: () {
+                                      setState(() {
+                                        if (addedSongs.contains(index)) {
+                                          addedSongs.remove(index);
+                                        } else {
+                                          addedSongs.add(index);
+                                        }
+                                      });
+                                    },
+                                  ),
+                          ],
+                        ),
                       );
                     },
                   ),
@@ -272,7 +262,10 @@ class _AddSongsToPlaylistState extends State<AddSongsToPlaylist> {
                             borderRadius: BorderRadius.circular(20)),
                       ),
                       onPressed: () {
-                        _showTopNotification();
+                        final selectedSongIds = getSelectedSongIds(allNfts);
+                        print(
+                            '[PLAYLIST][SONGSELECT][DEBUG] selectedSongIds: $selectedSongIds');
+                        Navigator.pop(context, selectedSongIds);
                       },
                       child:
                           Text("Done", style: TextStyle(color: Colors.white)),
@@ -347,42 +340,84 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
   bool _isLoading = true;
   String? _coverImageUrl;
 
+  Timer? _pollingTimer;
+  String? _lastKnownUpdate;
+
   @override
   void initState() {
     super.initState();
     _initializePlaylist();
+    _startPollingForUpdates();
+  }
+
+  void _startPollingForUpdates() {
+    _pollingTimer = Timer.periodic(Duration(seconds: 4), (_) async {
+      if (_playlistId == null) return;
+      final cosmos = CosmosRestService();
+      String baseUrl = cosmos.baseUrl;
+      if (!baseUrl.startsWith('http')) {
+        baseUrl = 'https://' +
+            baseUrl.replaceAll(RegExp(r'^https?://'), '') +
+            '.documents.azure.com:443/';
+      }
+      final url = (baseUrl.endsWith('/') ? baseUrl : baseUrl + '/') +
+          'dbs/' +
+          dotenv.env['COSMOSDB_DATABASE']! +
+          '/colls/playlists/docs/' +
+          _playlistId!;
+      try {
+        final doc = await cosmos.queryCosmos(
+          url: url,
+          method: 'GET',
+        );
+        final lastUpdated = doc['lastUpdated'];
+        if (lastUpdated != null && lastUpdated != _lastKnownUpdate) {
+          _lastKnownUpdate = lastUpdated;
+          await _fetchSongs(doc['songs'] ?? []);
+        }
+      } catch (e) {
+        print('Polling error: $e');
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _pollingTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _initializePlaylist() async {
-    final playlistProvider =
-        Provider.of<PlaylistProvider>(context, listen: false);
     if (widget.playlist != null) {
       _playlistName = widget.playlist!['name'];
       _playlistId = widget.playlist!['id'];
       await _fetchSongs(widget.playlist!['songs'] ?? []);
     } else if (widget.playlistId != null) {
-      final providerPlaylist = playlistProvider.playlists.firstWhere(
-        (p) => p['id'] == widget.playlistId,
-        orElse: () => {},
+      final cosmos = CosmosRestService();
+      // Always fetch the latest playlist from CosmosDB
+      // Build the full CosmosDB URL
+      String baseUrl = cosmos.baseUrl;
+      if (!baseUrl.startsWith('http')) {
+        baseUrl = 'https://' +
+            baseUrl.replaceAll(RegExp(r'^https?://'), '') +
+            '.documents.azure.com:443/';
+      }
+      final url = baseUrl +
+          'dbs/' +
+          dotenv.env['COSMOSDB_DATABASE']! +
+          '/colls/playlists/docs/' +
+          widget.playlistId!;
+      final docSnapshot = await cosmos.queryCosmos(
+        url: url,
+        method: 'GET',
       );
-      if (providerPlaylist.isNotEmpty) {
-        _playlistName = providerPlaylist['name'];
-        _playlistId = providerPlaylist['id'];
-        await _fetchSongs(providerPlaylist['songs'] ?? []);
+      if (docSnapshot != null) {
+        final playlistData = docSnapshot;
+        _playlistName = playlistData['name'] ?? 'Playlist';
+        _playlistId = widget.playlistId;
+        await _fetchSongs(playlistData['songs'] ?? []);
       } else {
-        final cosmos = CosmosRestService();
-        final docSnapshot = await cosmos.queryCosmos(
-          url: '/playlists/${widget.playlistId}',
-          method: 'GET',
-        );
-        if (docSnapshot != null) {
-          final playlistData = docSnapshot;
-          _playlistName = playlistData['name'] ?? 'Playlist';
-          _playlistId = widget.playlistId;
-          await _fetchSongs(playlistData['songs'] ?? []);
-        } else {
-          debugPrint('Playlist not found');
-        }
+        debugPrint('Playlist not found');
       }
     } else {
       _playlistName = widget.playlistName!;
@@ -425,79 +460,130 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
   }
 
   Future<void> _fetchSongs(List<dynamic> songIds) async {
-    if (songIds.isEmpty) {
-      setState(() {
-        _songs = [];
-        _isLoading = false;
-      });
-      return;
-    }
-    try {
-      final cosmos = CosmosRestService();
-      List<Map<String, dynamic>> allDocs = [];
-      for (int i = 0; i < songIds.length; i += 10) {
-        final batchIds = songIds.sublist(
-            i, i + 10 > songIds.length ? songIds.length : i + 10);
-        final docs = await cosmos.queryCosmos(
-          url: '/nfts/batch',
-          method: 'POST',
-          body: {'ids': batchIds},
-        );
-        allDocs.addAll(List<Map<String, dynamic>>.from(docs));
+    final nftProvider = Provider.of<NftProvider>(context, listen: false);
+    List<Map<String, dynamic>> allNfts = nftProvider.nfts;
+    List<Map<String, dynamic>> fetchedSongs = [];
+    for (var id in songIds) {
+      final nft = allNfts.firstWhere(
+        (n) =>
+            n['id']?.toString() == id.toString() ||
+            n['_id']?.toString() == id.toString(),
+        orElse: () => {},
+      );
+      if (nft.isNotEmpty) {
+        fetchedSongs.add(Map<String, dynamic>.from(nft));
       }
-      if (allDocs.isNotEmpty) {
-        final firstSongData = allDocs.first;
-        final metadata = firstSongData['metadata'] as Map<String, dynamic>?;
-        String imageUrl = metadata?['image'] ?? '';
-        if (imageUrl.startsWith('ipfs://')) {
+    }
+    setState(() {
+      _songs = fetchedSongs;
+      // Set cover image from first song if available
+      if (_songs.isNotEmpty) {
+        final metadata = _songs.first['metadata'] as Map<String, dynamic>?;
+        String? imageUrl = metadata?['image'];
+        if (imageUrl != null && imageUrl.startsWith('ipfs://')) {
           imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
         }
-        setState(() {
-          _coverImageUrl = imageUrl;
-        });
+        _coverImageUrl = imageUrl ?? '';
+      } else {
+        _coverImageUrl = '';
       }
-      setState(() {
-        _songs = allDocs;
-        _isLoading = false;
-      });
-    } catch (e) {
-      print("Error fetching songs: $e");
-      setState(() {
-        _isLoading = false;
-      });
-    }
-  }
-
-  Future<List<Map<String, dynamic>>> _fetchAllSongs() async {
-    final cosmos = CosmosRestService();
-    final docs = await cosmos.queryCosmos(
-      url: '/nfts',
-      method: 'GET',
-    );
-    return List<Map<String, dynamic>>.from(docs);
+    });
   }
 
   Future<void> _addSongToPlaylist(Map<String, dynamic> song) async {
     if (_playlistId == null) return;
     try {
       final cosmos = CosmosRestService();
-      final docSnapshot = await cosmos.queryCosmos(
-        url: '/playlists/${_playlistId}',
-        method: 'GET',
-      );
-      if (docSnapshot == null) return;
-      List<dynamic> currentSongs = docSnapshot['songs'] ?? [];
-      if (!currentSongs.contains(song['id'])) {
-        currentSongs.add(song['id']);
-        await cosmos.queryCosmos(
-          url: '/playlists/${_playlistId}',
-          method: 'PUT',
-          body: {'songs': currentSongs},
-        );
-        await _fetchSongs(currentSongs);
+      final songId = song['id'] ?? song['_id']?.toString();
+      if (songId == null) {
+        print('Song ID is null, cannot add to playlist');
+        return;
       }
+      // Build the full CosmosDB URL
+      String baseUrl = cosmos.baseUrl;
+      if (!baseUrl.startsWith('http')) {
+        baseUrl = 'https://' +
+            baseUrl.replaceAll(RegExp(r'^https?://'), '') +
+            '.documents.azure.com:443/';
+      }
+final url = (baseUrl.endsWith('/') ? baseUrl : baseUrl + '/') +
+          'dbs/' +
+          dotenv.env['COSMOSDB_DATABASE']! +
+          '/colls/playlists/docs/' +
+          _playlistId!;
+      // Use PATCH operation to append to songs array
+      final response = await cosmos.queryCosmos(
+        url: url,
+        method: 'PATCH',
+        body: [
+          {"op": "add", "path": "/songs/-", "value": songId},
+          {"op": "replace", "path": "/lastUpdated", "value": DateTime.now().toIso8601String()}
+        ] as dynamic,
+      );
+      print('PATCH response: $response');
+      // Refresh the songs list (force refetch from DB)
+      await _fetchSongs(
+          [..._songs.map((s) => s['id'] ?? s['_id']?.toString()), songId]);
     } catch (e) {
       print("Error adding song to playlist: $e");
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error adding song to playlist: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  // Fallback method using PUT with full document
+  Future<void> _addSongToPlaylistFallback(Map<String, dynamic> song) async {
+    if (_playlistId == null) return;
+    try {
+      final cosmos = CosmosRestService();
+      final songId = song['id'] ?? song['_id']?.toString();
+      if (songId == null) {
+        print('Song ID is null, cannot add to playlist (fallback)');
+        return;
+      }
+      String baseUrl = cosmos.baseUrl;
+      if (!baseUrl.startsWith('http')) {
+        baseUrl = 'https://' +
+            baseUrl.replaceAll(RegExp(r'^https?://'), '') +
+            '.documents.azure.com:443/';
+      }
+final url = (baseUrl.endsWith('/') ? baseUrl : baseUrl + '/') +
+          'dbs/' +
+          dotenv.env['COSMOSDB_DATABASE']! +
+          '/colls/playlists/docs/' +
+          _playlistId!;
+      // Fetch the full document
+      final docSnapshot = await cosmos.queryCosmos(
+        url: url,
+        method: 'GET',
+      );
+      if (docSnapshot == null) {
+        print('Playlist not found for id: ${_playlistId} (fallback)');
+        return;
+      }
+      List<dynamic> currentSongs = List.from(docSnapshot['songs'] ?? []);
+      if (!currentSongs.contains(songId)) {
+        currentSongs.add(songId);
+        docSnapshot['songs'] = currentSongs;
+        final response = await cosmos.queryCosmos(
+          url: url,
+          method: 'PATCH',
+          body: [
+            {"op": "add", "path": "/songs/-", "value": songId},
+            {"op": "replace", "path": "/lastUpdated", "value": DateTime.now().toIso8601String()}
+          ] as dynamic,
+        );
+        print('PUT fallback response: $response');
+        await _fetchSongs(currentSongs);
+      } else {
+        print('Song already in playlist or songId is null. (fallback)');
+      }
+    } catch (e) {
+      print("Error in fallback PUT for adding song to playlist: $e");
     }
   }
 
@@ -857,12 +943,9 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 16.0),
                           child: GestureDetector(
-                            onTap: () async {
+                            onTap: () {
                               // Display a song browser or search screen
-                              final songs = await _showSongBrowser(context);
-                              if (songs != null && songs.isNotEmpty) {
-                                await _addSongToPlaylist(songs.first);
-                              }
+                              _showSongBrowser(context);
                             },
                             child: Row(
                               children: [
@@ -972,108 +1055,14 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                           username,
                                           imageUrl,
                                           musicFileUrl,
-                                          songId: data['_id'],
+                                          songId: data['id'] ??
+                                              data['_id']?.toString(),
                                         );
                                       },
                                     ),
                                   );
                                 },
                               ),
-
-                        // Suggested Songs Header (only show if we have songs in the playlist)
-                        if (_songs.isNotEmpty) ...[
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16.0, vertical: 10),
-                            child: Text(
-                              'Suggested Songs',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-
-                          // Suggested Songs from Firebase
-                          FutureBuilder<List<Map<String, dynamic>>>(
-                            future: _fetchAllSongs(),
-                            builder: (context, snapshot) {
-                              if (!snapshot.hasData) {
-                                return SizedBox(
-                                    height: 100,
-                                    child: Center(
-                                        child: CircularProgressIndicator()));
-                              }
-                              final suggestedSongs = snapshot.data!;
-                              return Column(
-                                children: List.generate(suggestedSongs.length,
-                                    (index) {
-                                  final data = suggestedSongs[index];
-                                  final metadata =
-                                      data['metadata'] as Map<String, dynamic>?;
-                                  final songTitle =
-                                      metadata?['name'] ?? 'Unknown Song';
-                                  final username =
-                                      data['username'] ?? 'Unknown Artist';
-                                  String imageUrl = metadata?['image'] ?? '';
-                                  if (imageUrl.startsWith('ipfs://')) {
-                                    imageUrl = imageUrl.replaceFirst(
-                                        'ipfs://', 'https://ipfs.io/ipfs/');
-                                  }
-                                  return ListTile(
-                                    leading: ClipRRect(
-                                      borderRadius: BorderRadius.circular(8),
-                                      child: imageUrl.isNotEmpty
-                                          ? Image.network(
-                                              imageUrl,
-                                              width: 50,
-                                              height: 50,
-                                              fit: BoxFit.cover,
-                                              errorBuilder:
-                                                  (context, error, stackTrace) {
-                                                return Image.asset(
-                                                  'lib/assets/am.jpg',
-                                                  width: 50,
-                                                  height: 50,
-                                                  fit: BoxFit.cover,
-                                                );
-                                              },
-                                            )
-                                          : Image.asset(
-                                              'lib/assets/am.jpg',
-                                              width: 50,
-                                              height: 50,
-                                              fit: BoxFit.cover,
-                                            ),
-                                    ),
-                                    title: Text(
-                                      songTitle,
-                                      style: TextStyle(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.bold),
-                                    ),
-                                    subtitle: Text(
-                                      username,
-                                      style: TextStyle(color: Colors.grey),
-                                    ),
-                                    trailing: CircleAvatar(
-                                      backgroundColor: Color(0xffA28DF6),
-                                      child: IconButton(
-                                        icon: Icon(Icons.add,
-                                            color: Colors.white),
-                                        onPressed: () {
-                                          _addSongToPlaylist(
-                                              {'id': data['_id']});
-                                        },
-                                      ),
-                                    ),
-                                  );
-                                }),
-                              );
-                            },
-                          ),
-                        ],
                       ],
                     ),
                   ),
@@ -1111,111 +1100,79 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
   }
 
   // Helper method to show song browser (simplified for this example)
-  Future<List<Map<String, dynamic>>?> _showSongBrowser(
-      BuildContext context) async {
-    List<Map<String, dynamic>>? selectedSongs;
+  void _showSongBrowser(BuildContext context) async {
+    final nftProvider = Provider.of<NftProvider>(context, listen: false);
+    final allNfts = nftProvider.nfts;
+    final playlistSongIds =
+        (_playlistId != null) ? (widget.playlist?['songs'] ?? []) : [];
+    final availableSongs = allNfts
+        .where((nft) =>
+            !playlistSongIds.contains(nft['id']) &&
+            !playlistSongIds.contains(nft['_id']?.toString()))
+        .toList();
 
-    await showModalBottomSheet(
+    showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.grey[900],
+      backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
       builder: (context) {
         return Container(
-          height: MediaQuery.of(context).size.height * 0.7,
-          padding: EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Color(0xFF251440),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                "Add Songs",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16.0),
+                child: Text('Add Songs to Playlist',
+                    style: TextStyle(color: Colors.white, fontSize: 18)),
               ),
-              SizedBox(height: 16),
-              Expanded(
-                child: FutureBuilder<List<Map<String, dynamic>>>(
-                  future: _fetchAllSongs(),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return Center(child: CircularProgressIndicator());
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: availableSongs.length,
+                  itemBuilder: (context, index) {
+                    final nft = availableSongs[index];
+                    final metadata = nft['metadata'] as Map<String, dynamic>?;
+                    final songTitle = metadata?['name'] ?? 'Unknown Song';
+                    final artist = nft['username'] ?? 'Unknown Artist';
+                    String imageUrl = metadata?['image'] ?? '';
+                    if (imageUrl.startsWith('ipfs://')) {
+                      imageUrl = imageUrl.replaceFirst(
+                          'ipfs://', 'https://ipfs.io/ipfs/');
                     }
-
-                    if (!snapshot.hasData || snapshot.data!.isEmpty) {
-                      return Center(
-                          child: Text("No songs found",
-                              style: TextStyle(color: Colors.white)));
-                    }
-
-                    final songs = snapshot.data!;
-
-                    return ListView.builder(
-                      itemCount: songs.length,
-                      itemBuilder: (context, index) {
-                        final data = songs[index];
-                        final metadata =
-                            data['metadata'] as Map<String, dynamic>?;
-
-                        final songTitle = metadata?['name'] ?? 'Unknown Song';
-                        final username = data['username'] ?? 'Unknown Artist';
-
-                        String imageUrl = metadata?['image'] ?? '';
-                        if (imageUrl.startsWith('ipfs://')) {
-                          imageUrl = imageUrl.replaceFirst(
-                              'ipfs://', 'https://ipfs.io/ipfs/');
-                        }
-
-                        return ListTile(
-                          leading: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: imageUrl.isNotEmpty
-                                ? Image.network(
-                                    imageUrl,
-                                    width: 50,
-                                    height: 50,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (context, error, stackTrace) {
-                                      return Container(
-                                        width: 50,
-                                        height: 50,
-                                        color: Colors.grey[800],
-                                        child: Icon(Icons.music_note,
-                                            color: Colors.white),
-                                      );
-                                    },
-                                  )
-                                : Container(
-                                    width: 50,
-                                    height: 50,
-                                    color: Colors.grey[800],
-                                    child: Icon(Icons.music_note,
-                                        color: Colors.white),
-                                  ),
-                          ),
-                          title: Text(
-                            songTitle,
-                            style: TextStyle(color: Colors.white),
-                          ),
-                          subtitle: Text(
-                            username,
-                            style: TextStyle(color: Colors.grey),
-                          ),
-                          onTap: () {
-                            // Set selected song and close
-                            selectedSongs = [
-                              {
-                                'id': songs[index]['_id'],
-                              }
-                            ];
-                            Navigator.pop(context);
-                          },
-                        );
-                      },
+                    return ListTile(
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: imageUrl.isNotEmpty
+                            ? Image.network(
+                                imageUrl,
+                                width: 40,
+                                height: 40,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) {
+                                  return Container(
+                                      width: 40,
+                                      height: 40,
+                                      color: Colors.white24);
+                                },
+                              )
+                            : Container(
+                                width: 40, height: 40, color: Colors.white24),
+                      ),
+                      title: Text(songTitle,
+                          style: TextStyle(color: Colors.white)),
+                      subtitle:
+                          Text(artist, style: TextStyle(color: Colors.white70)),
+                      trailing: IconButton(
+                        icon: Icon(Icons.add, color: Colors.blue),
+                        onPressed: () async {
+                          await _addSongToPlaylist(nft);
+                          Navigator.pop(context);
+                        },
+                      ),
                     );
                   },
                 ),
@@ -1225,8 +1182,6 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
         );
       },
     );
-
-    return selectedSongs;
   }
 
   // Helper to fetch a user by id

@@ -309,8 +309,11 @@ class _InteractiveRoomsScreenState extends State<InteractiveRoomsScreen> {
       final joinResult = await call.join();
       if (joinResult.isSuccess) {
         // Increment viewerCount using REST API
-        await _cosmosService.updateOne('live_rooms', roomId,
-            {'viewerCount': (room['viewerCount'] ?? 0) + 1});
+        await _cosmosService.updateOne('live_rooms', roomId, {
+          'viewerCount': (room['viewerCount'] ?? 0) + 1,
+        }, extraHeaders: {
+          'x-ms-documentdb-partitionkey': '["$roomId"]'
+        });
         Navigator.push(
           context,
           MaterialPageRoute(

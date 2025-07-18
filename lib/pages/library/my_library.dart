@@ -7,6 +7,7 @@ import 'package:websonix/providers/music_player_provider.dart';
 import 'package:websonix/providers/playlist_provider.dart';
 import 'package:websonix/providers/artist_provider.dart';
 import 'package:websonix/services/cosmos_rest_service.dart';
+import 'package:websonix/providers/nft_provider.dart';
 
 class MyLibrary extends StatefulWidget {
   const MyLibrary({super.key});
@@ -277,104 +278,81 @@ class PlaylistView extends StatelessWidget {
     );
   }
 
-  Future<String> fetchFirstSongImage(List<dynamic> songIds) async {
-    if (songIds.isEmpty) return 'lib/assets/chaleya.png';
-    try {
-      final String firstSongId = songIds.first.toString();
-      final cosmosService = CosmosRestService();
-      final songDoc = await cosmosService.findOne('nfts', firstSongId);
-      if (songDoc != null) {
-        final Map<String, dynamic>? metadata =
-            songDoc['metadata'] as Map<String, dynamic>?;
-        String imageUrl = metadata?['image'] ?? 'lib/assets/chaleya.png';
-        if (imageUrl.startsWith('ipfs://')) {
-          imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
-        }
-        return imageUrl;
-      }
-    } catch (e) {
-      print("Error fetching song image: $e");
+  String fetchFirstSongImageFromNfts(List<dynamic> songIds, List<Map<String, dynamic>> nfts) {
+  if (songIds.isEmpty) return 'lib/assets/chaleya.png';
+  final String firstSongId = songIds.first.toString();
+  final nft = nfts.firstWhere(
+    (n) => n['id'] == firstSongId || n['_id']?.toString() == firstSongId,
+    orElse: () => {},
+  );
+  if (nft.isNotEmpty) {
+    final Map<String, dynamic>? metadata = nft['metadata'] as Map<String, dynamic>?;
+    String imageUrl = metadata?['image'] ?? 'lib/assets/chaleya.png';
+    if (imageUrl.startsWith('ipfs://')) {
+      imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
     }
-    return 'lib/assets/chaleya.png';
+    return imageUrl;
   }
+  return 'lib/assets/chaleya.png';
+}
+
 
   Widget _buildMyCollection(BuildContext context) {
-    final artistProvider = Provider.of<ArtistProvider>(context, listen: false);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (var playlist in playlists)
-          ListTile(
-            leading: FutureBuilder<String>(
-              future: fetchFirstSongImage(playlist['songs']),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return Container(
-                    width: 50,
-                    height: 50,
-                    color: Colors.grey.shade300,
-                    child: const Center(
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  );
-                }
-                return ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: snapshot.hasData && snapshot.data != null
-                      ? Image.network(
-                          snapshot.data!,
-                          width: 50,
-                          height: 50,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) {
-                            return Image.asset(
-                              'lib/assets/chaleya.png',
-                              width: 50,
-                              height: 50,
-                              fit: BoxFit.cover,
-                            );
-                          },
-                        )
-                      : Image.asset(
-                          'lib/assets/chaleya.png',
-                          width: 50,
-                          height: 50,
-                          fit: BoxFit.cover,
-                        ),
+  final nftProvider = Provider.of<NftProvider>(context, listen: false);
+  final nfts = nftProvider.nfts;
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (var playlist in playlists)
+        ListTile(
+          leading: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.network(
+              fetchFirstSongImageFromNfts(playlist['songs'], nfts),
+              width: 50,
+              height: 50,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) {
+                return Image.asset(
+                  'lib/assets/chaleya.png',
+                  width: 50,
+                  height: 50,
+                  fit: BoxFit.cover,
                 );
               },
             ),
-            title: Text(
-              playlist['name'],
-              style: const TextStyle(color: Colors.white),
-            ),
-            subtitle: Builder(
-              builder: (context) {
-                // Show artist info for the first song in the playlist
-                final firstSong = (playlist['songs'] as List).isNotEmpty
-                    ? playlist['songs'][0]
-                    : null;
-                if (firstSong == null) {
-                  return Text('Playlist | 0 songs',
-                      style: const TextStyle(color: Colors.grey));
-                }
-                // You may want to fetch the NFT and get the username, but for now, just show song count
-                return Text('Playlist | ${playlist['songs'].length} songs',
-                    style: const TextStyle(color: Colors.grey));
-              },
-            ),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => PlaylistDetail(playlist: playlist),
-                ),
+          ),
+          title: Text(
+            playlist['name'],
+            style: const TextStyle(color: Colors.white),
+          ),
+          subtitle: Builder(
+            builder: (context) {
+              final firstSongId = (playlist['songs'] as List).isNotEmpty ? playlist['songs'][0] : null;
+              if (firstSongId == null) {
+                return Text('Playlist | 0 songs', style: const TextStyle(color: Colors.grey));
+              }
+              final nft = nfts.firstWhere(
+                (n) => n['id'] == firstSongId || n['_id']?.toString() == firstSongId.toString(),
+                orElse: () => {},
               );
+              final username = nft.isNotEmpty ? (nft['username'] ?? 'Unknown Artist') : 'Unknown Artist';
+              return Text('Playlist | ${playlist['songs'].length} songs • $username', style: const TextStyle(color: Colors.grey));
             },
           ),
-      ],
-    );
-  }
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => PlaylistDetail(playlist: playlist),
+              ),
+            );
+          },
+        ),
+    ],
+  );
+}
+
 
   Widget _buildLikedSongsSection() {
     return Column(

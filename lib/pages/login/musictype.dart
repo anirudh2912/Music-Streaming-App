@@ -78,7 +78,10 @@ class _MusictypePageState extends State<MusictypePage> {
         'email': widget.email,
       };
       // Always upsert (update or insert)
-      await cosmos.updateOne('preferences', widget.userId, prefsData);
+      await cosmos.updateOne('preferences', widget.userId, prefsData,
+          extraHeaders: {
+            'x-ms-documentdb-partitionkey': '["${widget.userId}"]'
+          });
       print('[PREFERENCES] Save successful.');
       Navigator.push(
         context,

@@ -103,8 +103,9 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
         'timestamp': DateTime.now(),
       });
       // Update join request status
-      await _cosmosService
-          .updateOne('join_requests', requestId, {'status': 'accepted'});
+      await _cosmosService.updateOne(
+          'join_requests', requestId, {'status': 'accepted'},
+          extraHeaders: {'x-ms-documentdb-partitionkey': '["$requestId"]'});
       // Notify user to rejoin as host
       await _cosmosService.insertOne('notifications', {
         'roomId': widget.call.callCid.id,
@@ -129,8 +130,9 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
 
   Future<void> _rejectRequest(String requestId) async {
     try {
-      await _cosmosService
-          .updateOne('join_requests', requestId, {'status': 'rejected'});
+      await _cosmosService.updateOne(
+          'join_requests', requestId, {'status': 'rejected'},
+          extraHeaders: {'x-ms-documentdb-partitionkey': '["$requestId"]'});
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Join request rejected.')),
@@ -145,8 +147,11 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
 
   Future<void> _leaveRoom() async {
     // Mark room as not live
-    await _cosmosService
-        .updateOne('live_rooms', widget.call.callCid.id, {'isLive': false});
+    await _cosmosService.updateOne('live_rooms', widget.call.callCid.id, {
+      'isLive': false
+    }, extraHeaders: {
+      'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]'
+    });
     await widget.call.leave();
     await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);

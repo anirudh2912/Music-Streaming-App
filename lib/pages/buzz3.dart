@@ -107,6 +107,8 @@ class _BuzzScreen3State extends State<BuzzScreen3> {
       final sessionDoc = sessionDocs.first;
       await _cosmosService.updateOne('buzz_sessions', sessionDoc['id'], {
         r'$set': {'ended': true}
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${sessionDoc['id']}"]'
       });
     }
   }

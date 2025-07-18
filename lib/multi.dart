@@ -77,7 +77,8 @@ class _LiveRoomScreenMultiState extends State<LiveRoomScreenMulti> {
           SnackBar(
               content: Text('Failed to create call: ${result.toString()}')),
         );
-        await _cosmosService.deleteOne('stream_sessions', sessionId);
+        await _cosmosService.deleteOne('stream_sessions', sessionId,
+            extraHeaders: {'x-ms-documentdb-partitionkey': '["$sessionId"]'});
         return;
       }
 

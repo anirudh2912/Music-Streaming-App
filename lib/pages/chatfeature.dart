@@ -72,13 +72,17 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
     // Update sender coins
     if (senderDoc != null && senderDoc['id'] != null) {
       await _cosmosService.updateOne('users', senderDoc['id'], {
-        r'$inc': {'coins': -amount}
+        r'$inc': {'coins': -amount},
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${senderDoc['id']}"]'
       });
     }
     // Update receiver coins
     if (receiverDoc != null && receiverDoc['id'] != null) {
       await _cosmosService.updateOne('users', receiverDoc['id'], {
-        r'$inc': {'coins': amount}
+        r'$inc': {'coins': amount},
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${receiverDoc['id']}"]'
       });
     }
 
@@ -90,6 +94,8 @@ class _LiveChatFeatureState extends State<LiveChatFeature> {
       await _cosmosService.updateOne('coins', coinDoc['id'], {
         r'$inc': {'amount': amount},
         r'$set': {'lastSent': DateTime.now().toIso8601String()},
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${coinDoc['id']}"]'
       });
     } else {
       await _cosmosService.insertOne('coins', {

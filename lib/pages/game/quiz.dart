@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:async';
 import 'package:websonix/services/cosmos_rest_service.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class QuizScreen extends StatefulWidget {
   const QuizScreen({super.key});
@@ -171,7 +172,7 @@ class _QuizScreenState extends State<QuizScreen> {
       setState(() {
         leaderboard = limited
             .map((doc) => {
-                  'username': doc['username'],
+                  'username': doc['username'] ?? doc['id'] ?? 'Anonymous',
                   'score': doc['score'],
                 })
             .toList();
@@ -182,20 +183,14 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   void _handleStartQuiz() {
-    if (playerName.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter your name!')),
-      );
-      return;
-    }
-    setState(() {
-      quizStarted = true;
-      previousLives = 3; // Initialize previousLives when quiz starts
-    });
-    _startTimer();
-    // Start background music
-    // TODO: Implement background music
-  }
+  setState(() {
+    quizStarted = true;
+    previousLives = 3; // Initialize previousLives when quiz starts
+  });
+  _startTimer();
+  // Start background music
+  // TODO: Implement background music
+}
 
   void _startTimer() {
     _quizTimer?.cancel(); // Cancel any previous timer
@@ -227,17 +222,54 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   Future<void> _saveScore() async {
-    try {
-      await _cosmosService.insertOne('leaderboard', {
-        'username': playerName,
-        'score': score,
-        'timestamp': DateTime.now().toIso8601String(),
-      });
-      await _fetchLeaderboard();
-    } catch (e) {
-      print('Error saving score: $e');
+  try {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    final uid = user.uid;
+    final displayName = user.displayName ?? 'Anonymous';
+
+    print('[QUIZ][DEBUG] Attempting to save score for UID: $uid');
+    print('[QUIZ][DEBUG] Partition key: ["$uid"]');
+
+    // Try to find an existing leaderboard entry for this user
+    final existing = await _cosmosService.findOne(
+  'leaderboard',
+  uid,
+  extraHeaders: {'x-ms-documentdb-partitionkey': '["$uid"]'},
+);
+    print('[QUIZ][DEBUG] Existing leaderboard entry for UID $uid: $existing');
+
+    final scoreDoc = {
+      'id': uid,
+      'username': displayName,
+      'score': score,
+      'timestamp': DateTime.now().toIso8601String(),
+    };
+    if (existing != null && existing['code'] != 'NotFound') {
+      // Update existing score (PATCH/PUT)
+      print('[QUIZ][DEBUG] Updating leaderboard entry for UID $uid with: $scoreDoc');
+      await _cosmosService.updateOne(
+        'leaderboard',
+        uid,
+        scoreDoc, // send full doc including id and username
+        extraHeaders: {'x-ms-documentdb-partitionkey': '["$uid"]'},
+      );
+    } else {
+      // Insert new score
+      print('[QUIZ][DEBUG] Inserting new leaderboard entry for UID $uid: $scoreDoc');
+      await _cosmosService.insertOne(
+        'leaderboard',
+        scoreDoc,
+        extraHeaders: {'x-ms-documentdb-partitionkey': '["$uid"]'},
+      );
     }
+    await _fetchLeaderboard();
+  } catch (e) {
+    print('Error saving score: $e');
   }
+}
+
+
 
   @override
   Widget build(BuildContext context) {
@@ -290,45 +322,24 @@ class _QuizScreenState extends State<QuizScreen> {
                   ),
                   const SizedBox(height: 40),
 
-                  // Enhanced Name Input
-                  Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          const Color(0xFF3D2363),
-                          const Color(0xFF7B5CA8).withOpacity(0.7)
-                        ],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.purple.withOpacity(0.3),
-                          blurRadius: 15,
-                          offset: const Offset(0, 8),
-                        )
-                      ],
-                    ),
-                    child: TextField(
-                      onChanged: (value) => setState(() => playerName = value),
-                      style: const TextStyle(color: Colors.white),
-                      decoration: InputDecoration(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 16,
+                  // Show the user's display name if available
+                  Builder(
+                    builder: (context) {
+                      final user = FirebaseAuth.instance.currentUser;
+                      final displayName = user?.displayName ?? 'Welcome!';
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16.0),
+                        child: Text(
+                          'Hello, $displayName',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
-                        hintText: 'Enter your name',
-                        hintStyle: TextStyle(
-                          color: Colors.white.withOpacity(0.6),
-                        ),
-                        border: InputBorder.none,
-                        prefixIcon: Icon(
-                          Icons.person,
-                          color: Colors.white.withOpacity(0.7),
-                        ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
                   const SizedBox(height: 30),
 

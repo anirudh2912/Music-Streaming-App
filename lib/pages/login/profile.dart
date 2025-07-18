@@ -73,8 +73,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         'username': username,
         'dob': dob?.toIso8601String(),
         'gender': selectedGender,
-        'email': widget.email,
-        'profileImage': widget.profileImage,
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${widget.userId}"]'
       });
       // After saving, go to next page
       Navigator.pushReplacement(

@@ -409,8 +409,9 @@ class ExclusiveDrops extends StatelessWidget {
         throw Exception("Insufficient coins");
       }
 
-      await cosmosService
-          .updateOne('users', user.uid, {'exclusive_coins': currentCoins - 1});
+      await cosmosService.updateOne(
+          'users', user.uid, {'exclusive_coins': currentCoins - 1},
+          extraHeaders: {'x-ms-documentdb-partitionkey': '["${user.uid}"]'});
 
       print("Coin deducted successfully");
     } catch (e) {

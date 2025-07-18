@@ -315,8 +315,11 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
   Future<void> _leaveRoom() async {
     // Mark room as not live if host leaves
     if (widget.isHost) {
-      await _cosmosService
-          .updateOne('live_rooms', widget.call.callCid.id, {'isLive': false});
+      await _cosmosService.updateOne('live_rooms', widget.call.callCid.id, {
+        'isLive': false
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]'
+      });
     }
     await widget.call.leave();
     await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);

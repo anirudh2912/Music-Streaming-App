@@ -327,12 +327,17 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
                                       Colors.white),
                                 ),
                               )
-                            : Icon(
-                                isLiked
-                                    ? Icons.favorite
-                                    : Icons.favorite_border,
-                                color: isLiked ? Colors.red : Colors.white,
-                                size: 22,
+                            : Consumer<LikedSongsProvider>(
+                                builder: (context, likedSongsProvider, _) {
+                                  final bool currentlyLiked = widget.songId != null && likedSongsProvider.isSongLiked(widget.songId!);
+                                  return Icon(
+                                    currentlyLiked
+                                        ? Icons.favorite
+                                        : Icons.favorite_border,
+                                    color: currentlyLiked ? Colors.red : Colors.white,
+                                    size: 22,
+                                  );
+                                },
                               ),
                       ),
                     ),

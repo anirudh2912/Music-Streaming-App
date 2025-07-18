@@ -138,6 +138,8 @@ class _BuzzSessionScreenState extends State<BuzzSessionScreen> {
               'timestamp': DateTime.now().toIso8601String(),
             }
           }
+        }, extraHeaders: {
+          'x-ms-documentdb-partitionkey': '["${sessionDoc['id']}"]'
         });
         final users = List<String>.from(sessionDoc['users'] ?? []);
         final matchedUserId =
@@ -155,6 +157,8 @@ class _BuzzSessionScreenState extends State<BuzzSessionScreen> {
                   'timestamp': DateTime.now().toIso8601String(),
                 }
               }
+            }, extraHeaders: {
+              'x-ms-documentdb-partitionkey': '["${userDoc['id']}"]'
             });
           }
         }
@@ -274,6 +278,8 @@ class _BuzzSessionScreenState extends State<BuzzSessionScreen> {
       final sessionDoc = sessionDocs.first;
       await _cosmosService.updateOne('buzz_sessions', sessionDoc['id'], {
         r'$set': {'ended': true}
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${sessionDoc['id']}"]'
       });
     }
   }
@@ -327,6 +333,8 @@ class _BuzzSessionScreenState extends State<BuzzSessionScreen> {
       await _cosmosService.updateOne('buzz_sessions', sessionDoc['id'], {
         r'$set': {updateKey: false},
         r'$pull': {'joined': currentUserId},
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${sessionDoc['id']}"]'
       });
     }
   }
@@ -353,6 +361,8 @@ class _BuzzSessionScreenState extends State<BuzzSessionScreen> {
     if (sessionDoc.first['controllerId'] != null) {
       await _cosmosService.updateOne('buzz_sessions', sessionDoc.first['id'], {
         'controllerId': null,
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${sessionDoc.first['id']}"]'
       });
     }
 
@@ -362,6 +372,8 @@ class _BuzzSessionScreenState extends State<BuzzSessionScreen> {
       'currentSong': null,
       'currentSongIndex': 0,
       'isPlaying': false,
+    }, extraHeaders: {
+      'x-ms-documentdb-partitionkey': '["${sessionDoc.first['id']}"]'
     });
 
     // Host sets new playlist and first song
@@ -385,11 +397,15 @@ class _BuzzSessionScreenState extends State<BuzzSessionScreen> {
             'startedAt': null,
           },
           'isPlaying': true,
+        }, extraHeaders: {
+          'x-ms-documentdb-partitionkey': '["${sessionDoc.first['id']}"]'
         });
         // Now set startedAt to now to trigger playback
         await _cosmosService
             .updateOne('buzz_sessions', sessionDoc.first['id'], {
           'currentSong.startedAt': DateTime.now().toUtc().toIso8601String(),
+        }, extraHeaders: {
+          'x-ms-documentdb-partitionkey': '["${sessionDoc.first['id']}"]'
         });
       }
     }
@@ -446,6 +462,8 @@ class _BuzzSessionScreenState extends State<BuzzSessionScreen> {
     await _cosmosService.updateOne('buzz_sessions', widget.sessionId, {
       'isPlaying': !isPlaying,
       'paused': isPlaying,
+    }, extraHeaders: {
+      'x-ms-documentdb-partitionkey': '["${widget.sessionId}"]'
     });
   }
 
@@ -466,6 +484,8 @@ class _BuzzSessionScreenState extends State<BuzzSessionScreen> {
         'currentSongIndex': _currentSongIndex + 1,
         'isPlaying': true,
         'paused': false,
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${widget.sessionId}"]'
       });
     }
   }
@@ -487,6 +507,8 @@ class _BuzzSessionScreenState extends State<BuzzSessionScreen> {
         'currentSongIndex': _currentSongIndex - 1,
         'isPlaying': true,
         'paused': false,
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${widget.sessionId}"]'
       });
     }
   }
@@ -677,7 +699,11 @@ class _BuzzSessionScreenState extends State<BuzzSessionScreen> {
                                     'buzz_sessions', widget.sessionId, {
                                   'controlRequest': null,
                                   'controllerId': controlRequest!['from'],
-                                });
+                                },
+                                    extraHeaders: {
+                                      'x-ms-documentdb-partitionkey':
+                                          '["${widget.sessionId}"]'
+                                    });
                               },
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors.green,
@@ -698,7 +724,11 @@ class _BuzzSessionScreenState extends State<BuzzSessionScreen> {
                                 await _cosmosService.updateOne(
                                     'buzz_sessions', widget.sessionId, {
                                   'controlRequest': null,
-                                });
+                                },
+                                    extraHeaders: {
+                                      'x-ms-documentdb-partitionkey':
+                                          '["${widget.sessionId}"]'
+                                    });
                               },
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors.red,

@@ -44,6 +44,8 @@ class _SingerPageState extends State<SingerPage> {
       await cosmos.updateOne('preferences', widget.userId, {
         'selectedArtists':
             selectedArtists.map((index) => artists[index]).toList(),
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${widget.userId}"]'
       });
       // After saving, check if both user and preferences exist, then go to homepage
       print(

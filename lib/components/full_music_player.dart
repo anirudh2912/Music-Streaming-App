@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:provider/provider.dart';
 import 'package:websonix/services/like_song_service.dart';
+import 'package:websonix/providers/liked_songs_provider.dart';
 import '../providers/music_player_provider.dart';
 
 class FullMusicPlayer extends StatefulWidget {
@@ -553,17 +554,28 @@ class _FullMusicPlayerState extends State<FullMusicPlayer>
                                                           Color>(Colors.white),
                                                 ),
                                               )
-                                            : Icon(
-                                                isLiked
-                                                    ? Icons.favorite
-                                                    : Icons.favorite_border,
-                                                color: isLiked
-                                                    ? Colors.red
-                                                    : Colors.white,
-                                                size: 28,
+                                            : Consumer<LikedSongsProvider>(
+                                                builder: (context,
+                                                    likedSongsProvider, _) {
+                                                  final bool currentlyLiked =
+                                                      widget.songId != null &&
+                                                          likedSongsProvider
+                                                              .isSongLiked(
+                                                                  widget.songId!);
+                                                  return Icon(
+                                                    currentlyLiked
+                                                        ? Icons.favorite
+                                                        : Icons.favorite_border,
+                                                    color: currentlyLiked
+                                                        ? Colors.red
+                                                        : Colors.white,
+                                                    size: 28,
+                                                  );
+                                                },
                                               ),
-                                        onPressed:
-                                            _isLikeLoading ? null : _toggleLike,
+                                        onPressed: _isLikeLoading
+                                            ? null
+                                            : _toggleLike,
                                       ),
                                     ],
                                   ),

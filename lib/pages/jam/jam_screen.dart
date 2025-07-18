@@ -179,7 +179,11 @@ class JamScreen extends StatelessWidget {
         'currentPosition': 0,
         'lastUpdateTime': currentTime,
       };
-      final insertResult = await cosmos.insertOne('audio_rooms', roomDoc);
+      final insertResult = await cosmos.insertOne(
+  'audio_rooms',
+  roomDoc,
+  extraHeaders: {'x-ms-documentdb-partitionkey': '["${user.uid}"]'},
+);
       final roomId = insertResult['id'].toString();
 
       // Use the connected Stream Video client (but only for audio)

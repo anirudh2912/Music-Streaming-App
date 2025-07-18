@@ -11,19 +11,20 @@ class CosmosRestService {
 
   CosmosRestService({String? masterKey, String? baseUrl})
       : masterKey = masterKey ?? dotenv.env['COSMOSDB_PRIMARY_KEY']!,
-        baseUrl =
-            _normalizeBaseUrl(baseUrl ?? dotenv.env['COSMOSDB_BASE_URL']!);
+        baseUrl = _normalizeBaseUrl(baseUrl ?? dotenv.env['COSMOSDB_BASE_URL']!)
+            .replaceFirst(RegExp(r'/+$'), '');
 
   static String _normalizeBaseUrl(String url) {
     if (url.startsWith('http')) return url;
     // If it's just the account name, convert to full URL
-    return 'https://$url.documents.azure.com:443/';
+    return 'https://$url.documents.azure.com:443';
   }
 
   Future<dynamic> queryCosmos(
       {required String url,
       required String method,
-      Map<String, dynamic>? body}) async {
+      dynamic body,
+      Map<String, String>? extraHeaders}) async {
     String auth;
     method = method.trim(); // GET, POST, PUT, DEL
     url = url.trim();
@@ -79,10 +80,29 @@ class CosmosRestService {
       'x-ms-version': '2020-07-15',
       'Authorization': auth,
       'x-ms-date': utcString,
-      'x-ms-documentdb-isquery': 'true',
-      'Content-Type': 'application/query+json',
       'x-ms-documentdb-query-enablecrosspartition': 'true',
     };
+
+    // Only set isquery for queries
+    if (method == 'POST' && body is Map && body.containsKey('query')) {
+      headers['x-ms-documentdb-isquery'] = 'true';
+      headers['Content-Type'] = 'application/query+json';
+    } else if ((method == 'POST' || method == 'PUT') &&
+        (body is Map && !body.containsKey('query'))) {
+      headers['Content-Type'] = 'application/json';
+    }
+
+    // Add extra headers if provided
+    if (extraHeaders != null) {
+      headers.addAll(extraHeaders);
+    }
+
+    // Debug print for URL and partition key header
+    print('[CosmosDB][DEBUG] URL: $url');
+    if (headers.containsKey('x-ms-documentdb-partitionkey')) {
+      print('[CosmosDB][DEBUG] Partition Key Header: ' +
+          headers['x-ms-documentdb-partitionkey']!);
+    }
 
     Future<String> readResponse(HttpClientResponse response) {
       final completer = Completer<String>();
@@ -103,11 +123,28 @@ class CosmosRestService {
       request = await httpClient.putUrl(Uri.parse(url));
     } else if (method == 'DEL') {
       request = await httpClient.deleteUrl(Uri.parse(url));
+    } else if (method == 'PATCH') {
+      request = await httpClient.openUrl('PATCH', Uri.parse(url));
+      // Automatically set partition key header for /id if not already provided
+      final uri = Uri.parse(url);
+      final segments = uri.pathSegments;
+      final docsIndex = segments.indexOf('docs');
+      if (docsIndex != -1 && docsIndex + 1 < segments.length) {
+        final docId = segments[docsIndex + 1];
+        if (!headers.containsKey('x-ms-documentdb-partitionkey')) {
+          headers['x-ms-documentdb-partitionkey'] = '["$docId"]';
+        }
+      }
     } else {
       throw Exception('Unsupported HTTP method: $method');
     }
     headers.forEach((key, value) {
-      request.headers.set(key, value);
+      // For PATCH, set correct Content-Type
+      if (method == 'PATCH' && key == 'Content-Type') {
+        request.headers.set(key, 'application/json-patch+json');
+      } else {
+        request.headers.set(key, value);
+      }
     });
     if (body != null) {
       request.add(utf8.encode(json.encode(body)));
@@ -120,18 +157,22 @@ class CosmosRestService {
 
   // Helper methods for common operations
   Future<Map<String, dynamic>> insertOne(
-      String collection, Map<String, dynamic> document) async {
+      String collection, Map<String, dynamic> document,
+      {Map<String, String>? extraHeaders}) async {
     final url =
         '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs';
-    final result = await queryCosmos(url: url, method: 'POST', body: document);
+    final result = await queryCosmos(
+        url: url, method: 'POST', body: document, extraHeaders: extraHeaders);
     return result as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>?> findOne(String collection, String id) async {
+  Future<Map<String, dynamic>?> findOne(String collection, String id,
+      {Map<String, String>? extraHeaders}) async {
     final url =
         '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs/$id';
     try {
-      final result = await queryCosmos(url: url, method: 'GET');
+      final result = await queryCosmos(
+          url: url, method: 'GET', extraHeaders: extraHeaders);
       return result as Map<String, dynamic>;
     } catch (e) {
       return null;
@@ -157,7 +198,8 @@ class CosmosRestService {
   }
 
   Future<void> updateOne(
-      String collection, String id, Map<String, dynamic> updateData) async {
+      String collection, String id, Map<String, dynamic> updateData,
+      {Map<String, String>? extraHeaders}) async {
     // First get the current document
     final currentDoc = await findOne(collection, id);
     if (currentDoc == null) {
@@ -206,15 +248,18 @@ class CosmosRestService {
         updatedDoc[entry.key] = entry.value;
       }
     }
-
+    print('[CosmosDB][UPDATE][DEBUG] updatedDoc: ' + updatedDoc.toString());
     final url =
         '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs/$id';
-    await queryCosmos(url: url, method: 'PUT', body: updatedDoc);
+    final response = await queryCosmos(
+        url: url, method: 'PUT', body: updatedDoc, extraHeaders: extraHeaders);
+    print('[CosmosDB][UPDATE][DEBUG] response: ' + response.toString());
   }
 
-  Future<void> deleteOne(String collection, String id) async {
+  Future<void> deleteOne(String collection, String id,
+      {Map<String, String>? extraHeaders}) async {
     final url =
         '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs/$id';
-    await queryCosmos(url: url, method: 'DEL');
+    await queryCosmos(url: url, method: 'DEL', extraHeaders: extraHeaders);
   }
 }

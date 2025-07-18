@@ -1582,7 +1582,11 @@ class _PostCardState extends State<_PostCard> {
                                                     onPressed: () async {
                                                       await cosmosRestService
                                                           .deleteOne('comments',
-                                                              commentId);
+                                                              commentId,
+                                                              extraHeaders: {
+                                                            'x-ms-documentdb-partitionkey':
+                                                                '["$commentId"]'
+                                                          });
                                                       setState(
                                                           () {}); // Refresh UI
                                                     },
@@ -1994,7 +1998,10 @@ class _RepliesList extends StatelessWidget {
                                           color: Colors.red[300], size: 16),
                                       onPressed: () async {
                                         await cosmosRestService.deleteOne(
-                                            'comments', replyId);
+                                            'comments', replyId, extraHeaders: {
+                                          'x-ms-documentdb-partitionkey':
+                                              '["$replyId"]'
+                                        });
                                       },
                                       tooltip: 'Delete',
                                       constraints: BoxConstraints(),

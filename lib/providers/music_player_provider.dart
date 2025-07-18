@@ -260,71 +260,86 @@ class MusicPlayerProvider extends ChangeNotifier {
 
   Duration get position => _position;
   Duration get duration => _duration;
+// Updated playSong method in MusicPlayerProvider
 
-  Future<void> playSong(
-    String songName,
-    String username,
-    String imageUrl,
-    String musicFileUrl, {
-    String? providedLyrics,
-    bool autoPlay = true,
-    String? songId, // Add this parameter
-  }) async {
-    try {
-      // Set flag that user has played a song
-      _hasUserPlayedSong = true;
 
-      // First, stop the current playback immediately to prevent overlapping audio
-      if (isPlaying) {
-        await _audioHandler.player.stop();
-      }
+Future<void> playSong(
+  String songName,
+  String username,
+  String imageUrl,
+  String musicFileUrl, {
+  String? providedLyrics,
+  bool autoPlay = true,
+  String? songId, // Make this nullable with default null
+}) async {
+  try {
+    // Set flag that user has played a song
+    _hasUserPlayedSong = true;
 
-      // Update state in provider BEFORE playing the new song
-      currentSongName = songName;
-      currentUsername = username;
-      currentImageUrl = imageUrl;
-      currentMusicFileUrl = musicFileUrl;
-      _currentSongId = songId;
-
-      // Set lyrics with the provided value or try to find it in available songs
-      if (providedLyrics != null) {
-        lyrics = providedLyrics;
-      } else {
-        // Try to find lyrics in available songs if not provided directly
-        final matchingSong = _availableSongs.firstWhere(
-          (song) => song['musicFileUrl'] == musicFileUrl,
-          orElse: () => {'lyrics': 'No lyrics available'},
-        );
-        lyrics = matchingSong['lyrics'];
-      }
-
-      debugPrint(
-          "Setting lyrics for song: ${lyrics?.substring(0, min(50, lyrics?.length ?? 0))}...");
-
-      // Notify UI right away
-      notifyListeners();
-
-      // Use the handler to play the song
-      await _audioHandler.playSong(
-        songName: songName,
-        username: username,
-        imageUrl: imageUrl,
-        musicFileUrl: musicFileUrl,
-        songId: songId!,
-        autoPlay: autoPlay,
-      );
-
-      // Make sure to play if autoPlay is true
-      if (autoPlay && !_audioHandler.player.playing) {
-        await _audioHandler.player.play();
-      }
-
-      notifyListeners();
-      debugPrint("Now playing: $songName by $username");
-    } catch (e) {
-      debugPrint("Error playing song: $e");
+    // First, stop the current playback immediately to prevent overlapping audio
+    if (isPlaying) {
+      await _audioHandler.player.stop();
     }
+
+    // Update state in provider BEFORE playing the new song
+    currentSongName = songName;
+    currentUsername = username;
+    currentImageUrl = imageUrl;
+    currentMusicFileUrl = musicFileUrl;
+    _currentSongId = songId; // This can be null now
+
+    // Set lyrics with the provided value or try to find it in available songs
+    if (providedLyrics != null &&
+        providedLyrics.trim().isNotEmpty &&
+        providedLyrics.trim().toLowerCase() != 'coming soon') {
+      lyrics = providedLyrics;
+    } else {
+      // Try to find lyrics in available songs if not provided directly
+      final matchingSong = _availableSongs.firstWhere(
+        (song) => song['musicFileUrl'] == musicFileUrl,
+        orElse: () => {'lyrics': 'No lyrics available'},
+      );
+      final fetchedLyrics = matchingSong['lyrics'];
+      if (fetchedLyrics != null &&
+          fetchedLyrics.trim().isNotEmpty &&
+          fetchedLyrics.trim().toLowerCase() != 'coming soon') {
+        lyrics = fetchedLyrics;
+      } else {
+        lyrics = 'No lyrics available';
+      }
+    }
+
+    debugPrint("Setting lyrics for song: ${lyrics?.substring(0, min(50, lyrics?.length ?? 0))}...");
+    debugPrint("Playing song: $songName by $username");
+    debugPrint("Music file URL: $musicFileUrl");
+    debugPrint("Song ID: $songId");
+
+    // Notify UI right away
+    notifyListeners();
+
+    // Use the handler to play the song
+    await _audioHandler.playSong(
+      songName: songName,
+      username: username,
+      imageUrl: imageUrl,
+      musicFileUrl: musicFileUrl,
+      songId: songId ?? '', // Always provide songId, use empty string if null
+      autoPlay: autoPlay,
+    );
+
+    // Make sure to play if autoPlay is true
+    if (autoPlay && !_audioHandler.player.playing) {
+      await _audioHandler.player.play();
+    }
+
+    notifyListeners();
+    debugPrint("Now playing: $songName by $username");
+  } catch (e) {
+    debugPrint("Error playing song: $e");
+    // Print the stack trace to help debug
+    debugPrint("Stack trace: ${StackTrace.current}");
   }
+}
 
   Future<void> pauseSong() async {
     try {

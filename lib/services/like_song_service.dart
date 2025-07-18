@@ -19,12 +19,14 @@ class LikeSongService {
       if (songDoc == null) {
         throw Exception('Song not found in nfts collection');
       }
-      // songDoc is a Map<String, dynamic>
-      await _cosmosService.updateOne('likes', '${userId}_${songId}', {
+      final docId = '${userId}_$songId';
+      await _cosmosService.updateOne('likes', docId, {
         ...songDoc,
         'userId': userId,
         'songId': songId,
         'likedAt': DateTime.now().toUtc().toIso8601String(),
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["$docId"]'
       });
     } catch (e) {
       rethrow;
@@ -34,7 +36,9 @@ class LikeSongService {
   Future<void> removeSongFromLikes(String songId) async {
     try {
       final userId = _getCurrentUserId();
-      await _cosmosService.deleteOne('likes', '${userId}_${songId}');
+      final docId = '${userId}_$songId';
+      await _cosmosService.deleteOne('likes', docId,
+          extraHeaders: {'x-ms-documentdb-partitionkey': '["$docId"]'});
     } catch (e) {
       rethrow;
     }

@@ -70,6 +70,8 @@ class _BuzzWaitingScreenState extends State<BuzzWaitingScreen> {
           'users': [currentUserId, widget.matchedUserId],
           'joined': joined
         }
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${sessionDoc['id']}"]'
       });
     } else {
       await _cosmosService.insertOne('buzz_sessions', {
@@ -88,6 +90,8 @@ class _BuzzWaitingScreenState extends State<BuzzWaitingScreen> {
       final updateKey = 'active.$currentUserId';
       await _cosmosService.updateOne('buzz_sessions', sessionDoc['id'], {
         r'$set': {updateKey: isActive},
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${sessionDoc['id']}"]'
       });
     }
   }
@@ -100,6 +104,8 @@ class _BuzzWaitingScreenState extends State<BuzzWaitingScreen> {
       final updateKey = 'readyForChat.$currentUserId';
       await _cosmosService.updateOne('buzz_sessions', sessionDoc['id'], {
         r'$set': {updateKey: isReady},
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${sessionDoc['id']}"]'
       });
     }
   }

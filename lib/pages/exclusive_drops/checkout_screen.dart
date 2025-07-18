@@ -478,8 +478,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     // Update the user's exclusive coins using CosmosRestService
     final cosmosService = CosmosRestService();
     await cosmosService.updateOne('users', uid, {
-      r'exclusive_coins':
-          exclusiveCoinsToAdd // You may want to increment instead
+      'exclusive_coins': exclusiveCoinsToAdd,
+    }, extraHeaders: {
+      'x-ms-documentdb-partitionkey': '["$uid"]'
     });
 
     // Navigate to the payment confirmation screen
