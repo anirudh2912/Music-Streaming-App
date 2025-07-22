@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
@@ -8,7 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:app_links/app_links.dart';
 import 'package:share_plus/share_plus.dart';
 import 'dart:async';
-import 'package:websonix/services/cosmos_rest_service.dart';
+import 'package:provider/provider.dart';
+import 'package:websonix/providers/nft_provider.dart';
 
 class AudioRoomScreen extends StatefulWidget {
   final String? initialRoomId;
@@ -29,9 +31,11 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
 
   Future<List<Map<String, dynamic>>> _fetchSongs() async {
     try {
-      final cosmos = CosmosRestService();
-      final songs = await cosmos.find('nfts', {});
-      return songs.cast<Map<String, dynamic>>();
+      final querySnapshot =
+          await FirebaseFirestore.instance.collection('nfts').get();
+      return querySnapshot.docs
+          .map((doc) => doc.data() as Map<String, dynamic>)
+          .toList();
     } catch (e) {
       print("Error fetching songs: $e");
       return [];
@@ -141,29 +145,28 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
       // Create a timestamp for synchronization
       final currentTime = DateTime.now().millisecondsSinceEpoch;
 
-      final cosmos = CosmosRestService();
-      final roomDoc = {
+      // Create a room document in Firestore with audio information
+      final roomRef =
+          await FirebaseFirestore.instance.collection('audio_rooms').add({
         'name': _roomController.text.trim(),
         'hostName': user.displayName ?? 'Anonymous',
         'hostId': user.uid,
         'isActive': true,
         'viewerCount': 0,
-        'createdAt': DateTime.now(),
+        'createdAt': FieldValue.serverTimestamp(),
         'audioUrl':
             'https://websonix.blob.core.windows.net/websonix/musicuploaded/undefined/songs/Millionaire.mp3',
         'audioStartTime': currentTime,
         'isPlaying': true,
         'currentPosition': 0,
         'lastUpdateTime': currentTime,
-      };
-      final insertResult = await cosmos.insertOne('audio_rooms', roomDoc);
-      final roomId = insertResult['insertedId']?.toString() ?? '';
+      });
 
       // Use the connected Stream Video client (but only for audio)
       final client = stream_video.StreamVideo.instance;
       final call = client.makeCall(
         callType: stream_video.StreamCallType.audioRoom(),
-        id: roomId,
+        id: roomRef.id,
       );
 
       // Set call options for the host (enable microphone but disable camera)
@@ -185,14 +188,14 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
 
       final result = await call.getOrCreate();
       if (result.isSuccess) {
-        debugPrint('Created audio room: ${result.toString()} ${roomId}');
+        debugPrint('Created audio room: ${result.toString()} ${roomRef.id}');
         await call.join();
 
         final socketService = SocketService();
         socketService.connect();
         socketService.joinRoom(
           role: 'host',
-          roomId: roomId,
+          roomId: roomRef.id,
           name: user.displayName ?? 'Anonymous',
           userId: user.uid,
         );
@@ -202,7 +205,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
           MaterialPageRoute(
             builder: (context) => AudioStreamView(
               audioCall: call,
-              roomId: roomId,
+              roomId: roomRef.id,
               isHost: true,
               roomName: _roomController.text.trim(),
             ),
@@ -231,10 +234,13 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
     _isJoiningAudioRoom = true;
 
     try {
-      final cosmos = CosmosRestService();
-      final docs = await cosmos.find('audio_rooms', {'_id': roomId});
-      final roomDoc = docs.isNotEmpty ? docs.first : null;
-      if (roomDoc == null || !(roomDoc['isActive'] ?? false)) {
+      // Check if room exists and is active
+      final roomDoc = await FirebaseFirestore.instance
+          .collection('audio_rooms')
+          .doc(roomId)
+          .get();
+
+      if (!roomDoc.exists || !(roomDoc.data()?['isActive'] ?? false)) {
         throw Exception("Room does not exist or is not active");
       }
 
@@ -268,7 +274,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
 
         final socketService = SocketService(); // reuse the singleton
         socketService.connect();
-        final roomName = roomDoc['name'] ?? 'Music Room';
+        final roomName = roomDoc.data()?['name'] ?? 'Music Room';
         socketService.joinRoom(
           role: 'listener',
           roomId: roomId,
@@ -277,13 +283,12 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
         );
 
         // Update listener count
-        await cosmos.updateOne(
-          'audio_rooms',
-          roomId,
-          {
-            r'$inc': {'viewerCount': 1}
-          },
-        );
+        await FirebaseFirestore.instance
+            .collection('audio_rooms')
+            .doc(roomId)
+            .update({
+          'viewerCount': FieldValue.increment(1),
+        });
 
         Navigator.push(
           context,
@@ -452,7 +457,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
   Duration _currentPosition = Duration.zero;
   Duration _totalDuration = Duration.zero;
   String _audioUrl = '';
-  Map<String, dynamic>? _roomInfo;
+  late Stream<DocumentSnapshot> _roomStream;
   bool _isMicEnabled = false;
   late SocketService _socketService;
   bool _socketInitialized = false;
@@ -460,6 +465,31 @@ class _AudioStreamViewState extends State<AudioStreamView> {
   void Function(Map<String, dynamic>)? _rouletteListener;
   String _currentAudioUrl = '';
   Timer? _syncTimer;
+  bool _canOthersChangeSong = false;
+  bool _canOthersChangeVolume = false;
+  bool _showFullPlayer = false;
+  bool _isPlayerReady = false;
+
+  void _setPlayerReady() {
+    if (!_isPlayerReady && mounted) {
+      setState(() {
+        _isPlayerReady = true;
+      });
+      // Request sync from host/controller if just became ready
+      if (!widget.isHost) {
+        _socketService.sendSyncEvent({
+          'type': 'request_sync',
+          'roomId': widget.roomId,
+        });
+      }
+    }
+  }
+
+  void _toggleFullPlayer() {
+    setState(() {
+      _showFullPlayer = !_showFullPlayer;
+    });
+  }
 
   @override
   void initState() {
@@ -468,7 +498,10 @@ class _AudioStreamViewState extends State<AudioStreamView> {
     _initializeSocketListeners();
     _socketService.addRouletteListener(_handleRouletteEvent);
     _handleIncomingLinks();
-    _fetchRoomInfo();
+    _roomStream = FirebaseFirestore.instance
+        .collection('audio_rooms')
+        .doc(widget.roomId)
+        .snapshots();
 
     _setupAudioPlayer();
     _initializeAudio();
@@ -502,6 +535,18 @@ class _AudioStreamViewState extends State<AudioStreamView> {
         permissions: permissionRequest.permissions.toList(),
       );
     };
+
+    // Ensure NFT list is loaded for all users
+    final nftProvider = Provider.of<NftProvider>(context, listen: false);
+    if (!nftProvider.hasLoaded && !nftProvider.isLoading) {
+      nftProvider.fetchNfts();
+    }
+    // Listen for NFT provider loading
+    nftProvider.addListener(() {
+      if (nftProvider.hasLoaded && !_isPlayerReady && _audioUrl.isNotEmpty) {
+        _setPlayerReady();
+      }
+    });
   }
 
   void _setupSocketListeners() {
@@ -591,7 +636,31 @@ class _AudioStreamViewState extends State<AudioStreamView> {
     // Listen for call state changes
     widget.audioCall.state.listen((callState) {
       if (!mounted) return;
-      // You can implement participant tracking here if needed, using MongoDB idioms
+
+      final batch = FirebaseFirestore.instance.batch();
+      final participantsRef = FirebaseFirestore.instance
+          .collection('audio_rooms')
+          .doc(widget.roomId)
+          .collection('participants');
+
+      // Add all current participants
+      for (final participant in callState.callParticipants) {
+        if (participant.userId != null) {
+          final docRef = participantsRef.doc(participant.userId);
+          batch.set(
+              docRef,
+              {
+                'name': participant.name ?? 'Anonymous',
+                'joinedAt': FieldValue.serverTimestamp(),
+              },
+              SetOptions(merge: true));
+        }
+      }
+
+      // Commit the batched write
+      batch.commit().catchError((error) {
+        debugPrint('Error tracking participants: $error');
+      });
     });
   }
 
@@ -729,6 +798,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
 
 // In your sync handler function
   void _handleSyncEvent(Map data) {
+    if (!_isPlayerReady) return; // Only sync if ready
     if (data['type'] == 'audio_sync') {
       final newAudioUrl = data['audioUrl'];
       final isPlaying = data['isPlaying'] ?? false;
@@ -737,42 +807,27 @@ class _AudioStreamViewState extends State<AudioStreamView> {
       print('Received sync: position=$position, playing=$isPlaying');
 
       if (newAudioUrl != null && newAudioUrl != _currentAudioUrl) {
-        // Load new audio URL
+        _audioPlayer.setSourceUrl(newAudioUrl);
         setState(() {
           _currentAudioUrl = newAudioUrl;
         });
-        _audioPlayer.setSourceUrl(newAudioUrl);
       }
-
-      // First handle play/pause state to avoid conflicts
-      if (!isPlaying && _audioPlayer.state == PlayerState.playing) {
-        print('Pausing playback from sync');
-        _audioPlayer.pause();
-      }
-
-      // Verify position is valid before seeking
-      _audioPlayer.getDuration().then((duration) {
-        if (duration != null &&
-            position > 0 &&
-            position < duration.inMilliseconds) {
-          print('Seeking to $position ms');
-          _audioPlayer
-              .seek(Duration(milliseconds: position.toInt()))
-              .timeout(const Duration(seconds: 5))
-              .catchError((e) {
-            print('⚠️ Error seeking: $e');
-          });
-        } else {
-          print(
-              '⚠️ Invalid seek position: $position, duration: ${duration?.inMilliseconds}');
+      // Only seek if drift is more than 5 seconds, or if play/pause state changes, or on song change
+      _audioPlayer.getCurrentPosition().then((currentPos) {
+        final drift = (currentPos?.inMilliseconds ?? 0) - position;
+        if (newAudioUrl != null && newAudioUrl != _currentAudioUrl) {
+          // Song changed, always seek
+          _audioPlayer.seek(Duration(milliseconds: position.toInt()));
+        } else if (drift.abs() > 5000) {
+          // Drift is more than 5 seconds, seek
+          _audioPlayer.seek(Duration(milliseconds: position.toInt()));
         }
-
-        // Start playing after potential seek if needed
+        // Play/pause logic
         if (isPlaying && _audioPlayer.state != PlayerState.playing) {
-          print('Starting playback from sync');
           _audioPlayer.resume();
+        } else if (!isPlaying && _audioPlayer.state == PlayerState.playing) {
+          _audioPlayer.pause();
         }
-        _audioPlayer.seek(Duration(milliseconds: position.toInt()));
       });
     }
   }
@@ -859,13 +914,14 @@ class _AudioStreamViewState extends State<AudioStreamView> {
   Future<void> _initializeAudio() async {
     try {
       // Get the initial audio information from Firestore
-      final cosmos = CosmosRestService();
-      final docs = await cosmos.find('audio_rooms', {'_id': widget.roomId});
-      final doc = docs.isNotEmpty ? docs.first : null;
+      final doc = await FirebaseFirestore.instance
+          .collection('audio_rooms')
+          .doc(widget.roomId)
+          .get();
 
-      if (doc == null) return;
+      if (!doc.exists) return;
 
-      final data = doc as Map<String, dynamic>;
+      final data = doc.data() as Map<String, dynamic>;
       _audioUrl = data['audioUrl'] ?? '';
 
       if (_audioUrl.isEmpty) {
@@ -905,6 +961,11 @@ class _AudioStreamViewState extends State<AudioStreamView> {
       }
     } catch (e) {
       debugPrint('Error initializing audio: $e');
+    }
+    // Mark player as ready if NFT list is loaded
+    final nftProvider = Provider.of<NftProvider>(context, listen: false);
+    if (nftProvider.hasLoaded) {
+      _setPlayerReady();
     }
   }
 
@@ -995,36 +1056,44 @@ class _AudioStreamViewState extends State<AudioStreamView> {
 
     // For listeners, decrement viewer count when leaving
     if (!widget.isHost) {
-      final cosmos = CosmosRestService();
-      cosmos.updateOne(
-        'audio_rooms',
-        widget.roomId,
-        {
-          r'$inc': {'viewerCount': -1}
-        },
-      ).catchError((error) {
+      FirebaseFirestore.instance
+          .collection('audio_rooms')
+          .doc(widget.roomId)
+          .update({
+        'viewerCount': FieldValue.increment(-1),
+      }).catchError((error) {
         debugPrint('Error updating viewer count: $error');
       });
+
       // Remove from active speakers if microphone was enabled
       if (_isMicEnabled) {
-        // Implement removal from active speakers collection if needed
+        FirebaseFirestore.instance
+            .collection('audio_rooms')
+            .doc(widget.roomId)
+            .collection('active_speakers')
+            .doc(FirebaseAuth.instance.currentUser?.uid)
+            .delete();
       }
     } else {
       // For host, check if listeners remain
-      final cosmos = CosmosRestService();
-      cosmos.find('audio_rooms', {'_id': widget.roomId}).then((docs) {
-        if (docs.isNotEmpty) {
-          final data = docs.first as Map<String, dynamic>;
+      FirebaseFirestore.instance
+          .collection('audio_rooms')
+          .doc(widget.roomId)
+          .get()
+          .then((doc) {
+        if (doc.exists) {
+          final data = doc.data() as Map<String, dynamic>;
           final viewerCount = data['viewerCount'] ?? 0;
+
+          // If no listeners remain, close the room
           if (viewerCount <= 0) {
-            cosmos.updateOne(
-              'audio_rooms',
-              widget.roomId,
-              {
-                'isActive': false,
-                'isPlaying': false,
-              },
-            );
+            FirebaseFirestore.instance
+                .collection('audio_rooms')
+                .doc(widget.roomId)
+                .update({
+              'isActive': false,
+              'isPlaying': false,
+            });
           }
         }
       });
@@ -1289,498 +1358,289 @@ class _AudioStreamViewState extends State<AudioStreamView> {
       );
     }
 
-    // Only show the host's profile picture at the top right
-    String imageUrl = widget.isHost
-        ? FirebaseAuth.instance.currentUser?.photoURL ?? ''
-        : ''; // Clear for listeners
+    String imageUrl =
+        widget.isHost ? FirebaseAuth.instance.currentUser?.photoURL ?? '' : '';
 
-    return Scaffold(
-      backgroundColor: const Color(0xFF1A1134),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          physics: ClampingScrollPhysics(),
-          child: Column(
-            children: [
-              // Top section with room name and user image
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: Row(
-                  children: [
-                    // User profile image
-                    FutureBuilder<Map<String, dynamic>?>(
-                      future: () async {
-                        final cosmos = CosmosRestService();
-                        final docs = await cosmos.find('users',
-                            {'_id': FirebaseAuth.instance.currentUser?.uid});
-                        return docs.isNotEmpty ? docs.first : null;
-                      }(),
-                      builder: (context, snapshot) {
-                        if (snapshot.hasData && snapshot.data != null) {
-                          final userData = snapshot.data!;
-                          imageUrl = userData['profileImage'] ?? imageUrl;
-                        }
-
-                        return Container(
-                          width: 40,
-                          height: 40,
-                          margin: const EdgeInsets.only(right: 12),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white24, width: 1),
-                            image: imageUrl.isNotEmpty
-                                ? DecorationImage(
-                                    image: NetworkImage(imageUrl),
-                                    fit: BoxFit.cover,
-                                  )
+    return WillPopScope(
+      onWillPop: () async {
+        final shouldLeave = await _showLeaveConfirmationDialog();
+        return shouldLeave;
+      },
+      child: Stack(
+        children: [
+          Scaffold(
+            backgroundColor: const Color(0xFF1A1134),
+            body: SafeArea(
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Top bar
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          // Profile avatar
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border:
+                                  Border.all(color: Colors.white24, width: 1),
+                              image: imageUrl.isNotEmpty
+                                  ? DecorationImage(
+                                      image: NetworkImage(imageUrl),
+                                      fit: BoxFit.cover,
+                                    )
+                                  : null,
+                            ),
+                            child: imageUrl.isEmpty
+                                ? const Icon(Icons.person, color: Colors.white)
                                 : null,
                           ),
-                          child: imageUrl.isEmpty
-                              ? const Icon(Icons.person, color: Colors.white)
-                              : null,
-                        );
-                      },
-                    ),
-
-                    // Room name
-                    Expanded(
-                      child: Text(
-                        widget.roomName,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-
-                    // Show compact roulette status in header
-                    if (_isRouletteActive)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.amber.withOpacity(0.2),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.amber),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.casino, color: Colors.amber, size: 14),
-                            SizedBox(width: 4),
-                            Text(
-                              "DJ Mode",
-                              style: TextStyle(
-                                color: Colors.amber,
-                                fontSize: 12,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              "${widget.roomName}'s Jam",
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 24,
                                 fontWeight: FontWeight.bold,
                               ),
+                              overflow: TextOverflow.ellipsis,
                             ),
-                          ],
-                        ),
-                      ),
-
-                    // Share button
-                    IconButton(
-                      icon: const Icon(Icons.share, color: Colors.white),
-                      onPressed: _shareRoomLink,
-                    ),
-                  ],
-                ),
-              ),
-
-              // Room participants section with listener count and actual participants
-              Container(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          "Participants",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
                           ),
-                        ),
-
-                        // Listener count
-                        FutureBuilder<Map<String, dynamic>?>(
-                          future: () async {
-                            final cosmos = CosmosRestService();
-                            final audioRoomsColl = cosmos
-                                .find('audio_rooms', {'_id': widget.roomId});
-                            return audioRoomsColl.then(
-                                (docs) => docs.isNotEmpty ? docs.first : null);
-                          }(),
-                          builder: (context, snapshot) {
-                            if (snapshot.hasData && snapshot.data != null) {
-                              final data = snapshot.data!;
-                              final viewerCount = data['viewerCount'] ?? 0;
-                              return Text(
-                                "$viewerCount listeners",
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: Colors.white70,
-                                ),
-                              );
-                            }
-                            return const SizedBox();
-                          },
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Display participants in a horizontal scrolling list
-                    SizedBox(
-                      height: 110,
-                      child: StreamBuilder<stream_video.CallState>(
-                        stream: widget.audioCall.state.asStream(),
-                        builder: (context, snapshot) {
-                          final callState =
-                              snapshot.data ?? widget.audioCall.state.value;
-                          final participants = callState.callParticipants;
-
-                          if (participants.isEmpty) {
-                            return const Center(
-                              child: Text(
-                                "No participants yet",
-                                style: TextStyle(color: Colors.white70),
+                          IconButton(
+                            icon:
+                                const Icon(Icons.qr_code, color: Colors.white),
+                            onPressed: _shareRoomLink,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      // Invite and Close buttons
+                      Row(
+                        children: [
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFFF38B8),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(20),
                               ),
-                            );
-                          }
-
-                          return ListView.builder(
-                            scrollDirection: Axis.horizontal,
-                            itemCount:
-                                participants.length + 1, // +1 for "Add" button
-                            itemBuilder: (context, index) {
-                              if (index == participants.length) {
-                                // "Add" button
-                                return _buildAddParticipantItem();
-                              } else {
-                                // Regular participant
-                                return Padding(
-                                  padding: const EdgeInsets.only(right: 16.0),
-                                  child: _buildParticipantItem(
-                                      participants[index]),
-                                );
-                              }
+                            ),
+                            onPressed: _shareRoomLink,
+                            child: const Text('Invite'),
+                          ),
+                          const SizedBox(width: 12),
+                          OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              side: const BorderSide(color: Colors.white24),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                            ),
+                            onPressed: () async {
+                              final shouldLeave =
+                                  await _showLeaveConfirmationDialog();
+                              if (shouldLeave) Navigator.of(context).pop();
                             },
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Current playing song with controls (middle section)
-              Container(
-                height: MediaQuery.of(context).size.height * 0.55,
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          "Now Playing",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
+                            child: const Text('Close'),
                           ),
-                        ),
-
-                        // Show current DJ controller here
-                        if (_isRouletteActive) _buildCurrentDjIndicator(),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Audio player UI
-                    Expanded(
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(20.0),
-                        decoration: BoxDecoration(
-                          color: Colors.black87,
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black26,
-                              blurRadius: 10.0,
-                              spreadRadius: 2.0,
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            // Song title
-                            FutureBuilder<Map<String, dynamic>?>(
-                              future: () async {
-                                final cosmos = CosmosRestService();
-                                final audioRoomsColl = cosmos.find(
-                                    'audio_rooms', {'_id': widget.roomId});
-                                return audioRoomsColl.then((docs) =>
-                                    docs.isNotEmpty ? docs.first : null);
-                              }(),
-                              builder: (context, snapshot) {
-                                if (snapshot.hasData && snapshot.data != null) {
-                                  final data = snapshot.data!;
-                                  final audioUrl = data['audioUrl'] ?? '';
-                                  // Extract song name from URL
-                                  final songName =
-                                      audioUrl.split('/').last.split('.').first;
-
-                                  return Text(
-                                    "Now Playing: $songName",
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  );
-                                }
-                                return const Text(
-                                  "Now Playing",
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                );
-                              },
-                            ),
-                            const SizedBox(height: 20),
-
-                            // Album art placeholder (reduced size)
-                            Container(
-                              width: 150,
-                              height: 150,
-                              decoration: BoxDecoration(
-                                color: Colors.grey[800],
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(
-                                Icons.music_note,
-                                size: 80,
-                                color: Colors.grey[400],
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-
-                            // Progress bar
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                      // Toggles
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Row(
                               children: [
-                                Text(
-                                  _formatTime(_currentPosition),
-                                  style: const TextStyle(color: Colors.white),
+                                const Text(
+                                  "Let others change what's playing",
+                                  style: TextStyle(
+                                      color: Colors.white, fontSize: 14),
                                 ),
-                                Expanded(
-                                  child: SliderTheme(
-                                    data: SliderTheme.of(context).copyWith(
-                                      activeTrackColor: Colors.blue,
-                                      inactiveTrackColor: Colors.grey[800],
-                                      thumbColor: Colors.blue,
-                                      thumbShape: const RoundSliderThumbShape(
-                                          enabledThumbRadius: 8.0),
-                                      overlayShape:
-                                          const RoundSliderOverlayShape(
-                                              overlayRadius: 16.0),
-                                    ),
-                                    child: Slider(
-                                      value:
-                                          _currentPosition.inSeconds.toDouble(),
-                                      min: 0.0,
-                                      max: _totalDuration.inSeconds.toDouble() >
-                                              0
-                                          ? _totalDuration.inSeconds.toDouble()
-                                          : 1.0,
-                                      onChanged: _hasRouletteControl
-                                          ? (value) {
-                                              setState(() {
-                                                _currentPosition = Duration(
-                                                    seconds: value.toInt());
-                                              });
-                                            }
-                                          : null,
-                                      onChangeEnd: _hasRouletteControl
-                                          ? (value) {
-                                              _seekTo(Duration(
-                                                  seconds: value.toInt()));
-                                            }
-                                          : null,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  _formatTime(_totalDuration),
-                                  style: const TextStyle(color: Colors.white),
+                                const Spacer(),
+                                Switch(
+                                  value: _canOthersChangeSong,
+                                  onChanged: (val) {
+                                    setState(() => _canOthersChangeSong = val);
+                                  },
+                                  activeColor: const Color(0xFFFF38B8),
                                 ),
                               ],
                             ),
-
-                            const SizedBox(height: 20),
-
-                            // Play/Pause button - Always visible, enabled based on permissions
-                            IconButton(
-                              icon: Icon(
-                                _isPlaying
-                                    ? Icons.pause_circle_filled
-                                    : Icons.play_circle_filled,
-                                color: _hasRouletteControl
-                                    ? Colors.white
-                                    : Colors.white.withOpacity(0.5),
-                                size: 50,
-                              ),
-                              onPressed:
-                                  _hasRouletteControl ? _togglePlayPause : null,
+                          ),
+                        ],
+                      ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Row(
+                              children: [
+                                const Text(
+                                  "Let others change the volume",
+                                  style: TextStyle(
+                                      color: Colors.white, fontSize: 14),
+                                ),
+                                const Spacer(),
+                                Switch(
+                                  value: _canOthersChangeVolume,
+                                  onChanged: (val) {
+                                    setState(
+                                        () => _canOthersChangeVolume = val);
+                                  },
+                                  activeColor: const Color(0xFFFF38B8),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      // Add songs button and horizontal song list
+                      Row(
+                        children: [
+                          Container(
+                            width: 60,
+                            height: 60,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              image: DecorationImage(
+                                image: AssetImage(
+                                    'lib/assets/antakshari_intro.png'),
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                            child: Center(
+                              child: Text(
+                                "6+ songs",
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFFF38B8),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                            ),
+                            onPressed: _showAddSongsModal,
+                            child: const Text('Add songs'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                      // Now Playing section
+                      const Text(
+                        'Now Playing',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Bottom action buttons
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
-                decoration: const BoxDecoration(
-                  color: Color(0xFF2D1E4A),
-                  borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(20),
-                    topRight: Radius.circular(20),
+                      const SizedBox(height: 12),
+                      _buildNowPlayingList(),
+                      const SizedBox(height: 24),
+                      // Next on queue section
+                      const Text(
+                        'Next on queue',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _buildNextOnQueueList(),
+                      const SizedBox(height: 24),
+                      // Song progress slider and controls
+                      _buildSongSliderAndControls(),
+                      const SizedBox(height: 24),
+                      // Roulette and mic buttons
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.casino, color: Colors.white),
+                            onPressed: _startRoulette,
+                          ),
+                          IconButton(
+                            icon: Icon(
+                              _isMicEnabled ? Icons.mic : Icons.mic_off,
+                              color: Colors.white,
+                            ),
+                            onPressed: _toggleMic,
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    // Hot Mic button
-                    _buildActionButton(
-                      icon: _isMicEnabled ? Icons.mic : Icons.mic_off,
-                      label: "Hot Mic",
-                      isActive: _isMicEnabled,
-                      onTap: _toggleMicrophone,
-                    ),
-
-                    // Invite button
-                    _buildActionButton(
-                      icon: Icons.people,
-                      label: "Invite",
-                      isActive: false,
-                      onTap: _shareRoomLink,
-                    ),
-
-                    // Roulette button
-                    _buildActionButton(
-                      icon: Icons.casino,
-                      label: "Roulette",
-                      isActive: _isRouletteActive,
-                      onTap: _isRouletteActive ? _stopRoulette : _startRoulette,
-                    ),
-
-                    // End call button
-                    _buildActionButton(
-                      icon: Icons.call_end,
-                      label: "End",
-                      isActive: false,
-                      color: Colors.red,
-                      onTap: () async {
-                        await _audioPlayer.stop();
-                        await widget.audioCall.leave();
-
-                        if (widget.isHost) {
-                          final cosmos = CosmosRestService();
-                          final docs = await cosmos
-                              .find('audio_rooms', {'_id': widget.roomId});
-                          if (docs.isNotEmpty) {
-                            final data = docs.first as Map<String, dynamic>;
-                            final viewerCount = data['viewerCount'] ?? 0;
-
-                            if (viewerCount <= 0) {
-                              await cosmos.updateOne(
-                                'audio_rooms',
-                                widget.roomId,
-                                {
-                                  'isActive': false,
-                                  'isPlaying': false,
-                                },
-                              );
-                            } else {
-                              await cosmos.updateOne(
-                                'audio_rooms',
-                                widget.roomId,
-                                {
-                                  'hostLeft': true,
-                                },
-                              );
-                            }
-                          }
-                        }
-
-                        if (context.mounted) {
-                          Navigator.of(context).pop();
-                        }
-                      },
-                    ),
-                  ],
-                ),
               ),
-
-              // Example UI showing current DJ
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: Colors.black45,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _isRouletteActive ? Icons.sync : Icons.person,
-                      color: Colors.white,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      _isRouletteActive
-                          ? 'Current DJ: $_currentControllerName'
-                          : 'Host: $_currentControllerName',
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Add a button for selecting a new song
-              if (_hasRouletteControl)
-                ElevatedButton(
-                  onPressed: () async {
-                    final songs = await _fetchSongs();
-                    if (songs.isNotEmpty) {
-                      _showSongSelection(songs);
+            ),
+          ),
+          // Mini player bar (persistent)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 56, // Height of BottomNavigationBar
+            child: GestureDetector(
+              onTap: _toggleFullPlayer,
+              child: _buildMiniPlayerBar(),
+            ),
+          ),
+          // Mic and roulette buttons above mini bar
+          Positioned(
+            left: 24,
+            right: 24,
+            bottom: 128, // Above mini bar
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                IconButton(
+                  icon: Icon(
+                    Icons.casino,
+                    color: _isRouletteActive ? Colors.amber : Colors.white,
+                  ),
+                  onPressed: () {
+                    if (_isRouletteActive) {
+                      _stopRoulette();
+                    } else {
+                      _startRoulette();
                     }
                   },
-                  child: Text("Select a New Song"),
                 ),
-            ],
+                IconButton(
+                  icon: Icon(_isMicEnabled ? Icons.mic : Icons.mic_off,
+                      color: Colors.white),
+                  onPressed: _toggleMic,
+                ),
+              ],
+            ),
           ),
-        ),
+          // Full player overlay
+          if (_showFullPlayer)
+            Positioned.fill(
+              child: Material(
+                color: Colors.black.withOpacity(0.95),
+                child: _buildFullPlayerOverlay(),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -1858,17 +1718,17 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                 child: Container(
                   color: Colors.grey[800],
                   child: Center(
-                    child: FutureBuilder<Map<String, dynamic>?>(
-                      future: () async {
-                        final cosmos = CosmosRestService();
-                        final docs = await cosmos
-                            .find('users', {'_id': participant.userId});
-                        return docs.isNotEmpty ? docs.first : null;
-                      }(),
+                    child: StreamBuilder<DocumentSnapshot>(
+                      stream: FirebaseFirestore.instance
+                          .collection('users')
+                          .doc(participant.userId)
+                          .snapshots(),
                       builder: (context, snapshot) {
-                        if (snapshot.hasData && snapshot.data != null) {
-                          final userData = snapshot.data!;
-                          final imageUrl = userData['profileImage'];
+                        // Try to get profile image from Firestore
+                        if (snapshot.hasData && snapshot.data!.exists) {
+                          final userData =
+                              snapshot.data!.data() as Map<String, dynamic>?;
+                          final imageUrl = userData?['profileImage'];
 
                           if (imageUrl != null && imageUrl.isNotEmpty) {
                             return Image.network(
@@ -2066,14 +1926,12 @@ class _AudioStreamViewState extends State<AudioStreamView> {
   }
 
   Future<List<Map<String, dynamic>>> _fetchSongs() async {
-    try {
-      final cosmos = CosmosRestService();
-      final songs = await cosmos.find('nfts', {});
-      return songs.cast<Map<String, dynamic>>();
-    } catch (e) {
-      print("Error fetching songs: $e");
-      return [];
+    // Deprecated: Use NFT provider instead
+    final nftProvider = Provider.of<NftProvider>(context, listen: false);
+    if (!nftProvider.hasLoaded) {
+      await nftProvider.fetchNfts();
     }
+    return nftProvider.nfts;
   }
 
   void _showSongSelection(List<Map<String, dynamic>> songs) {
@@ -2105,21 +1963,25 @@ class _AudioStreamViewState extends State<AudioStreamView> {
   }
 
   void _playNewSong(String musicFileUrl) async {
-    final cosmos = CosmosRestService();
-    await cosmos.updateOne(
-      'audio_rooms',
-      widget.roomId,
-      {
-        'audioUrl': musicFileUrl,
-        'currentPosition': 0,
-        'isPlaying': true,
-        'lastUpdateTime': DateTime.now(),
-      },
-    );
+    // Update room document with new audio URL
+    await FirebaseFirestore.instance
+        .collection('audio_rooms')
+        .doc(widget.roomId)
+        .update({
+      'audioUrl': musicFileUrl,
+      'currentPosition': 0,
+      'isPlaying': true,
+      'lastUpdateTime': FieldValue.serverTimestamp(),
+    });
 
     // Update local audio player
     await _audioPlayer.setSourceUrl(musicFileUrl);
     await _audioPlayer.resume();
+
+    // Update local state for UI sync
+    setState(() {
+      _currentAudioUrl = musicFileUrl;
+    });
 
     // Emit sync event with full state
     _socketService.sendSyncEvent({
@@ -2138,14 +2000,439 @@ class _AudioStreamViewState extends State<AudioStreamView> {
     _audioPlayer.resume();
   }
 
-  // Fetch room info and set _roomInfo
-  Future<void> _fetchRoomInfo() async {
-    final cosmos = CosmosRestService();
-    final docs = await cosmos.find('audio_rooms', {'_id': widget.roomId});
-    if (docs.isNotEmpty) {
-      setState(() {
-        _roomInfo = docs.first;
-      });
+  void _showAddSongsModal() async {
+    final nftProvider = Provider.of<NftProvider>(context, listen: false);
+    if (!nftProvider.hasLoaded) {
+      await nftProvider.fetchNfts();
     }
+    final songs = nftProvider.nfts;
+    if (songs.isNotEmpty) {
+      _showSongSelection(songs);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No songs available to add.')),
+      );
+    }
+  }
+
+  Widget _buildNowPlayingList() {
+    // For demo, show the current song as a card (replace with real data as needed)
+    return Card(
+      color: Colors.black54,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: ListTile(
+        leading: Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            image: const DecorationImage(
+              image: AssetImage('lib/assets/chaleya.png'),
+              fit: BoxFit.cover,
+            ),
+          ),
+        ),
+        title: const Text('Song Name', style: TextStyle(color: Colors.white)),
+        subtitle:
+            const Text('Artist Name', style: TextStyle(color: Colors.white70)),
+      ),
+    );
+  }
+
+  Widget _buildNextOnQueueList() {
+    // For demo, show two queued songs with avatars (replace with real data as needed)
+    return Column(
+      children: [
+        Card(
+          color: Colors.black45,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          child: ListTile(
+            leading: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                image: const DecorationImage(
+                  image: AssetImage('lib/assets/chaleya.png'),
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+            title:
+                const Text('Song Name', style: TextStyle(color: Colors.white)),
+            subtitle: const Text('Artist Name',
+                style: TextStyle(color: Colors.white70)),
+            trailing: CircleAvatar(
+              backgroundImage: AssetImage('lib/assets/avatar.png'),
+              radius: 16,
+            ),
+          ),
+        ),
+        Card(
+          color: Colors.black45,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          child: ListTile(
+            leading: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                image: const DecorationImage(
+                  image: AssetImage('lib/assets/chaleya.png'),
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+            title:
+                const Text('Song Name', style: TextStyle(color: Colors.white)),
+            subtitle: const Text('Artist Name',
+                style: TextStyle(color: Colors.white70)),
+            trailing: CircleAvatar(
+              backgroundImage: AssetImage('lib/assets/avatar.png'),
+              radius: 16,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSongSliderAndControls() {
+    return Column(
+      children: [
+        Row(
+          children: [
+            Text(_formatTime(_currentPosition),
+                style: const TextStyle(color: Colors.white70)),
+            Expanded(
+              child: Slider(
+                value: _currentPosition.inSeconds.toDouble(),
+                min: 0.0,
+                max: _totalDuration.inSeconds.toDouble() > 0
+                    ? _totalDuration.inSeconds.toDouble()
+                    : 1.0,
+                onChanged: _hasRouletteControl
+                    ? (value) {
+                        setState(() {
+                          _currentPosition = Duration(seconds: value.toInt());
+                        });
+                      }
+                    : null,
+                onChangeEnd: _hasRouletteControl
+                    ? (value) {
+                        _seekTo(Duration(seconds: value.toInt()));
+                      }
+                    : null,
+                activeColor: const Color(0xFFFF38B8),
+                inactiveColor: Colors.white24,
+              ),
+            ),
+            Text(_formatTime(_totalDuration),
+                style: const TextStyle(color: Colors.white70)),
+          ],
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            IconButton(
+              icon: const Icon(Icons.skip_previous,
+                  color: Colors.white, size: 32),
+              onPressed: _hasRouletteControl ? _playPreviousSong : null,
+            ),
+            IconButton(
+              icon: Icon(
+                  _isPlaying
+                      ? Icons.pause_circle_filled
+                      : Icons.play_circle_filled,
+                  color: Colors.white,
+                  size: 48),
+              onPressed: _hasRouletteControl ? _togglePlayPause : null,
+            ),
+            IconButton(
+              icon: const Icon(Icons.skip_next, color: Colors.white, size: 32),
+              onPressed: _hasRouletteControl ? _playNextSong : null,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  void _toggleMic() {
+    _toggleMicrophone();
+  }
+
+  void _playPreviousSong() {
+    // TODO: Implement previous song logic
+    debugPrint('Previous song button pressed');
+  }
+
+  void _playNextSong() {
+    // TODO: Implement next song logic
+    debugPrint('Next song button pressed');
+  }
+
+  // Remove the getter for _currentAudioUrl that uses _audioPlayer.sourceUrl
+  // Use the _currentAudioUrl string state already present in the class
+
+  Map<String, dynamic>? _getCurrentNft(NftProvider nftProvider) {
+    final url = _currentAudioUrl;
+    if (url == null || url.isEmpty) return null;
+    try {
+      return nftProvider.nfts.firstWhere(
+        (nft) => nft['musicFileUrl'] == url,
+      );
+    } catch (e) {
+      return null;
+    }
+  }
+
+  Widget _buildMiniPlayerBar() {
+    final nftProvider = Provider.of<NftProvider>(context);
+    if (!_isPlayerReady || nftProvider.isLoading || !nftProvider.hasLoaded) {
+      return Center(child: CircularProgressIndicator());
+    }
+    final currentNft = _getCurrentNft(nftProvider);
+    String imageUrl =
+        currentNft?['imageUrl'] ?? currentNft?['metadata']?['image'] ?? '';
+    if (imageUrl.startsWith('ipfs://')) {
+      imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+    }
+    final title = currentNft?['metadata']?['name'] ?? 'No Song';
+    final artist = currentNft?['artist'] ?? '';
+    return Container(
+      height: 64,
+      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF251A3A),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black26,
+            blurRadius: 6,
+            offset: Offset(0, -2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: imageUrl.isNotEmpty
+                ? Image.network(imageUrl,
+                    width: 48, height: 48, fit: BoxFit.cover)
+                : Image.asset('lib/assets/chaleya.png',
+                    width: 48, height: 48, fit: BoxFit.cover),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: const TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.bold)),
+                Text(artist,
+                    style:
+                        const TextStyle(color: Colors.white70, fontSize: 12)),
+                Row(
+                  children: [
+                    Text(_formatTime(_currentPosition),
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 10)),
+                    Expanded(
+                      child: Slider(
+                        value: _currentPosition.inSeconds.toDouble(),
+                        min: 0.0,
+                        max: _totalDuration.inSeconds.toDouble() > 0
+                            ? _totalDuration.inSeconds.toDouble()
+                            : 1.0,
+                        onChanged: null, // Not interactive in mini bar
+                        activeColor: const Color(0xFFFF38B8),
+                        inactiveColor: Colors.white24,
+                      ),
+                    ),
+                    Text(_formatTime(_totalDuration),
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 10)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            icon: Icon(_isPlaying ? Icons.pause : Icons.play_arrow,
+                color: Colors.white),
+            onPressed: null, // Not interactive in mini bar
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFullPlayerOverlay() {
+    final nftProvider = Provider.of<NftProvider>(context);
+    if (!_isPlayerReady || nftProvider.isLoading || !nftProvider.hasLoaded) {
+      return Center(child: CircularProgressIndicator());
+    }
+    final currentNft = _getCurrentNft(nftProvider);
+    String imageUrl =
+        currentNft?['imageUrl'] ?? currentNft?['metadata']?['image'] ?? '';
+    if (imageUrl.startsWith('ipfs://')) {
+      imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+    }
+    final title = currentNft?['metadata']?['name'] ?? 'No Song';
+    final artist = currentNft?['artist'] ?? '';
+    return SafeArea(
+      child: Column(
+        children: [
+          Align(
+            alignment: Alignment.topLeft,
+            child: IconButton(
+              icon: const Icon(Icons.keyboard_arrow_down,
+                  color: Colors.white, size: 32),
+              onPressed: _toggleFullPlayer,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: imageUrl.isNotEmpty
+                ? Image.network(imageUrl,
+                    width: 240, height: 240, fit: BoxFit.cover)
+                : Image.asset('lib/assets/chaleya.png',
+                    width: 240, height: 240, fit: BoxFit.cover),
+          ),
+          const SizedBox(height: 24),
+          Text(title,
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Text(artist,
+              style: const TextStyle(color: Colors.white70, fontSize: 16)),
+          const SizedBox(height: 24),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Row(
+              children: [
+                Text(_formatTime(_currentPosition),
+                    style:
+                        const TextStyle(color: Colors.white70, fontSize: 12)),
+                Expanded(
+                  child: Slider(
+                    value: _currentPosition.inSeconds.toDouble(),
+                    min: 0.0,
+                    max: _totalDuration.inSeconds.toDouble() > 0
+                        ? _totalDuration.inSeconds.toDouble()
+                        : 1.0,
+                    onChanged: _hasRouletteControl
+                        ? (value) {
+                            setState(() {
+                              _currentPosition =
+                                  Duration(seconds: value.toInt());
+                            });
+                          }
+                        : null,
+                    onChangeEnd: _hasRouletteControl
+                        ? (value) {
+                            _seekTo(Duration(seconds: value.toInt()));
+                          }
+                        : null,
+                    activeColor: const Color(0xFFFF38B8),
+                    inactiveColor: Colors.white24,
+                  ),
+                ),
+                Text(_formatTime(_totalDuration),
+                    style:
+                        const TextStyle(color: Colors.white70, fontSize: 12)),
+              ],
+            ),
+          ),
+          // Playback controls
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.skip_previous,
+                    color: Colors.white, size: 32),
+                onPressed: _hasRouletteControl ? _playPreviousSong : null,
+              ),
+              IconButton(
+                icon: Icon(
+                    _isPlaying
+                        ? Icons.pause_circle_filled
+                        : Icons.play_circle_filled,
+                    color: Colors.white,
+                    size: 48),
+                onPressed: _hasRouletteControl ? _togglePlayPause : null,
+              ),
+              IconButton(
+                icon:
+                    const Icon(Icons.skip_next, color: Colors.white, size: 32),
+                onPressed: _hasRouletteControl ? _playNextSong : null,
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          // Redesigned mic button
+          Center(
+            child: GestureDetector(
+              onTap: _toggleMic,
+              child: Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFFFA726), Color(0xFFFF7043)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.orange.withOpacity(0.4),
+                      blurRadius: 12,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Icon(
+                  _isMicEnabled ? Icons.mic : Icons.mic_off,
+                  color: Colors.white,
+                  size: 40,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<bool> _showLeaveConfirmationDialog() async {
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Leave Jam?'),
+            content: const Text('Are you sure you want to leave the Jam?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Cancel'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('Yes, Leave'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
   }
 }

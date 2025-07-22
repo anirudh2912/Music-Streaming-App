@@ -35,7 +35,7 @@ class MusicPlayerBar extends StatefulWidget {
 }
 
 class _MusicPlayerBarState extends State<MusicPlayerBar>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   bool isPlaying = false;
   bool isLiked = false;
   Duration _duration = Duration.zero;
@@ -48,6 +48,7 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
     _setupTrackerForCurrentSong();
     _checkIfSongIsLiked();
@@ -170,6 +171,16 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
 
     if (state.playing && state.processingState == ProcessingState.ready) {
       _listeningTracker?.startTracking();
+    } else if (state.processingState == ProcessingState.completed) {
+      _listeningTracker?.stopTracking();
+      print('Auto-stopped tracking due to song completion for: $_currentTrackingId');
+      
+      // If repeat is enabled, restart tracking for a new session
+      if (widget.audioPlayer.loopMode == LoopMode.one) {
+        _setupTrackerForCurrentSong(); // Reset tracker for new session
+        _listeningTracker?.startTracking();
+        print('Started new tracking session for looped song: $_currentTrackingId');
+      }
     } else {
       _listeningTracker?.stopTracking();
     }
@@ -190,10 +201,38 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _textScrollController.dispose();
     _listeningTracker?.stopTracking();
     _listeningTracker = null;
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    
+    switch (state) {
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+      case AppLifecycleState.inactive:
+        // App is going to background or being closed - save listening time
+        if (_listeningTracker != null) {
+          print('[LIFECYCLE] App going to background/closing - stopping tracker to save listening time');
+          _listeningTracker!.stopTracking();
+        }
+        break;
+      case AppLifecycleState.resumed:
+        // App is coming back to foreground - restart tracking if music is playing
+        if (widget.audioPlayer.playing && _listeningTracker != null) {
+          print('[LIFECYCLE] App resumed - restarting tracker');
+          _listeningTracker!.startTracking();
+        }
+        break;
+      case AppLifecycleState.hidden:
+        // Handle hidden state if needed
+        break;
+    }
   }
 
   @override

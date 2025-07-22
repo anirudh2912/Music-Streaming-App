@@ -35,8 +35,9 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) throw Exception("User not logged in");
 
-      // Create room document in CosmosDB with accessType
-      final roomDoc = await _cosmosService.insertOne('voice_chat_rooms', {
+      final roomId = DateTime.now().millisecondsSinceEpoch.toString();
+      final roomData = {
+        'id': roomId,
         'name': _roomController.text.trim(),
         'creatorName': user.displayName ?? 'Anonymous',
         'creatorId': user.uid,
@@ -58,9 +59,16 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         'playerScores': {},
         'currentRoundStartTime': null,
         'accessType': widget.accessType,
-      });
-      final roomId =
-          roomDoc != null ? roomDoc['id'] ?? roomDoc['_id'] ?? '' : '';
+      };
+      print('[anta][DEBUG] Creating Antakshari room with:');
+      print('[anta][DEBUG] Room data: ' + roomData.toString());
+      final roomDoc = await _cosmosService.insertOne(
+        'voice_chat_rooms',
+        roomData,
+        extraHeaders: {'x-ms-documentdb-partitionkey': '["$roomId"]'},
+      );
+      print('[anta][DEBUG] CosmosDB response: ' + roomDoc.toString());
+      // Use roomId directly instead of extracting from roomDoc
 
       // Create Stream client and call instance
       final client = stream_video.StreamVideo.instance;

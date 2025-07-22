@@ -30,67 +30,109 @@ class _RecentHistoryPageState extends State<RecentHistoryPage> {
       setState(() {
         _isLoading = true;
       });
-      final cosmos = CosmosRestService();
-      final docs = await cosmos.queryCosmos(
-        url: '/userListeningHistory?userEmail=${Uri.encodeComponent(user.email!)}',
-        method: 'GET',
-      );
-      final List<Map<String, dynamic>> history = List<Map<String, dynamic>>.from(docs);
-      // Sort in Dart by timestamp descending and take the first 50
-      history.sort((a, b) {
-        final at = a['timestamp'] is DateTime
-            ? a['timestamp']
-            : DateTime.tryParse(a['timestamp'].toString()) ?? DateTime(1970);
-        final bt = b['timestamp'] is DateTime
-            ? b['timestamp']
-            : DateTime.tryParse(b['timestamp'].toString()) ?? DateTime(1970);
-        return bt.compareTo(at);
-      });
-      final limitedDocs = history.take(50).toList();
-      setState(() {
-        _history = limitedDocs;
-        _isLoading = false;
-      });
+      
+      try {
+        final cosmos = CosmosRestService();
+        
+        // Use the findOne method with partition key header
+        final response = await cosmos.findOne(
+          'userListeningHistory', 
+          user.email!,
+          extraHeaders: {
+            'x-ms-documentdb-partitionkey': '["${user.email}"]'
+          }
+        );
+        
+        List<Map<String, dynamic>> songs = [];
+        
+        // Check if we got a valid response with songs array
+        if (response != null && response['songs'] is List) {
+          songs = List<Map<String, dynamic>>.from(response['songs']);
+        }
+
+        
+
+        // Sort songs by timestamp descending
+        songs.sort((a, b) {
+          final at = a['timestamp'] is DateTime
+              ? a['timestamp']
+              : DateTime.tryParse(a['timestamp'].toString()) ?? DateTime(1970);
+          final bt = b['timestamp'] is DateTime
+              ? b['timestamp']
+              : DateTime.tryParse(b['timestamp'].toString()) ?? DateTime(1970);
+          return bt.compareTo(at);
+        });
+
+        // Take only the 50 most recent songs
+        final limitedSongs = songs.take(50).toList();
+        
+        setState(() {
+          _history = limitedSongs;
+          _isLoading = false;
+        });
+        
+      } catch (e) {
+        print('Error loading history: $e');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Failed to load history. Please try again.')),
+          );
+        }
+        setState(() => _isLoading = false);
+      }
     }
   }
 
   // Function to fetch song details (image, full metadata) from NFTs collection
-  Future<Map<String, dynamic>> _getSongDetails(String songName) async {
-    if (_songCache.containsKey(songName)) {
-      return _songCache[songName];
+  Future<Map<String, dynamic>> _getSongDetails(String songName, {String? songId}) async {
+    final cacheKey = songId ?? songName;
+    if (_songCache.containsKey(cacheKey)) {
+      return _songCache[cacheKey]!;
     }
+    
     try {
       final cosmos = CosmosRestService();
-      final songDoc = await cosmos.queryCosmos(
-        url: '/nfts?name=${Uri.encodeComponent(songName)}',
-        method: 'GET',
+      // Use the findOne method with partition key header
+      final response = await cosmos.findOne(
+        'nfts', 
+        songId ?? songName,
+        extraHeaders: {
+          'x-ms-documentdb-partitionkey': '["${songId ?? songName}"]'
+        }
       );
-      final song = (songDoc is List && songDoc.isNotEmpty) ? songDoc.first : songDoc;
-      if (song != null) {
-        String imageUrl = song['image'] ?? '';
+      
+      if (response != null) {
+        String imageUrl = response['image']?.toString() ?? '';
         if (imageUrl.startsWith('ipfs://')) {
           imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
         }
-        _songCache[songName] = {
+        
+        final songDetails = {
           'imageUrl': imageUrl,
-          'artist': song['username'] ?? 'Unknown Artist',
-          'name': song['name'] ?? 'Unknown Song',
+          'artist': response['username']?.toString() ?? 'Unknown Artist',
+          'name': response['name']?.toString() ?? songName,
         };
-        return _songCache[songName];
+        
+        _songCache[cacheKey] = songDetails;
+        return songDetails;
       }
-      return {
-        'imageUrl': 'assets/default_cover.png',
-        'artist': 'Unknown Artist',
-        'name': songName,
-      };
+      
+      // Fallback if no song found
+      return _getDefaultSongDetails(songName);
+      
     } catch (e) {
       print('Error fetching song details: $e');
-      return {
-        'imageUrl': 'assets/default_cover.png',
-        'artist': 'Unknown Artist',
-        'name': songName,
-      };
+      return _getDefaultSongDetails(songName);
     }
+  }
+  
+  // Helper method to get default song details when actual data is not available
+  Map<String, dynamic> _getDefaultSongDetails(String songName) {
+    return {
+      'imageUrl': 'assets/default_cover.png',
+      'artist': 'Unknown Artist',
+      'name': songName,
+    };
   }
 
   @override
@@ -179,7 +221,10 @@ class _RecentHistoryPageState extends State<RecentHistoryPage> {
               itemBuilder: (context, itemIndex) {
                 var item = items[itemIndex];
                 return FutureBuilder<Map<String, dynamic>>(
-                  future: _getSongDetails(item['songName']),
+                  future: _getSongDetails(
+                    item['songName'],
+                    songId: item['songId']?.toString(),
+                  ),
                   builder: (context, songSnapshot) {
                     if (songSnapshot.connectionState ==
                         ConnectionState.waiting) {

@@ -103,6 +103,9 @@ class CosmosRestService {
       print('[CosmosDB][DEBUG] Partition Key Header: ' +
           headers['x-ms-documentdb-partitionkey']!);
     }
+    if (body != null) {
+      print('[CosmosDB][DEBUG] Request Body: ' + body.toString());
+    }
 
     Future<String> readResponse(HttpClientResponse response) {
       final completer = Completer<String>();
@@ -152,6 +155,7 @@ class CosmosRestService {
     HttpClientResponse aresponse = await request.close();
     httpClient.close();
     String aresponseString = await readResponse(aresponse);
+    print('[CosmosDB][DEBUG] Raw Response: ' + aresponseString);
     return jsonDecode(aresponseString);
   }
 
@@ -159,10 +163,24 @@ class CosmosRestService {
   Future<Map<String, dynamic>> insertOne(
       String collection, Map<String, dynamic> document,
       {Map<String, String>? extraHeaders}) async {
+    // Remove any error fields from the document before inserting
+    document.remove('code');
+    document.remove('message');
+    
+    print(
+        '[CosmosDB][INSERT][DEBUG] Document to insert: ' + document.toString());
     final url =
         '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs';
     final result = await queryCosmos(
         url: url, method: 'POST', body: document, extraHeaders: extraHeaders);
+    
+    // Check if response contains error and throw exception instead of returning it
+    if (result is Map && (result.containsKey('code') || result.containsKey('message'))) {
+      print('[CosmosDB][INSERT][ERROR] Insert failed: ' + result.toString());
+      throw Exception('Insert failed: ${result['message'] ?? result['code']}');
+    }
+    
+    print('[CosmosDB][INSERT][DEBUG] Response: ' + result.toString());
     return result as Map<String, dynamic>;
   }
 
@@ -201,9 +219,15 @@ class CosmosRestService {
       String collection, String id, Map<String, dynamic> updateData,
       {Map<String, String>? extraHeaders}) async {
     // First get the current document
-    final currentDoc = await findOne(collection, id);
+    final currentDoc = await findOne(collection, id, extraHeaders: extraHeaders);
     if (currentDoc == null) {
       throw Exception('Document not found');
+    }
+
+    // Check if currentDoc contains error fields and skip if it does
+    if (currentDoc.containsKey('code') || currentDoc.containsKey('message')) {
+      print('[CosmosDB][UPDATE][DEBUG] Skipping update - document contains error fields');
+      throw Exception('Document contains error fields - cannot update');
     }
 
     // Apply updates
@@ -248,11 +272,22 @@ class CosmosRestService {
         updatedDoc[entry.key] = entry.value;
       }
     }
+    // Remove any error fields from the document before updating
+    updatedDoc.remove('code');
+    updatedDoc.remove('message');
+
     print('[CosmosDB][UPDATE][DEBUG] updatedDoc: ' + updatedDoc.toString());
     final url =
         '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs/$id';
     final response = await queryCosmos(
         url: url, method: 'PUT', body: updatedDoc, extraHeaders: extraHeaders);
+
+    // Check if response contains error and throw exception instead of returning it
+    if (response is Map && (response.containsKey('code') || response.containsKey('message'))) {
+      print('[CosmosDB][UPDATE][ERROR] Update failed: ' + response.toString());
+      throw Exception('Update failed: ${response['message'] ?? response['code']}');
+    }
+
     print('[CosmosDB][UPDATE][DEBUG] response: ' + response.toString());
   }
 

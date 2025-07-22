@@ -742,22 +742,19 @@ class _FullMusicPlayerState extends State<FullMusicPlayer>
                                           // Handle next
                                         },
                                       ),
-                                      IconButton(
-                                        icon: Icon(
-                                          isRepeatEnabled
-                                              ? Icons.repeat_one
-                                              : Icons.repeat,
-                                          color: isRepeatEnabled
-                                              ? Colors.greenAccent
-                                              : Colors.white,
-                                          size: 24,
-                                        ),
-                                        onPressed: () {
-                                          setState(() {
-                                            isRepeatEnabled = !isRepeatEnabled;
-                                          });
-                                        },
-                                      ),
+  IconButton(
+    icon: Icon(
+      isRepeatEnabled ? Icons.repeat_one : Icons.repeat,
+      color: isRepeatEnabled ? Colors.greenAccent : Colors.white,
+      size: 24,
+    ),
+    onPressed: () {
+      setState(() {
+        isRepeatEnabled = !isRepeatEnabled;
+        widget.audioPlayer.setLoopMode(isRepeatEnabled ? LoopMode.one : LoopMode.off);
+ decks      });
+    },
+  ),
                                     ],
                                   ),
 
