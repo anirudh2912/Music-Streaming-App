@@ -18,23 +18,21 @@ class Homepage extends StatefulWidget {
 
 class _HomepageState extends State<Homepage> {
   final CosmosRestService _cosmosService = CosmosRestService();
+
   @override
   void initState() {
     super.initState();
-    Future.microtask(() {
-      Provider.of<NftProvider>(context, listen: false).fetchNfts();
+    // Only fetch NFTs once in initState
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final nftProvider = Provider.of<NftProvider>(context, listen: false);
+      if (!nftProvider.hasLoaded && !nftProvider.isLoading) {
+        nftProvider.fetchNfts();
+      }
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final nftProvider = Provider.of<NftProvider>(context);
-    print('NFTs in provider (build): ${nftProvider.nfts.length}');
-    if (nftProvider.isLoading && !nftProvider.hasLoaded) {
-      nftProvider.fetchNfts();
-      return const Center(child: CircularProgressIndicator());
-    }
-    final nfts = nftProvider.nfts;
     return Scaffold(
       body: Stack(
         children: [
@@ -43,6 +41,7 @@ class _HomepageState extends State<Homepage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Grid view for top items
                 GridView.builder(
                   shrinkWrap: true,
                   physics: NeverScrollableScrollPhysics(),
@@ -183,6 +182,8 @@ class _HomepageState extends State<Homepage> {
                   },
                 ),
                 const SizedBox(height: 20),
+                
+                // Top songs banner
                 Container(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
@@ -222,6 +223,8 @@ class _HomepageState extends State<Homepage> {
                   ),
                 ),
                 const SizedBox(height: 20),
+                
+                // New Releases section
                 const Text(
                   'New Releases',
                   style: TextStyle(
@@ -233,16 +236,56 @@ class _HomepageState extends State<Homepage> {
                 const SizedBox(height: 10),
                 SizedBox(
                   height: 420,
-                  child: Builder(
-                    builder: (context) {
+                  child: Consumer<NftProvider>(
+                    builder: (context, nftProvider, child) {
+                      // Show loading indicator
                       if (nftProvider.isLoading && !nftProvider.hasLoaded) {
                         return const Center(child: CircularProgressIndicator());
                       }
+                      
+                      // Show error state
+                      if (nftProvider.error != null) {
+                        return Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.error_outline, 
+                                   color: Colors.red, size: 48),
+                              SizedBox(height: 16),
+                              Text('Error loading NFTs',
+                                   style: TextStyle(color: Colors.white)),
+                              SizedBox(height: 8),
+                              Text('${nftProvider.error}',
+                                   style: TextStyle(color: Colors.white70),
+                                   textAlign: TextAlign.center),
+                              SizedBox(height: 16),
+                              ElevatedButton(
+                                onPressed: () => nftProvider.refreshNfts(),
+                                child: Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+                      
                       final nfts = nftProvider.nfts;
                       print('NFTs in provider (list): ${nfts.length}');
+                      
                       if (nfts.isEmpty) {
-                        return const Center(child: Text('No NFTs found'));
+                        return Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.music_note_outlined, 
+                                   color: Colors.white70, size: 64),
+                              SizedBox(height: 16),
+                              Text('No NFTs found',
+                                   style: TextStyle(color: Colors.white70)),
+                            ],
+                          ),
+                        );
                       }
+                      
                       return ListView.builder(
                         scrollDirection: Axis.horizontal,
                         itemCount: (nfts.length / 2).ceil(),
@@ -267,18 +310,29 @@ class _HomepageState extends State<Homepage> {
                     },
                   ),
                 ),
+                
                 SizedBox(height: 10),
-                HorizontalMusicSection(title: 'Happy', nfts: nfts),
-                HorizontalMusicSection(title: 'Party', nfts: nfts),
-                HorizontalMusicSection(title: 'Recents', nfts: nfts),
-                HorizontalMusicSection(title: 'Your Top Mixes', nfts: nfts),
-                HorizontalMusicSection(
-                    title: 'Today\'s biggest hits', nfts: nfts),
-                HorizontalMusicSection(title: 'Throwback', nfts: nfts),
-                HorizontalMusicSection(
-                    title: 'Based on recent listening', nfts: nfts),
-                HorizontalMusicSection(
-                    title: 'Recommended station', nfts: nfts),
+                
+                // Horizontal music sections
+                Consumer<NftProvider>(
+                  builder: (context, nftProvider, child) {
+                    final nfts = nftProvider.nfts;
+                    return Column(
+                      children: [
+                        HorizontalMusicSection(title: 'Happy', nfts: nfts),
+                        HorizontalMusicSection(title: 'Party', nfts: nfts),
+                        HorizontalMusicSection(title: 'Recents', nfts: nfts),
+                        HorizontalMusicSection(title: 'Your Top Mixes', nfts: nfts),
+                        HorizontalMusicSection(title: 'Today\'s biggest hits', nfts: nfts),
+                        HorizontalMusicSection(title: 'Throwback', nfts: nfts),
+                        HorizontalMusicSection(title: 'Based on recent listening', nfts: nfts),
+                        HorizontalMusicSection(title: 'Recommended station', nfts: nfts),
+                      ],
+                    );
+                  },
+                ),
+                
+                // Bottom banner
                 Stack(
                   children: [
                     Container(
@@ -337,212 +391,161 @@ class _HomepageState extends State<Homepage> {
     );
   }
 
-// Updated _buildNFTCardFromMap method in Homepage
-Widget _buildNFTCardFromMap(Map<String, dynamic> data) {
-  final metadata = data['metadata'] as Map<String, dynamic>;
-  String nftId = data['id'] ?? data['_id']?.toString() ?? '';
-  String imageUrl = metadata['image'] ?? '';
-  String musicFileUrl = data['musicFileUrl'] ?? '';
-  String songName = metadata['name'] ?? 'Unknown';
-  String username = data['username'] ?? 'Unknown Artist';
-  
-  if (imageUrl.startsWith('ipfs://')) {
-    imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+  Future<Map<String, dynamic>> _fetchArtistData(String username) async {
+    try {
+      final artistDataList = await _cosmosService.find('artists', {'username': username});
+      if (artistDataList.isNotEmpty) {
+        return artistDataList.first;
+      }
+      return {
+        'stageName': username,
+        'profilePicture': 'lib/assets/default_artist.png',
+      };
+    } catch (e) {
+      print('Error fetching artist data: $e');
+      return {
+        'stageName': username,
+        'profilePicture': 'lib/assets/default_artist.png',
+      };
+    }
   }
-  
-  final artistProvider = Provider.of<ArtistProvider>(context, listen: false);
-  final artistData = artistProvider.getArtistByUsername(username);
-  final stageName = artistData?['stageName'] ?? username;
-  final profilePic = artistData?['profilePicture'] ?? '';
-  
-  return GestureDetector(
-    onTap: () {
-      String encodedMusicFileUrl = Uri.encodeFull(musicFileUrl);
-      print('Trying to play: songName=$songName, musicFileUrl=$encodedMusicFileUrl, imageUrl=$imageUrl, songId=$nftId');
-      
-      context.read<MusicPlayerProvider>().playSong(
-        songName,
-        stageName,
-        imageUrl,
-        encodedMusicFileUrl,
-        songId: nftId, // Add the songId parameter here
-      );
-    },
-    child: Container(
-      width: 140,
-      margin: const EdgeInsets.only(right: 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF251440),
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.2),
-            blurRadius: 6,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: Image.network(
-              imageUrl,
-              width: 140,
-              height: 120,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) => Container(
-                color: Colors.grey[800],
-                width: 140,
-                height: 120,
-                child: const Icon(Icons.music_note, color: Colors.white),
-              ),
+
+  Widget _buildNFTCardFromMap(Map<String, dynamic> data) {
+    final metadata = data['metadata'] as Map<String, dynamic>? ?? {};
+    String nftId = data['id'] ?? data['_id']?.toString() ?? '';
+    String imageUrl = metadata['image'] ?? '';
+    String musicFileUrl = data['musicFileUrl'] ?? '';
+    String songName = metadata['name'] ?? 'Unknown';
+    String username = data['username'] ?? 'Unknown Artist';
+
+    if (imageUrl.startsWith('ipfs://')) {
+      imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+    }
+
+    return FutureBuilder<Map<String, dynamic>>(
+      future: _fetchArtistData(username),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return Container(
+            width: 140,
+            height: 200,
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (snapshot.hasError || !snapshot.hasData) {
+          return Container(
+            width: 140,
+            height: 200,
+            child: Center(child: Text('Error loading artist')),
+          );
+        }
+
+        final artistData = snapshot.data!;
+        String stageName = artistData['stageName'] ?? username;
+        String profilePic = artistData['profilePicture'] ?? 'lib/assets/default_artist.png';
+
+        return GestureDetector(
+          onTap: () {
+            String encodedMusicFileUrl = Uri.encodeFull(musicFileUrl);
+            print('Trying to play: songName=$songName, musicFileUrl=$encodedMusicFileUrl, imageUrl=$imageUrl, songId=$nftId');
+            context.read<MusicPlayerProvider>().playSong(
+                  songName,
+                  stageName,
+                  imageUrl,
+                  encodedMusicFileUrl,
+                  songId: nftId,
+                );
+          },
+          child: Container(
+            width: 140,
+            margin: const EdgeInsets.only(right: 16),
+            decoration: BoxDecoration(
+              color: const Color(0xFF251440),
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.2),
+                  blurRadius: 6,
+                  offset: const Offset(0, 3),
+                ),
+              ],
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: Text(
-              songName,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8.0),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (profilePic.isNotEmpty)
-                  CircleAvatar(
-                    backgroundImage: NetworkImage(profilePic),
-                    radius: 10,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Image.network(
+                    imageUrl,
+                    width: 140,
+                    height: 120,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => Container(
+                      color: Colors.grey[800],
+                      width: 140,
+                      height: 120,
+                      child: const Icon(Icons.music_note, color: Colors.white),
+                    ),
                   ),
-                if (profilePic.isNotEmpty) SizedBox(width: 6),
-                Expanded(
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(8.0),
                   child: Text(
-                    stageName,
+                    songName,
                     style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 12,
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                  child: Row(
+                    children: [
+                      if (profilePic.isNotEmpty)
+                        CircleAvatar(
+                          backgroundImage: NetworkImage(profilePic),
+                          radius: 10,
+                        ),
+                      if (profilePic.isNotEmpty) SizedBox(width: 6),
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => ArtistDetails(
+                                  artistName: stageName,
+                                  artistImage: profilePic,
+                                  artistData: artistData,
+                                ),
+                              ),
+                            );
+                          },
+                          child: Text(
+                            stageName,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
-        ],
-      ),
-    ),
-  );
-}
-
-// Updated _buildNFTCardHorizontal method in HorizontalMusicSection
-Widget _buildNFTCardHorizontal(BuildContext context, Map<String, dynamic> data) {
-  final metadata = data['metadata'] as Map<String, dynamic>;
-  String nftId = data['id'] ?? data['_id']?.toString() ?? '';
-  String imageUrl = metadata['image'] ?? '';
-  String musicFileUrl = data['musicFileUrl'] ?? '';
-  String songName = metadata['name'] ?? 'Unknown';
-  String username = data['username'] ?? 'Unknown Artist';
-  
-  if (imageUrl.startsWith('ipfs://')) {
-    imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+        );
+      },
+    );
   }
-  
-  // For artist info, you can use a provider or a FutureBuilder if needed
-  // For now, just show the username as stageName
-  String stageName = username;
-  
-  return GestureDetector(
-    onTap: () {
-      String encodedMusicFileUrl = Uri.encodeFull(musicFileUrl);
-      print('Trying to play horizontal: songName=$songName, musicFileUrl=$encodedMusicFileUrl, imageUrl=$imageUrl, songId=$nftId');
-      
-      context.read<MusicPlayerProvider>().playSong(
-        songName,
-        stageName,
-        imageUrl,
-        encodedMusicFileUrl,
-        songId: nftId, // Add the songId parameter here
-      );
-    },
-    child: Container(
-      width: 140,
-      margin: const EdgeInsets.only(right: 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF251440),
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.2),
-            blurRadius: 6,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClipRRect(
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(16),
-              topRight: Radius.circular(16),
-            ),
-            child: Image.network(
-              imageUrl,
-              width: 140,
-              height: 140,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) {
-                return Container(
-                  width: 140,
-                  height: 140,
-                  color: Colors.grey,
-                  child: const Icon(Icons.error),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  songName,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 16,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 1,
-                ),
-                Text(
-                  stageName,
-                  style: const TextStyle(
-                    color: Color(0xFF706687),
-                    fontSize: 14,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 1,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
 }
 
 class HorizontalMusicSection extends StatelessWidget {
@@ -556,6 +559,26 @@ class HorizontalMusicSection extends StatelessWidget {
     required this.nfts,
     this.limit = 10,
   });
+
+  Future<Map<String, dynamic>> _fetchArtistData(String username) async {
+    try {
+      final cosmosService = CosmosRestService();
+      final artistDataList = await cosmosService.find('artists', {'username': username});
+      if (artistDataList.isNotEmpty) {
+        return artistDataList.first;
+      }
+      return {
+        'stageName': username,
+        'profilePicture': 'lib/assets/default_artist.png',
+      };
+    } catch (e) {
+      print('Error fetching artist data: $e');
+      return {
+        'stageName': username,
+        'profilePicture': 'lib/assets/default_artist.png',
+      };
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -573,7 +596,8 @@ class HorizontalMusicSection extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          const Center(child: Text('No NFTs found')),
+          const Center(child: Text('No NFTs found', 
+                                 style: TextStyle(color: Colors.white70))),
           const SizedBox(height: 20),
         ],
       );
@@ -605,99 +629,137 @@ class HorizontalMusicSection extends StatelessWidget {
     );
   }
 
-  Widget _buildNFTCardHorizontal(
-      BuildContext context, Map<String, dynamic> data) {
-    final metadata = data['metadata'] as Map<String, dynamic>;
+  Widget _buildNFTCardHorizontal(BuildContext context, Map<String, dynamic> data) {
+    final metadata = data['metadata'] as Map<String, dynamic>? ?? {};
     String nftId = data['id'] ?? data['_id']?.toString() ?? '';
     String imageUrl = metadata['image'] ?? '';
     String musicFileUrl = data['musicFileUrl'] ?? '';
     String songName = metadata['name'] ?? 'Unknown';
     String username = data['username'] ?? 'Unknown Artist';
+
     if (imageUrl.startsWith('ipfs://')) {
       imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
     }
-    // For artist info, you can use a provider or a FutureBuilder if needed
-    // For now, just show the username as stageName
-    String stageName = username;
-    return GestureDetector(
-      onTap: () {
-        String encodedMusicFileUrl = Uri.encodeFull(musicFileUrl);
-        context.read<MusicPlayerProvider>().playSong(
-              songName,
-              stageName,
-              imageUrl,
-              encodedMusicFileUrl,
-              songId: nftId,
-            );
-      },
-      child: Container(
-        width: 140,
-        margin: const EdgeInsets.only(right: 16),
-        decoration: BoxDecoration(
-          color: const Color(0xFF251440),
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.2),
-              blurRadius: 6,
-              offset: const Offset(0, 3),
+
+    return FutureBuilder<Map<String, dynamic>>(
+      future: _fetchArtistData(username),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return Container(
+            width: 140,
+            height: 200,
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (snapshot.hasError || !snapshot.hasData) {
+          return Container(
+            width: 140,
+            height: 200,
+            child: Center(child: Text('Error loading artist',
+                                   style: TextStyle(color: Colors.white70))),
+          );
+        }
+
+        final artistData = snapshot.data!;
+        String stageName = artistData['stageName'] ?? username;
+        String profilePic = artistData['profilePicture'] ?? 'lib/assets/default_artist.png';
+
+        return GestureDetector(
+          onTap: () {
+            String encodedMusicFileUrl = Uri.encodeFull(musicFileUrl);
+            print('Trying to play horizontal: songName=$songName, musicFileUrl=$encodedMusicFileUrl, imageUrl=$imageUrl, songId=$nftId');
+            context.read<MusicPlayerProvider>().playSong(
+                  songName,
+                  stageName,
+                  imageUrl,
+                  encodedMusicFileUrl,
+                  songId: nftId,
+                );
+          },
+          child: Container(
+            width: 140,
+            margin: const EdgeInsets.only(right: 16),
+            decoration: BoxDecoration(
+              color: const Color(0xFF251440),
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.2),
+                  blurRadius: 6,
+                  offset: const Offset(0, 3),
+                ),
+              ],
             ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(16),
-                topRight: Radius.circular(16),
-              ),
-              child: Image.network(
-                imageUrl,
-                width: 140,
-                height: 140,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) {
-                  return Container(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(16),
+                    topRight: Radius.circular(16),
+                  ),
+                  child: Image.network(
+                    imageUrl,
                     width: 140,
                     height: 140,
-                    color: Colors.grey,
-                    child: const Icon(Icons.error),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    songName,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 16,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) {
+                      return Container(
+                        width: 140,
+                        height: 140,
+                        color: Colors.grey[800],
+                        child: const Icon(Icons.music_note, color: Colors.white),
+                      );
+                    },
                   ),
-                  Text(
-                    stageName,
-                    style: const TextStyle(
-                      color: Color(0xFF706687),
-                      fontSize: 14,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
+                ),
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        songName,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 16,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                      ),
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => ArtistDetails(
+                                artistName: stageName,
+                                artistImage: profilePic,
+                                artistData: artistData,
+                              ),
+                            ),
+                          );
+                        },
+                        child: Text(
+                          stageName,
+                          style: const TextStyle(
+                            color: Color(0xFF706687),
+                            fontSize: 14,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

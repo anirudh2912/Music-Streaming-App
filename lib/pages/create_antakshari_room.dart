@@ -29,13 +29,25 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
 
   /// This function creates the room, joins the call, and navigates to the call screen.
   Future<void> _createVoiceChatRoom() async {
-    if (_roomController.text.trim().isEmpty) return;
+    if (_roomController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Please enter a room name')),
+      );
+      return;
+    }
+
     setState(() => isCreatingRoom = true);
+
     try {
       final user = FirebaseAuth.instance.currentUser;
-      if (user == null) throw Exception("User not logged in");
+      if (user == null) {
+        throw Exception("User not logged in");
+      }
 
+      // Generate unique room ID
       final roomId = DateTime.now().millisecondsSinceEpoch.toString();
+      
+      // Prepare room data (removed partitionKey field since it's not needed)
       final roomData = {
         'id': roomId,
         'name': _roomController.text.trim(),
@@ -45,8 +57,8 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         'isActive': true,
         'participantCount': 1,
         'createdAt': DateTime.now().toIso8601String(),
-        'waitingParticipants': [],
-        'joinedParticipants': [
+        'waitingParticipants': <Map<String, dynamic>>[],
+        'joinedParticipants': <Map<String, dynamic>>[
           {
             'uid': user.uid,
             'name': user.displayName ?? 'Anonymous',
@@ -56,19 +68,28 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         'gameStarted': false,
         'gameEndTime': null,
         'currentActiveUser': '',
-        'playerScores': {},
+        'playerScores': <String, dynamic>{},
         'currentRoundStartTime': null,
         'accessType': widget.accessType,
       };
-      print('[anta][DEBUG] Creating Antakshari room with:');
-      print('[anta][DEBUG] Room data: ' + roomData.toString());
-      final roomDoc = await _cosmosService.insertOne(
-        'voice_chat_rooms',
-        roomData,
-        extraHeaders: {'x-ms-documentdb-partitionkey': '["$roomId"]'},
-      );
-      print('[anta][DEBUG] CosmosDB response: ' + roomDoc.toString());
-      // Use roomId directly instead of extracting from roomDoc
+
+      print('[anta][DEBUG] Creating Antakshari room with ID: $roomId');
+      print('[anta][DEBUG] Room data: ${roomData.toString()}');
+
+      // Insert into Cosmos DB (partition key will be handled automatically by the service)
+      try {
+        final roomDoc = await _cosmosService.insertOne(
+          'voice_chat_rooms',
+          roomData,
+        );
+        
+        print('[anta][DEBUG] ✅ Room created successfully in Cosmos DB');
+        print('[anta][DEBUG] CosmosDB response: ${roomDoc.toString()}');
+        
+      } catch (dbError) {
+        print('[anta][ERROR] Failed to create room in Cosmos DB: $dbError');
+        throw Exception('Failed to create room in database: $dbError');
+      }
 
       // Create Stream client and call instance
       final client = stream_video.StreamVideo.instance;
@@ -84,9 +105,13 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         screenShare: stream_video.TrackOption.disabled(),
       );
 
+      print('[anta][DEBUG] Attempting to join Stream call with ID: $roomId');
+
       // Join the call
       final joinResult = await call.join();
       if (joinResult.isSuccess) {
+        print('[anta][DEBUG] ✅ Successfully joined Stream call');
+        
         // Navigate to VoiceChatView as the host
         Navigator.pushReplacement(
           context,
@@ -95,8 +120,8 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
               call: call,
               roomId: roomId,
               roomName: _roomController.text.trim(),
-              isCreator: true, // Indicate that the user is the creator
-              accessType: widget.accessType, // Pass the accessType
+              isCreator: true,
+              accessType: widget.accessType,
               joinedParticipants: [
                 {
                   'uid': user.uid,
@@ -108,17 +133,35 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
           ),
         );
       } else {
+        print('[anta][ERROR] Failed to join Stream call: ${joinResult.toString()}');
+        
+        // If Stream call fails, we should clean up the database entry
+        try {
+          await _cosmosService.deleteOne('voice_chat_rooms', roomId);
+          print('[anta][DEBUG] Cleaned up room from database due to Stream call failure');
+        } catch (cleanupError) {
+          print('[anta][ERROR] Failed to cleanup room: $cleanupError');
+        }
+        
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content:
-                  Text('Failed to join the call: ${joinResult.toString()}')),
+            content: Text('Failed to join the call: ${joinResult.toString()}'),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     } catch (e) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Error: $e')));
+      print('[anta][ERROR] Error creating room: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error creating room: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
     } finally {
-      if (mounted) setState(() => isCreatingRoom = false);
+      if (mounted) {
+        setState(() => isCreatingRoom = false);
+      }
     }
   }
 

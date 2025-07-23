@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/services/cosmos_rest_service.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class NftProvider extends ChangeNotifier {
   List<Map<String, dynamic>> _nfts = [];
@@ -23,41 +22,19 @@ class NftProvider extends ChangeNotifier {
 
     try {
       final cosmos = CosmosRestService();
-      final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-      final db = dotenv.env['COSMOSDB_DATABASE'];
-      final collection = dotenv.env['COSMOSDB_NFT_COLLECTION'];
-
-      if (baseUrl == null || db == null || collection == null) {
-        throw Exception('Missing required environment variables');
-      }
-
-      final url =
-          'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
-      final body = {"query": "SELECT * FROM c"};
-
-      print('NFT REST URL: $url');
-      print('NFT REST body: ${body.toString()}');
-
-      final result =
-          await cosmos.queryCosmos(url: url, method: 'POST', body: body);
-      print('NFT REST result: ${result.toString()}');
-
-      // Check if the response indicates an error
-      if (result.containsKey('code') && result['code'] == 'BadRequest') {
-        throw Exception('Cosmos DB Error: ${result['message']}');
-      }
-
-      // Safely handle the Documents field
-      if (result.containsKey('Documents') && result['Documents'] != null) {
-        _nfts = (result['Documents'] as List).cast<Map<String, dynamic>>();
-        _hasLoaded = true;
-        print('NFTs loaded successfully: ${_nfts.length} items');
-      } else {
-        _nfts = [];
-        print('No Documents field found in response or Documents is null');
-      }
+      
+      print('[NFT_PROVIDER][DEBUG] Fetching NFTs using CosmosRestService.find()');
+      
+      // Use the updated service's find method instead of manual URL construction
+      final documents = await cosmos.find('nfts');
+      
+      print('[NFT_PROVIDER][DEBUG] NFTs fetched successfully: ${documents.length} items');
+      
+      _nfts = documents;
+      _hasLoaded = true;
+      
     } catch (e) {
-      print('Error fetching NFTs: $e');
+      print('[NFT_PROVIDER][ERROR] Error fetching NFTs: $e');
       _error = e.toString();
       _nfts = [];
     }

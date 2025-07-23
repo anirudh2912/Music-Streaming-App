@@ -34,7 +34,6 @@ class _ArtistDetailsState extends State<ArtistDetails> {
   bool isSuperFan = false;
   bool isLoading = true;
   final AudioPlayer _audioPlayer = AudioPlayer();
-  bool _showAllSongs = false;
   final CosmosRestService _cosmosService = CosmosRestService();
 
   @override
@@ -45,33 +44,47 @@ class _ArtistDetailsState extends State<ArtistDetails> {
 
   Future<void> _checkSuperFanStatus() async {
     try {
+      print('=== DEBUG: Starting _checkSuperFanStatus ===');
       final user = FirebaseAuth.instance.currentUser;
+      print('DEBUG: Firebase Auth current user UID: ${user?.uid}');
+      
       if (user != null) {
-        final userDocs =
-            await _cosmosService.find('users', {'userId': user.uid});
+        print('DEBUG: Fetching user document from Cosmos DB with userId: ${user.uid}');
+        final userDocs = await _cosmosService.find('users', {'userId': user.uid});
+        print('DEBUG: Received ${userDocs.length} user documents from Cosmos DB');
+        
         if (userDocs.isNotEmpty) {
           final userDoc = userDocs.first;
+          print('DEBUG: User document data: ${userDoc.toString()}');
+          
           final superfans = List<String>.from(userDoc['superfans'] ?? []);
-          final artistId =
-              widget.artistData['id'] ?? widget.artistData['username'] ?? '';
+          final artistId = widget.artistData['id'] ?? widget.artistData['username'] ?? '';
+          print('DEBUG: Checking if artistId "$artistId" is in superfans list: $superfans');
+          
+          final isFan = superfans.contains(artistId);
+          print('DEBUG: isSuperFan status: $isFan');
+          
           setState(() {
-            isSuperFan = superfans.contains(artistId);
+            isSuperFan = isFan;
             isLoading = false;
           });
         } else {
+          print('DEBUG: No user documents found for UID: ${user.uid}');
           setState(() {
             isSuperFan = false;
             isLoading = false;
           });
         }
       } else {
+        print('DEBUG: No authenticated user found');
         setState(() {
           isSuperFan = false;
           isLoading = false;
         });
       }
-    } catch (e) {
-      print('Error checking SuperFan status: $e');
+    } catch (e, stackTrace) {
+      print('ERROR in _checkSuperFanStatus: $e');
+      print('Stack trace: $stackTrace');
       setState(() {
         isSuperFan = false;
         isLoading = false;
@@ -115,22 +128,6 @@ class _ArtistDetailsState extends State<ArtistDetails> {
   void _playNewSong(String musicFileUrl) {
     _audioPlayer.setSourceUrl(musicFileUrl);
     _audioPlayer.resume();
-  }
-
-  Future<List<Map<String, dynamic>>> _fetchWebSoniXSongs() async {
-    final docs = await _cosmosService.find('nfts', {'artist': 'websonix'});
-    return docs.map((doc) => doc).where((data) {
-      final artistRoot = (data['artist'] ?? '').toString().trim().toLowerCase();
-      final artistProp =
-          (data['properties']?['artist'] ?? '').toString().trim().toLowerCase();
-      final artistPropName = (data['properties']?['artist_name'] ?? '')
-          .toString()
-          .trim()
-          .toLowerCase();
-      return artistRoot == 'websonix' ||
-          artistProp == 'websonix' ||
-          artistPropName == 'websonix';
-    }).toList();
   }
 
   @override
@@ -276,8 +273,12 @@ class _ArtistDetailsState extends State<ArtistDetails> {
                         ],
                       ),
                       const SizedBox(height: 10),
-                      if (selectedIndex == 0)
+                      if (selectedIndex == 0) ...[
                         ArtistBio(artistData: widget.artistData),
+                        SizedBox(height: 20),
+                        // Only Songs Section - show ALL songs
+                        ArtistSongsSection(artistData: widget.artistData),
+                      ],
                       if (selectedIndex == 1) ArtistCrowdfunding(),
                       if (selectedIndex == 2)
                         SfcsContent(
@@ -440,15 +441,17 @@ class _ArtistDetailsState extends State<ArtistDetails> {
   }
 }
 
-class TopPlaylistsSection extends StatefulWidget {
-  final String artistName;
-  const TopPlaylistsSection({required this.artistName});
+// Artist Songs Section (Shows ALL songs - no limit)
+class ArtistSongsSection extends StatefulWidget {
+  final Map<String, dynamic> artistData;
+
+  const ArtistSongsSection({required this.artistData});
+
   @override
-  State<TopPlaylistsSection> createState() => TopPlaylistsSectionState();
+  State<ArtistSongsSection> createState() => ArtistSongsSectionState();
 }
 
-class TopPlaylistsSectionState extends State<TopPlaylistsSection> {
-  bool _showAll = false;
+class ArtistSongsSectionState extends State<ArtistSongsSection> {
   List<Map<String, dynamic>> _songs = [];
   bool _loading = true;
   final CosmosRestService _cosmosService = CosmosRestService();
@@ -463,191 +466,194 @@ class TopPlaylistsSectionState extends State<TopPlaylistsSection> {
     setState(() {
       _loading = true;
     });
-    final docs = await _cosmosService
-        .find('nfts', {'artist': widget.artistName.trim().toLowerCase()});
-    final artistNameLower = widget.artistName.trim().toLowerCase();
-    print('DEBUG: Searching for artist: "' + artistNameLower + '"');
-    _songs = docs.map((doc) => doc).where((data) {
-      final artistRoot = (data['artist'] ?? '').toString().trim().toLowerCase();
-      final artistProp =
-          (data['properties']?['artist'] ?? '').toString().trim().toLowerCase();
-      final artistPropName = (data['properties']?['artist_name'] ?? '')
-          .toString()
-          .trim()
-          .toLowerCase();
-      print('DEBUG: Found artist fields: artist="' +
-          artistRoot +
-          '", properties.artist="' +
-          artistProp +
-          '", properties.artist_name="' +
-          artistPropName +
-          '"');
-      return artistRoot == artistNameLower ||
-          artistProp == artistNameLower ||
-          artistPropName == artistNameLower;
-    }).toList();
-    print('DEBUG: Matched songs count: ' + _songs.length.toString());
+
+    try {
+      final artistUsername = widget.artistData['username']?.toString().trim().toLowerCase() ?? '';
+      print('DEBUG: [Songs] Searching for songs by username: "$artistUsername"');
+      print('DEBUG: [Songs] Full artistData: ${widget.artistData}');
+
+      if (artistUsername.isEmpty) {
+        print('DEBUG: [Songs] No username found in artistData');
+        setState(() {
+          _songs = [];
+          _loading = false;
+        });
+        return;
+      }
+
+      final docs = await _cosmosService.find('nfts');
+      print('DEBUG: [Songs] Total NFTs found: ${docs.length}');
+
+      _songs = docs.where((doc) {
+        final docUsername = (doc['username'] ?? '').toString().trim().toLowerCase();
+        final docArtist = (doc['artist'] ?? '').toString().trim().toLowerCase();
+        final docPropsArtist = (doc['properties']?['artist'] ?? '').toString().trim().toLowerCase();
+        
+        print('DEBUG: [Songs] Checking NFT: docUsername="$docUsername", docArtist="$docArtist", docPropsArtist="$docPropsArtist"');
+        
+        bool matches = docUsername == artistUsername;
+        if (matches) {
+          print('DEBUG: [Songs] ✅ MATCH found for: ${doc['name'] ?? 'Unknown'}');
+        }
+        
+        return matches;
+      }).toList();
+
+      print('DEBUG: [Songs] ✅ Total matched ${_songs.length} songs for username "$artistUsername"');
+      
+      // Print details of all matched songs
+      for (int i = 0; i < _songs.length; i++) {
+        final song = _songs[i];
+        print('DEBUG: [Songs] Song ${i + 1}: "${song['name'] ?? 'Unknown'}" by "${song['username'] ?? 'Unknown'}"');
+      }
+
+    } catch (e) {
+      print('ERROR [Songs] fetching songs: $e');
+      _songs = [];
+    }
+
     setState(() {
       _loading = false;
     });
   }
 
-  void _playSong(Map<String, dynamic> song) {
-    final url = song['musicFileUrl'] ?? song['properties']?['Song_url'] ?? '';
-    if (url.isNotEmpty) {
-      // Use the same logic as New Releases
-      // You may want to use a provider or global player for actual playback
-      // For now, just print or show a snackbar
-      print('Playing song: $url');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Playing: ' + (song['name'] ?? 'Song'))),
-      );
-      // TODO: Integrate with your actual music player logic
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (_songs.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12.0),
-        child: Text('No songs found for this artist.',
-            style: TextStyle(color: Colors.white70)),
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(20.0),
+          child: CircularProgressIndicator(),
+        ),
       );
     }
-    final displaySongs = _showAll ? _songs : _songs.take(6).toList();
+
+    if (_songs.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Songs',
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+              fontSize: 20,
+            ),
+          ),
+          SizedBox(height: 10),
+          Text(
+            'No songs found for this artist.',
+            style: TextStyle(color: Colors.white70),
+          ),
+        ],
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text('Top Playlists',
-                style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 20)),
-            if (_songs.length > 6)
-              TextButton(
-                onPressed: () {
-                  setState(() {
-                    _showAll = !_showAll;
-                  });
-                },
-                child: Text(_showAll ? 'Show less' : 'View all',
-                    style: TextStyle(color: Colors.white)),
-              ),
-          ],
+        Text(
+          'Songs (${_songs.length})', // Show total count
+          style: TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+            fontSize: 20,
+          ),
         ),
-        SizedBox(
-          height: 160,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            itemCount: displaySongs.length,
-            itemBuilder: (context, index) {
-              final song = displaySongs[index];
-              final title = song['name'] ??
-                  song['properties']?['name'] ??
-                  song['metadata']?['name'] ??
-                  'Song';
+        SizedBox(height: 10),
+        ListView.builder(
+          shrinkWrap: true,
+          physics: NeverScrollableScrollPhysics(),
+          itemCount: _songs.length, // Show ALL songs - no limit
+          itemBuilder: (context, index) {
+            final song = _songs[index];
+            final title = song['name'] ?? song['properties']?['name'] ?? 'Unknown Song';
+            final artist = song['username'] ?? song['artist'] ?? 'Unknown Artist';
+            final imageUrl = song['image'] ?? song['coverImage'] ?? song['properties']?['coverImage'] ?? '';
+            final coverUrl = imageUrl.toString().startsWith('ipfs://')
+                ? 'https://ipfs.io/ipfs/${imageUrl.toString().substring(7)}'
+                : imageUrl;
+            final url = song['musicFileUrl'] ?? song['properties']?['Song_url'] ?? '';
 
-              final artist = song['artist'] ??
-                  song['properties']?['artist'] ??
-                  song['properties']?['artist_name'] ??
-                  song['metadata']?['artist'] ??
-                  '';
-
-              final imageUrl = song['image'] ??
-                  song['coverImage'] ??
-                  song['properties']?['coverImage'] ??
-                  song['metadata']?['image'] ??
-                  '';
-
-              final coverUrl = imageUrl.toString().startsWith('ipfs://')
-                  ? 'https://ipfs.io/ipfs/' + imageUrl.toString().substring(7)
-                  : imageUrl;
-
-              final url = song['musicFileUrl'] ??
-                  song['properties']?['Song_url'] ??
-                  song['metadata']?['media_url'] ??
-                  '';
-              print(
-                  'DEBUG: Displaying song: title="$title", artist="$artist", url="$url", coverUrl="$coverUrl"');
-              return GestureDetector(
-                onTap: () =>
-                    Provider.of<MusicPlayerProvider>(context, listen: false)
-                        .playSong(
-                  title,
-                  artist,
-                  coverUrl,
-                  url,
+            return GestureDetector(
+              onTap: () {
+                if (url.isNotEmpty) {
+                  Provider.of<MusicPlayerProvider>(context, listen: false)
+                      .playSong(title, artist, coverUrl, url);
+                }
+              },
+              child: Container(
+                margin: EdgeInsets.only(bottom: 12),
+                padding: EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Color(0xFF251440),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                child: Container(
-                  width: 120,
-                  margin: EdgeInsets.only(right: 14),
-                  decoration: BoxDecoration(
-                    color: Color(0xFF251440),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: coverUrl.isNotEmpty
-                            ? Image.network(
-                                coverUrl,
-                                height: 90,
-                                width: 120,
-                                fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) =>
-                                    Container(
-                                  height: 90,
-                                  width: 120,
-                                  color: Colors.grey[800],
-                                  child: Icon(Icons.music_note,
-                                      color: Colors.white, size: 40),
-                                ),
-                              )
-                            : Container(
-                                height: 90,
-                                width: 120,
+                child: Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: coverUrl.isNotEmpty
+                          ? Image.network(
+                              coverUrl,
+                              height: 50,
+                              width: 50,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) =>
+                                  Container(
+                                height: 50,
+                                width: 50,
                                 color: Colors.grey[800],
                                 child: Icon(Icons.music_note,
-                                    color: Colors.white, size: 40),
+                                    color: Colors.white, size: 24),
                               ),
-                      ),
-                      SizedBox(height: 8),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                        child: Text(
-                          title,
-                          style: TextStyle(
+                            )
+                          : Container(
+                              height: 50,
+                              width: 50,
+                              color: Colors.grey[800],
+                              child: Icon(Icons.music_note,
+                                  color: Colors.white, size: 24),
+                            ),
+                    ),
+                    SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.bold,
-                              fontSize: 14),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                              fontSize: 16,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            artist,
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 14,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
                       ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                        child: Text(
-                          artist,
-                          style: TextStyle(color: Colors.white70, fontSize: 12),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                    Icon(
+                      Icons.play_arrow,
+                      color: Colors.white,
+                      size: 24,
+                    ),
+                  ],
                 ),
-              );
-            },
-          ),
+              ),
+            );
+          },
         ),
       ],
     );

@@ -159,7 +159,7 @@ class CosmosRestService {
     return jsonDecode(aresponseString);
   }
 
-  // Helper methods for common operations
+  // Updated insertOne method with automatic partition key handling
   Future<Map<String, dynamic>> insertOne(
       String collection, Map<String, dynamic> document,
       {Map<String, String>? extraHeaders}) async {
@@ -167,32 +167,50 @@ class CosmosRestService {
     document.remove('code');
     document.remove('message');
     
-    print(
-        '[CosmosDB][INSERT][DEBUG] Document to insert: ' + document.toString());
-    final url =
-        '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs';
+    // Initialize headers
+    final headers = extraHeaders ?? <String, String>{};
+    
+    // Automatically set partition key for inserts if document has 'id'
+    if (document.containsKey('id') && !headers.containsKey('x-ms-documentdb-partitionkey')) {
+      headers['x-ms-documentdb-partitionkey'] = '["${document['id']}"]';
+      print('[CosmosDB][INSERT][DEBUG] Auto-set partition key: ["${document['id']}"]');
+    }
+    
+    print('[CosmosDB][INSERT][DEBUG] Document to insert: ${document.toString()}');
+    
+    final url = '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs';
     final result = await queryCosmos(
-        url: url, method: 'POST', body: document, extraHeaders: extraHeaders);
+        url: url, method: 'POST', body: document, extraHeaders: headers);
     
     // Check if response contains error and throw exception instead of returning it
     if (result is Map && (result.containsKey('code') || result.containsKey('message'))) {
-      print('[CosmosDB][INSERT][ERROR] Insert failed: ' + result.toString());
+      print('[CosmosDB][INSERT][ERROR] Insert failed: ${result.toString()}');
       throw Exception('Insert failed: ${result['message'] ?? result['code']}');
     }
     
-    print('[CosmosDB][INSERT][DEBUG] Response: ' + result.toString());
+    print('[CosmosDB][INSERT][DEBUG] Response: ${result.toString()}');
     return result as Map<String, dynamic>;
   }
 
+  // Updated findOne method with automatic partition key handling
   Future<Map<String, dynamic>?> findOne(String collection, String id,
       {Map<String, String>? extraHeaders}) async {
-    final url =
-        '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs/$id';
+    // Initialize headers
+    final headers = extraHeaders ?? <String, String>{};
+    
+    // Auto-set partition key for GET operations
+    if (!headers.containsKey('x-ms-documentdb-partitionkey')) {
+      headers['x-ms-documentdb-partitionkey'] = '["$id"]';
+      print('[CosmosDB][FIND_ONE][DEBUG] Auto-set partition key: ["$id"]');
+    }
+    
+    final url = '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs/$id';
     try {
       final result = await queryCosmos(
-          url: url, method: 'GET', extraHeaders: extraHeaders);
+          url: url, method: 'GET', extraHeaders: headers);
       return result as Map<String, dynamic>;
     } catch (e) {
+      print('[CosmosDB][FIND_ONE][ERROR] Error: $e');
       return null;
     }
   }
@@ -206,8 +224,7 @@ class CosmosRestService {
       sqlQuery += ' WHERE $conditions';
     }
 
-    final url =
-        '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs';
+    final url = '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs';
     final body = {'query': sqlQuery, 'parameters': []};
 
     final result = await queryCosmos(url: url, method: 'POST', body: body);
@@ -215,11 +232,21 @@ class CosmosRestService {
     return documents.cast<Map<String, dynamic>>();
   }
 
+  // Updated updateOne method with automatic partition key handling
   Future<void> updateOne(
       String collection, String id, Map<String, dynamic> updateData,
       {Map<String, String>? extraHeaders}) async {
+    // Initialize headers
+    final headers = extraHeaders ?? <String, String>{};
+    
+    // Auto-set partition key for PUT operations
+    if (!headers.containsKey('x-ms-documentdb-partitionkey')) {
+      headers['x-ms-documentdb-partitionkey'] = '["$id"]';
+      print('[CosmosDB][UPDATE][DEBUG] Auto-set partition key: ["$id"]');
+    }
+    
     // First get the current document
-    final currentDoc = await findOne(collection, id, extraHeaders: extraHeaders);
+    final currentDoc = await findOne(collection, id, extraHeaders: headers);
     if (currentDoc == null) {
       throw Exception('Document not found');
     }
@@ -272,29 +299,39 @@ class CosmosRestService {
         updatedDoc[entry.key] = entry.value;
       }
     }
+    
     // Remove any error fields from the document before updating
     updatedDoc.remove('code');
     updatedDoc.remove('message');
 
-    print('[CosmosDB][UPDATE][DEBUG] updatedDoc: ' + updatedDoc.toString());
-    final url =
-        '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs/$id';
+    print('[CosmosDB][UPDATE][DEBUG] updatedDoc: ${updatedDoc.toString()}');
+    
+    final url = '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs/$id';
     final response = await queryCosmos(
-        url: url, method: 'PUT', body: updatedDoc, extraHeaders: extraHeaders);
+        url: url, method: 'PUT', body: updatedDoc, extraHeaders: headers);
 
     // Check if response contains error and throw exception instead of returning it
     if (response is Map && (response.containsKey('code') || response.containsKey('message'))) {
-      print('[CosmosDB][UPDATE][ERROR] Update failed: ' + response.toString());
+      print('[CosmosDB][UPDATE][ERROR] Update failed: ${response.toString()}');
       throw Exception('Update failed: ${response['message'] ?? response['code']}');
     }
 
-    print('[CosmosDB][UPDATE][DEBUG] response: ' + response.toString());
+    print('[CosmosDB][UPDATE][DEBUG] response: ${response.toString()}');
   }
 
+  // Updated deleteOne method with automatic partition key handling
   Future<void> deleteOne(String collection, String id,
       {Map<String, String>? extraHeaders}) async {
-    final url =
-        '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs/$id';
-    await queryCosmos(url: url, method: 'DEL', extraHeaders: extraHeaders);
+    // Initialize headers
+    final headers = extraHeaders ?? <String, String>{};
+    
+    // Auto-set partition key for DELETE operations
+    if (!headers.containsKey('x-ms-documentdb-partitionkey')) {
+      headers['x-ms-documentdb-partitionkey'] = '["$id"]';
+      print('[CosmosDB][DELETE][DEBUG] Auto-set partition key: ["$id"]');
+    }
+    
+    final url = '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs/$id';
+    await queryCosmos(url: url, method: 'DEL', extraHeaders: headers);
   }
 }

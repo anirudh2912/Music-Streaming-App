@@ -752,7 +752,7 @@ class _FullMusicPlayerState extends State<FullMusicPlayer>
       setState(() {
         isRepeatEnabled = !isRepeatEnabled;
         widget.audioPlayer.setLoopMode(isRepeatEnabled ? LoopMode.one : LoopMode.off);
- decks      });
+      });
     },
   ),
                                     ],
