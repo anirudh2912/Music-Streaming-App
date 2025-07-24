@@ -17,7 +17,7 @@ class LocationUpdatePage extends StatefulWidget {
   _LocationUpdatePageState createState() => _LocationUpdatePageState();
 }
 
-class _LocationUpdatePageState extends State<LocationUpdatePage> {
+class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBindingObserver {
   late FirebaseAuth _auth;
   User? _currentUser;
 
@@ -26,8 +26,8 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
   bool _isLoadingLocation = false;
   bool _isLocationSavedInDb = false;
 
-  // Radius in meters (50 meters for this example).
-  final double _radiusMeters = 50;
+  // Increased radius for testing - change back to 50 for production
+  final double _radiusMeters = 500;
 
   List<NearbyUser> _nearbyUsers = [];
   StreamSubscription? _locationSubscription;
@@ -42,7 +42,54 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initializePage();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    
+    if (_currentUser == null) return;
+    
+    switch (state) {
+      case AppLifecycleState.resumed:
+        print('[BLEND][DEBUG] 📱 App resumed - setting inLocationPage to true');
+        _setLocationPageStatus(true);
+        break;
+      case AppLifecycleState.paused:
+      case AppLifecycleState.inactive:
+        print('[BLEND][DEBUG] 📱 App paused/inactive - setting inLocationPage to false');
+        _setLocationPageStatus(false);
+        break;
+      case AppLifecycleState.detached:
+        print('[BLEND][DEBUG] 📱 App detached - setting inLocationPage to false');
+        _setLocationPageStatus(false);
+        break;
+      case AppLifecycleState.hidden:
+        print('[BLEND][DEBUG] 📱 App hidden - setting inLocationPage to false');
+        _setLocationPageStatus(false);
+        break;
+    }
+  }
+
+  Future<void> _setLocationPageStatus(bool isOnPage) async {
+    if (_currentUser == null) return;
+    
+    try {
+      final headers = <String, String>{
+        'x-ms-documentdb-partitionkey': '["${_currentUser!.uid}"]'
+      };
+      
+      await _cosmosService.updateOne('location', _currentUser!.uid, {
+        'inLocationPage': isOnPage,
+        'lastUpdated': DateTime.now().toIso8601String(),
+      }, extraHeaders: headers);
+      
+      print('[BLEND][DEBUG] ✅ Updated inLocationPage status to: $isOnPage');
+    } catch (e) {
+      print('[BLEND][ERROR] ❌ Error updating location page status: $e');
+    }
   }
 
   Future<void> _initializePage() async {
@@ -105,7 +152,10 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
           final requestId = req['id'];
           if (requestId != null) {
             try {
-              await _cosmosService.deleteOne('join_requests', requestId.toString());
+              final deleteHeaders = <String, String>{
+                'x-ms-documentdb-partitionkey': '["$requestId"]'
+              };
+              await _cosmosService.deleteOne('join_requests', requestId.toString(), extraHeaders: deleteHeaders);
               clearedCount++;
             } catch (e) {
               print('[BLEND][ERROR] Error deleting request ${requestId}: $e');
@@ -154,39 +204,47 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> {
     }
   }
 
-Future<void> _updateLocationInDb() async {
-  if (_currentUser == null || _currentLocation == null) {
-    print('[BLEND][ERROR] Cannot update location - user or location is null');
-    return;
-  }
-  
-  try {
-    String username = _currentUser!.displayName ?? "User-${_currentUser!.uid.substring(0, 5)}";
+  Future<void> _updateLocationInDb() async {
+    if (_currentUser == null || _currentLocation == null) {
+      print('[BLEND][ERROR] Cannot update location - user or location is null');
+      return;
+    }
     
-    final locationData = {
-      'id': _currentUser!.uid, // This will be used as the document ID and partition key
-      'location': {
-        'latitude': _currentLocation!.latitude,
-        'longitude': _currentLocation!.longitude,
-      },
-      'lastUpdated': DateTime.now().toIso8601String(),
-      'inLocationPage': true,
-      'username': username,
-      'userId': _currentUser!.uid, // Keep this for backwards compatibility
-      'email': _currentUser!.email ?? '',
-    };
-
-    print('[BLEND][DEBUG] 💾 Saving to "location" collection: ${locationData.toString()}');
-
-    // Check if document exists first
     try {
-      final existingDoc = await _cosmosService.findOne('location', _currentUser!.uid);
+      String username = _currentUser!.displayName ?? "User-${_currentUser!.uid.substring(0, 5)}";
       
-      if (existingDoc == null || existingDoc.containsKey('code')) {
-        // Document doesn't exist or has error, insert new one
-        print('[BLEND][DEBUG] 📝 Inserting new location document');
+      final locationData = {
+        'id': _currentUser!.uid,
+        'location': {
+          'latitude': _currentLocation!.latitude,
+          'longitude': _currentLocation!.longitude,
+        },
+        'lastUpdated': DateTime.now().toIso8601String(),
+        'inLocationPage': true, // Always set to true when updating location on this page
+        'username': username,
+        'userId': _currentUser!.uid,
+        'email': _currentUser!.email ?? '',
+      };
+
+      print('[BLEND][DEBUG] 💾 Saving to "location" collection: ${locationData.toString()}');
+
+      // Always try to update first, then insert if it fails
+      try {
+        final updateHeaders = <String, String>{
+          'x-ms-documentdb-partitionkey': '["${_currentUser!.uid}"]'
+        };
         
-        // Ensure partition key header is set correctly for insert
+        await _cosmosService.updateOne('location', _currentUser!.uid, locationData, extraHeaders: updateHeaders);
+        print('[BLEND][DEBUG] ✅ Location updated successfully');
+        
+        setState(() {
+          _isLocationSavedInDb = true;
+        });
+        
+      } catch (updateError) {
+        print('[BLEND][DEBUG] 📝 Update failed, trying insert. Error: $updateError');
+        
+        // If update fails, try to insert
         final insertHeaders = <String, String>{
           'x-ms-documentdb-partitionkey': '["${_currentUser!.uid}"]'
         };
@@ -197,57 +255,16 @@ Future<void> _updateLocationInDb() async {
         setState(() {
           _isLocationSavedInDb = true;
         });
-      } else {
-        // Document exists, update it
-        print('[BLEND][DEBUG] 🔄 Updating existing location document');
-        
-        // Ensure partition key header is set correctly for update
-        final updateHeaders = <String, String>{
-          'x-ms-documentdb-partitionkey': '["${_currentUser!.uid}"]'
-        };
-        
-        await _cosmosService.updateOne('location', _currentUser!.uid, {
-          'location': {
-            'latitude': _currentLocation!.latitude,
-            'longitude': _currentLocation!.longitude,
-          },
-          'lastUpdated': DateTime.now().toIso8601String(),
-          'inLocationPage': true,
-          'username': username,
-        }, extraHeaders: updateHeaders);
-        
-        print('[BLEND][DEBUG] ✅ Location updated successfully');
-        
-        setState(() {
-          _isLocationSavedInDb = true;
-        });
       }
       
-    } catch (findError) {
-      print('[BLEND][DEBUG] 📝 Document not found, inserting new one. Error: $findError');
-      
-      // If findOne fails, try to insert
-      final insertHeaders = <String, String>{
-        'x-ms-documentdb-partitionkey': '["${_currentUser!.uid}"]'
-      };
-      
-      final result = await _cosmosService.insertOne('location', locationData, extraHeaders: insertHeaders);
-      print('[BLEND][DEBUG] ✅ Location inserted successfully after find error: $result');
-      
+    } catch (e) {
+      print('[BLEND][ERROR] ❌ Error saving to "location" collection: $e');
+      _showSnackBar("Error saving location: $e");
       setState(() {
-        _isLocationSavedInDb = true;
+        _isLocationSavedInDb = false;
       });
     }
-    
-  } catch (e) {
-    print('[BLEND][ERROR] ❌ Error saving to "location" collection: $e');
-    _showSnackBar("Error saving location: $e");
-    setState(() {
-      _isLocationSavedInDb = false;
-    });
   }
-}
-
 
   Future<void> _queryNearbyLocations() async {
     if (_currentLocation == null || _currentUser == null) {
@@ -257,6 +274,8 @@ Future<void> _updateLocationInDb() async {
     
     try {
       print('[BLEND][DEBUG] 🔍 Querying "location" collection for nearby users...');
+      print('[BLEND][DEBUG] 📍 My location: ${_currentLocation!.latitude}, ${_currentLocation!.longitude}');
+      print('[BLEND][DEBUG] 📏 Search radius: ${_radiusMeters} meters');
       
       // Get all users from "location" collection
       final users = await _cosmosService.find('location');
@@ -264,9 +283,14 @@ Future<void> _updateLocationInDb() async {
       
       List<NearbyUser> nearby = [];
       int activeUsersCount = 0;
+      int totalProcessedUsers = 0;
       
       for (var user in users) {
+        totalProcessedUsers++;
         final userId = user['id'] ?? user['userId'];
+        
+        print('[BLEND][DEBUG] 🔍 Processing user $totalProcessedUsers: $userId');
+        print('[BLEND][DEBUG] 📄 User inLocationPage: ${user['inLocationPage']}');
         
         // Skip current user
         if (userId == _currentUser!.uid) {
@@ -274,9 +298,9 @@ Future<void> _updateLocationInDb() async {
           continue;
         }
         
-        // Only include users currently in location page
+        // Check if user is in location page
         if (user['inLocationPage'] != true) {
-          print('[BLEND][DEBUG] 👤 User $userId not in location page');
+          print('[BLEND][DEBUG] 👤 User $userId not in location page - skipping');
           continue;
         }
         
@@ -285,6 +309,8 @@ Future<void> _updateLocationInDb() async {
         // Check if location data exists
         if (user['location'] != null) {
           final loc = user['location'];
+          print('[BLEND][DEBUG] 📍 User location: ${loc['latitude']}, ${loc['longitude']}');
+          
           double distance = _calculateDistance(
             _currentLocation!.latitude!,
             _currentLocation!.longitude!,
@@ -292,7 +318,7 @@ Future<void> _updateLocationInDb() async {
             loc['longitude'],
           );
           
-          print('[BLEND][DEBUG] 📏 User ${user['username']} distance: ${distance.toStringAsFixed(1)}m');
+          print('[BLEND][DEBUG] 📏 User ${user['username']} distance: ${distance.toStringAsFixed(1)}m (limit: ${_radiusMeters}m)');
           
           if (distance <= _radiusMeters) {
             nearby.add(NearbyUser(
@@ -302,12 +328,18 @@ Future<void> _updateLocationInDb() async {
               location: loc,
             ));
             print('[BLEND][DEBUG] ✅ Added nearby user: ${user['username']} (${distance.toStringAsFixed(1)}m)');
+          } else {
+            print('[BLEND][DEBUG] ❌ User too far: ${user['username']} (${distance.toStringAsFixed(1)}m)');
           }
+        } else {
+          print('[BLEND][DEBUG] ❌ User has no location data: $userId');
         }
       }
       
       nearby.sort((a, b) => a.distance.compareTo(b.distance));
       
+      print('[BLEND][DEBUG] 📊 Summary:');
+      print('[BLEND][DEBUG] 📊 Total users processed: $totalProcessedUsers');
       print('[BLEND][DEBUG] 🎯 Active users in location page: $activeUsersCount');
       print('[BLEND][DEBUG] 📍 Found ${nearby.length} nearby users within ${_radiusMeters}m');
       
@@ -343,10 +375,10 @@ Future<void> _updateLocationInDb() async {
     try {
       String requesterId = _currentUser!.uid;
       String requesterName = _currentUser!.displayName ?? "User-${requesterId.substring(0, 5)}";
-      String requestId = DateTime.now().millisecondsSinceEpoch.toString();
+      String requestId = '${requesterId}_${targetUserId}_${DateTime.now().millisecondsSinceEpoch}';
       
       final requestData = {
-        'id': requestId, // Use timestamp as document ID
+        'id': requestId, // More unique ID combining both user IDs
         'targetUserId': targetUserId,
         'requesterId': requesterId,
         'requesterName': requesterName,
@@ -358,7 +390,12 @@ Future<void> _updateLocationInDb() async {
 
       print('[BLEND][DEBUG] 📤 Sending join request: ${requestData.toString()}');
 
-      await _cosmosService.insertOne('join_requests', requestData);
+      // Set partition key header for join_requests collection
+      final requestHeaders = <String, String>{
+        'x-ms-documentdb-partitionkey': '["$requestId"]'
+      };
+
+      await _cosmosService.insertOne('join_requests', requestData, extraHeaders: requestHeaders);
       
       print('[BLEND][DEBUG] ✅ Join request sent successfully');
       _showSnackBar("Join request sent to $targetUsername");
@@ -523,13 +560,18 @@ Future<void> _updateLocationInDb() async {
       
       print('[BLEND][DEBUG] 📝 Responding to join request: $requestId, accepted: $accepted');
 
+      // Set partition key header for join_requests collection
+      final requestHeaders = <String, String>{
+        'x-ms-documentdb-partitionkey': '["$requestId"]'
+      };
+
       // Update the join request
       await _cosmosService.updateOne('join_requests', requestId, {
         'status': accepted ? 'accepted' : 'rejected',
         'responseTimestamp': DateTime.now().toIso8601String(),
         'acceptorId': acceptorId,
         'acceptorName': accepted ? acceptorName : null,
-      });
+      }, extraHeaders: requestHeaders);
 
       if (accepted) {
         _showSnackBar("You accepted the blend request!");
@@ -537,7 +579,10 @@ Future<void> _updateLocationInDb() async {
         _showSnackBar("You declined the request.");
         // Clean up rejected request after a delay
         Future.delayed(Duration(seconds: 5), () {
-          _cosmosService.deleteOne('join_requests', requestId).catchError((e) {
+          final deleteHeaders = <String, String>{
+            'x-ms-documentdb-partitionkey': '["$requestId"]'
+          };
+          _cosmosService.deleteOne('join_requests', requestId, extraHeaders: deleteHeaders).catchError((e) {
             print('[BLEND][ERROR] Error deleting rejected request: $e');
           });
         });
@@ -558,29 +603,23 @@ Future<void> _updateLocationInDb() async {
     );
   }
 
-@override
-void dispose() {
-  _locationSubscription?.cancel();
-  _pollingTimer?.cancel();
-  _nearbyUsersTimer?.cancel();
-  
-  // Update presence to false when leaving page
-  if (_currentUser != null) {
-    final disposeHeaders = <String, String>{
-      'x-ms-documentdb-partitionkey': '["${_currentUser!.uid}"]'
-    };
+  @override
+  void dispose() {
+    // Remove observer
+    WidgetsBinding.instance.removeObserver(this);
     
-    _cosmosService.updateOne('location', _currentUser!.uid, {
-      'inLocationPage': false,
-      'lastUpdated': DateTime.now().toIso8601String(),
-    }, extraHeaders: disposeHeaders).catchError((e) {
-      print('[BLEND][ERROR] Error updating presence on dispose: $e');
-    });
+    // Cancel all subscriptions and timers
+    _locationSubscription?.cancel();
+    _pollingTimer?.cancel();
+    _nearbyUsersTimer?.cancel();
+    
+    // Set location page status to false when leaving page
+    if (_currentUser != null) {
+      _setLocationPageStatus(false);
+    }
+    
+    super.dispose();
   }
-  
-  super.dispose();
-}
-
 
   @override
   Widget build(BuildContext context) {

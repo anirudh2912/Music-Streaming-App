@@ -24,7 +24,7 @@ class AIDJScreen extends StatefulWidget {
 
 class _AIDJScreenState extends State<AIDJScreen> {
   bool _isPlayingOrAnnouncing = false;
-  final SongAnnouncer _songAnnouncer = SongAnnouncer();
+  late final SongAnnouncer _songAnnouncer;
   final TextEditingController _textController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
   final List<ChatMessage> _messages = [];
@@ -37,6 +37,14 @@ class _AIDJScreenState extends State<AIDJScreen> {
     "Feeling nostalgic on a rainy evening",
     "Reminiscing about old memories on a quiet night"
   ];
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Initialize SongAnnouncer with MusicPlayerProvider
+    final musicPlayerProvider = Provider.of<MusicPlayerProvider>(context, listen: false);
+    _songAnnouncer = SongAnnouncer(musicPlayerProvider: musicPlayerProvider);
+  }
 
   @override
   void initState() {
