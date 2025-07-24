@@ -88,7 +88,7 @@ class SongAnnouncer {
         isAnnouncing = false;
         // Still try to resume music if it was playing, even if TTS failed
         if (_wasPlaying) {
-          _musicPlayerProvider?.play();
+          _musicPlayerProvider?.resumeSong();
         }
       });
 
@@ -106,7 +106,7 @@ class SongAnnouncer {
         await flutterTts.stop();
         // Ensure we resume music if it was playing
         if (_wasPlaying) {
-          _musicPlayerProvider?.play();
+          _musicPlayerProvider?.resumeSong();
         }
       }
 
@@ -117,7 +117,7 @@ class SongAnnouncer {
       isAnnouncing = false;
       // Ensure we resume music if it was playing, even on error
       if (_wasPlaying) {
-        _musicPlayerProvider?.play();
+        _musicPlayerProvider?.resumeSong();
       }
       return false;
     }
