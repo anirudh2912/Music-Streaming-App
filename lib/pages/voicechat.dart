@@ -31,161 +31,397 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
   bool isCreatingRoom = false;
   String? createdRoomId;
   String? _joiningRoomId;
+  Timer? _refreshTimer;
+  int _waitingParticipantsCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Initial refresh only for creators
+    if (widget.isCreator) {
+      _refreshWaitingCount();
+    }
+  }
 
   @override
   void dispose() {
     _roomController.dispose();
+    _refreshTimer?.cancel();
     super.dispose();
+  }
+
+  // Manual refresh method for waiting count
+  Future<void> _manualRefreshWaitingCount() async {
+    if (widget.isCreator) {
+      await _refreshWaitingCount();
+    }
+  }
+
+  // Add method to refresh waiting count without showing dialog
+  Future<void> _refreshWaitingCount() async {
+    try {
+      final cosmos = CosmosRestService();
+      final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
+      
+      if (roomDoc != null && mounted) {
+        final waitingParticipants = List<Map<String, dynamic>>.from(
+            roomDoc['waitingParticipants'] ?? []);
+        
+        setState(() {
+          _waitingParticipantsCount = waitingParticipants.length;
+        });
+        
+        print('[VOICE_CHAT][DEBUG] Updated waiting count: $_waitingParticipantsCount');
+      }
+    } catch (e) {
+      print('[VOICE_CHAT][ERROR] Error refreshing waiting count: $e');
+    }
   }
 
   // Host creates a voice chat room.
   Future<void> _createVoiceChatRoom() async {
-    if (_roomController.text.trim().isEmpty) return;
-    setState(() => isCreatingRoom = true);
-    try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) throw Exception("User not logged in");
-      final cosmos = CosmosRestService();
-      final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-      final db = dotenv.env['COSMOSDB_DATABASE'];
-      final collection =
-          dotenv.env['COSMOSDB_VOICE_CHAT_COLLECTION'] ?? 'voice_chat_rooms';
-      final url =
-          'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
-      final roomId = DateTime.now().millisecondsSinceEpoch.toString();
-      final roomDoc = {
-        'id': roomId,
-        'name': _roomController.text.trim(),
-        'creatorName': user.displayName ?? 'Anonymous',
-        'creatorId': user.uid,
-        'isActive': true,
-        'participantCount': 1,
-        'createdAt': DateTime.now().toUtc().toIso8601String(),
-        'waitingParticipants': [],
-        'joinedParticipants': [
-          {
-            'uid': user.uid,
-            'name': user.displayName ?? 'Anonymous',
-          }
+  if (_roomController.text.trim().isEmpty) return;
+  setState(() => isCreatingRoom = true);
+  
+  try {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw Exception("User not logged in");
+    
+    final cosmos = CosmosRestService();
+    final roomId = DateTime.now().millisecondsSinceEpoch.toString();
+    
+    final roomDoc = {
+      'id': roomId,
+      'name': _roomController.text.trim(),
+      'creatorName': user.displayName ?? 'Anonymous',
+      'creatorId': user.uid,
+    
+      'isActive': true,
+      'participantCount': 1,
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
+      'waitingParticipants': <Map<String, dynamic>>[],
+      'joinedParticipants': <Map<String, dynamic>>[
+        {
+          'uid': user.uid,
+          'name': user.displayName ?? 'Anonymous',
+          
+        }
+      ],
+      'gameStarted': false,
+      'gameEndTime': null,
+      'currentActiveUser': '',
+      'playerScores': <String, dynamic>{},
+      'currentRoundStartTime': null,
+      'accessType': widget.accessType,
+    };
+    
+    // Use the updated insertOne method - partition key handled automatically
+    await cosmos.insertOne('voice_chat_rooms', roomDoc);
+    
+    print('[VOICE_CHAT][DEBUG] Room created successfully: $roomId');
+    
+    // ... existing code for Stream client and navigation ...
+    
+  } catch (e) {
+    print('[VOICE_CHAT][ERROR] Error creating room: $e');
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Error: $e')));
+  } finally {
+    if (mounted) setState(() => isCreatingRoom = false);
+  }
+}
+
+// Function to show waiting participants with fresh data
+void _showWaitingParticipants() async {
+  print('[VOICE_CHAT][DEBUG] _showWaitingParticipants method called!');
+  print('[VOICE_CHAT][DEBUG] Room ID: ${widget.roomId}');
+  print('[VOICE_CHAT][DEBUG] Is Creator: ${widget.isCreator}');
+  
+  // Show loading dialog first
+  showDialog(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => AlertDialog(
+      content: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CircularProgressIndicator(),
+          SizedBox(width: 16),
+          Text('Loading participants...'),
         ],
-        'gameStarted': false,
-        'gameEndTime': null,
-        'currentActiveUser': '',
-        'playerScores': {},
-        'currentRoundStartTime': null,
-        'accessType': widget.accessType,
-      };
-      await cosmos.queryCosmos(url: url, method: 'POST', body: roomDoc);
-      // Use roomId as the new room's ID
-      // ... existing code for Stream client and navigation ...
-    } catch (e) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Error: $e')));
-    } finally {
-      if (mounted) setState(() => isCreatingRoom = false);
+      ),
+    ),
+  );
+
+  try {
+    final cosmos = CosmosRestService();
+    
+    print('[VOICE_CHAT][DEBUG] Fetching fresh room data for: ${widget.roomId}');
+    
+    // Use findOne method - partition key handled automatically
+    final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
+    
+    // Close loading dialog
+    Navigator.of(context).pop();
+    
+    if (roomDoc == null) {
+      print('[VOICE_CHAT][ERROR] Room not found: ${widget.roomId}');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Room not found')));
+      return;
     }
-  }
-
-  // Function to show waiting participants
-  void _showWaitingParticipants() async {
-    final cosmos = CosmosRestService();
-    final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-    final db = dotenv.env['COSMOSDB_DATABASE'];
-    final collection =
-        dotenv.env['COSMOSDB_VOICE_CHAT_COLLECTION'] ?? 'voice_chat_rooms';
-    final url =
-        'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
-    final body = {
-      "query": "SELECT * FROM c WHERE c.id = @roomId",
-      "parameters": [
-        {"name": "@roomId", "value": widget.roomId}
-      ]
-    };
-    final result =
-        await cosmos.queryCosmos(url: url, method: 'POST', body: body);
-    final docs = (result['Documents'] ?? result['documents'] ?? []) as List;
-    final roomDoc = docs.isNotEmpty ? docs.first : null;
-    final waitingParticipants =
-        roomDoc?['waitingParticipants'] as List<dynamic>? ?? [];
-    // ... existing code for showDialog ...
-  }
-
-  // Approve a waiting participant
-  Future<void> _approveParticipant(Map<String, dynamic> participant) async {
-    final cosmos = CosmosRestService();
-    final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-    final db = dotenv.env['COSMOSDB_DATABASE'];
-    final collection =
-        dotenv.env['COSMOSDB_VOICE_CHAT_COLLECTION'] ?? 'voice_chat_rooms';
-    final url =
-        'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs/${widget.roomId}';
-    final body = {
-      "query": "SELECT * FROM c WHERE c.id = @roomId",
-      "parameters": [
-        {"name": "@roomId", "value": widget.roomId}
-      ]
-    };
-    final result =
-        await cosmos.queryCosmos(url: url, method: 'POST', body: body);
-    final docs = (result['Documents'] ?? result['documents'] ?? []) as List;
-    final roomData = docs.isNotEmpty ? docs.first : null;
-    if (roomData == null) return;
-    final currentWaiting = List.from(roomData['waitingParticipants'] ?? []);
-    final updatedWaiting =
-        currentWaiting.where((p) => p['uid'] != participant['uid']).toList();
-    final docUrl =
-        'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs/${widget.roomId}';
-    await cosmos.queryCosmos(
-      url: docUrl,
-      method: 'PUT',
-      body: {
-        'id': widget.roomId,
-        'waitingParticipants': updatedWaiting,
-        'joinedParticipants': [
-          ...(roomData['joinedParticipants'] ?? []),
-          participant
-        ],
-        'participantCount': (roomData['participantCount'] ?? 1) + 1,
+    
+    final waitingParticipants = List<Map<String, dynamic>>.from(
+        roomDoc['waitingParticipants'] ?? []);
+    
+    print('[VOICE_CHAT][DEBUG] Found ${waitingParticipants.length} waiting participants');
+    print('[VOICE_CHAT][DEBUG] Participants: $waitingParticipants');
+    
+    // Update the badge count
+    setState(() {
+      _waitingParticipantsCount = waitingParticipants.length;
+    });
+    
+    // Show dialog with waiting participants
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: Text('Waiting Participants (${waitingParticipants.length})'),
+              content: Container(
+                width: double.maxFinite,
+                height: waitingParticipants.isEmpty ? 150 : 400,
+                child: waitingParticipants.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.people_outline, size: 48, color: Colors.grey),
+                            SizedBox(height: 8),
+                            Text('No participants waiting', style: TextStyle(color: Colors.grey)),
+                          ],
+                        ),
+                      )
+                    : ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: waitingParticipants.length,
+                        itemBuilder: (context, index) {
+                          final participant = waitingParticipants[index];
+                          return Card(
+                            margin: EdgeInsets.symmetric(vertical: 4),
+                            child: ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: Colors.deepPurple,
+                                child: Text(
+                                  participant['name']?.substring(0, 1).toUpperCase() ?? 'U',
+                                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                              title: Text(
+                                participant['name'] ?? 'Unknown User',
+                                style: TextStyle(fontWeight: FontWeight.w500),
+                              ),
+                              subtitle: Text('Waiting for approval'),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    icon: Icon(Icons.check_circle, color: Colors.green),
+                                    onPressed: () {
+                                      Navigator.of(context).pop();
+                                      _approveParticipant(participant);
+                                    },
+                                    tooltip: 'Approve',
+                                  ),
+                                  IconButton(
+                                    icon: Icon(Icons.cancel, color: Colors.red),
+                                    onPressed: () {
+                                      Navigator.of(context).pop();
+                                      _rejectParticipant(participant);
+                                    },
+                                    tooltip: 'Reject',
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+              actions: [
+                TextButton.icon(
+                  onPressed: () async {
+                    print('[VOICE_CHAT][DEBUG] Refresh button clicked!');
+                    Navigator.of(context).pop();
+                    _showWaitingParticipants(); // Refresh the dialog
+                  },
+                  icon: Icon(Icons.refresh, color: Colors.blue),
+                  label: Text('Refresh', style: TextStyle(color: Colors.blue)),
+                ),
+                TextButton(
+                  onPressed: () {
+                    print('[VOICE_CHAT][DEBUG] Close button clicked!');
+                    Navigator.of(context).pop();
+                  },
+                  child: Text('Close', style: TextStyle(color: Colors.grey)),
+                ),
+              ],
+            );
+          },
+        );
       },
     );
-    // ... existing code for Stream call ...
+    
+  } catch (e) {
+    // Close loading dialog if still open
+    if (Navigator.canPop(context)) {
+      Navigator.of(context).pop();
+    }
+    
+    print('[VOICE_CHAT][ERROR] Error fetching waiting participants: $e');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Error loading participants: $e'),
+        backgroundColor: Colors.red,
+      ));
   }
+}
 
-  // Reject a waiting participant
-  Future<void> _rejectParticipant(Map<String, dynamic> participant) async {
+// Approve a waiting participant
+Future<void> _approveParticipant(Map<String, dynamic> participant) async {
+  try {
     final cosmos = CosmosRestService();
-    final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-    final db = dotenv.env['COSMOSDB_DATABASE'];
-    final collection =
-        dotenv.env['COSMOSDB_VOICE_CHAT_COLLECTION'] ?? 'voice_chat_rooms';
-    final url =
-        'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
-    final body = {
-      "query": "SELECT * FROM c WHERE c.id = @roomId",
-      "parameters": [
-        {"name": "@roomId", "value": widget.roomId}
-      ]
-    };
-    final result =
-        await cosmos.queryCosmos(url: url, method: 'POST', body: body);
-    final docs = (result['Documents'] ?? result['documents'] ?? []) as List;
-    final roomData = docs.isNotEmpty ? docs.first : null;
-    if (roomData == null) return;
-    final currentWaiting = List.from(roomData['waitingParticipants'] ?? []);
-    final updatedWaiting =
-        currentWaiting.where((p) => p['uid'] != participant['uid']).toList();
-    final docUrl =
-        'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs/${widget.roomId}';
-    await cosmos.queryCosmos(
-      url: docUrl,
-      method: 'PUT',
-      body: {
-        'id': widget.roomId,
-        'waitingParticipants': updatedWaiting,
-      },
+    
+    print('[VOICE_CHAT][DEBUG] Approving participant: ${participant['name']}');
+    
+    // Get current room data
+    final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
+    
+    if (roomDoc == null) {
+      throw Exception('Room not found');
+    }
+    
+    // Get current lists
+    final currentWaiting = List<Map<String, dynamic>>.from(
+        roomDoc['waitingParticipants'] ?? []);
+    final currentJoined = List<Map<String, dynamic>>.from(
+        roomDoc['joinedParticipants'] ?? []);
+    
+    // Remove from waiting list
+    final updatedWaiting = currentWaiting
+        .where((p) => p['uid'] != participant['uid'])
+        .toList();
+    
+    // Add to joined list
+    final updatedJoined = [...currentJoined, participant];
+    
+    // Update the room using updateOne method
+    await cosmos.updateOne('voice_chat_rooms', widget.roomId, {
+      'waitingParticipants': updatedWaiting,
+      'joinedParticipants': updatedJoined,
+      'participantCount': updatedJoined.length,
+    });
+    
+    print('[VOICE_CHAT][DEBUG] Participant approved successfully');
+    
+    // TODO: Add participant to Stream call here
+    // Example:
+    // await widget.call.addMembers([StreamUserId(participant['uid'])]);
+    
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${participant['name']} has been approved'),
+        backgroundColor: Colors.green,
+      ),
     );
-    // ... existing code for SnackBar ...
+    
+    // Refresh the waiting count
+    _refreshWaitingCount();
+    
+  } catch (e) {
+    print('[VOICE_CHAT][ERROR] Error approving participant: $e');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Error approving participant: $e'),
+        backgroundColor: Colors.red,
+      ),
+    );
   }
+}
+
+// Reject a waiting participant
+Future<void> _rejectParticipant(Map<String, dynamic> participant) async {
+  try {
+    final cosmos = CosmosRestService();
+    
+    print('[VOICE_CHAT][DEBUG] Rejecting participant: ${participant['name']}');
+    
+    // Get current room data
+    final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
+    
+    if (roomDoc == null) {
+      throw Exception('Room not found');
+    }
+    
+    // Get current waiting list
+    final currentWaiting = List<Map<String, dynamic>>.from(
+        roomDoc['waitingParticipants'] ?? []);
+    
+    // Remove from waiting list
+    final updatedWaiting = currentWaiting
+        .where((p) => p['uid'] != participant['uid'])
+        .toList();
+    
+    // Update the room using updateOne method
+    await cosmos.updateOne('voice_chat_rooms', widget.roomId, {
+      'waitingParticipants': updatedWaiting,
+    });
+    
+    print('[VOICE_CHAT][DEBUG] Participant rejected successfully');
+    
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${participant['name']} has been rejected'),
+        backgroundColor: Colors.orange,
+      ),
+    );
+    
+    // Refresh the waiting count
+    _refreshWaitingCount();
+    
+  } catch (e) {
+    print('[VOICE_CHAT][ERROR] Error rejecting participant: $e');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Error rejecting participant: $e'),
+        backgroundColor: Colors.red,
+      ),
+    );
+  }
+}
+
+// Optional: Method to refresh room data and update UI
+Future<void> _refreshRoomData() async {
+  try {
+    final cosmos = CosmosRestService();
+    final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
+    
+    if (roomDoc != null) {
+      // Update your local state variables here
+      // For example, if you have state variables for participants:
+      setState(() {
+        // Update your local participant lists
+        // waitingParticipants = List.from(roomDoc['waitingParticipants'] ?? []);
+        // joinedParticipants = List.from(roomDoc['joinedParticipants'] ?? []);
+      });
+    }
+  } catch (e) {
+    print('[VOICE_CHAT][ERROR] Error refreshing room data: $e');
+  }
+}
+
 
   // TODO: For real-time updates, use MongoDB Change Streams or polling.
   // This is a placeholder for future implementation.
@@ -232,10 +468,39 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
           ),
           if (widget.accessType == 'public' &&
               widget.isCreator) // Show only to the host in public rooms
-            IconButton(
-              icon: const Icon(Icons.people), // People icon
-              tooltip: 'Show Participants',
-              onPressed: _showWaitingParticipants, // Show waiting participants
+            Stack(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.people), // People icon
+                  tooltip: 'Show Participants',
+                  onPressed: _showWaitingParticipants, // Show waiting participants
+                ),
+                if (_waitingParticipantsCount > 0)
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: Colors.red,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      constraints: BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      child: Text(
+                        _waitingParticipantsCount.toString(),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           // Share button for all users
           IconButton(
@@ -1571,136 +1836,299 @@ class _VoiceChatViewState extends State<VoiceChatView> {
     }
   }
 
-  Future<void> _approveParticipant(Map<String, dynamic> participant) async {
-    try {
-      // Remove from waiting and add to joined/participants
-      final cosmos = CosmosRestService();
-      final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-      final db = dotenv.env['COSMOSDB_DATABASE'];
-      final collection =
-          dotenv.env['COSMOSDB_VOICE_CHAT_COLLECTION'] ?? 'voice_chat_rooms';
-      final url =
-          'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs/${widget.roomId}';
-      final waitingParticipantsResult =
-          await cosmos.queryCosmos(url: url, method: 'GET');
-      final waitingParticipants =
-          waitingParticipantsResult['Document']?['waitingParticipants'] ?? [];
-      final joinedParticipantsResult =
-          await cosmos.queryCosmos(url: url, method: 'GET');
-      final joinedParticipants =
-          joinedParticipantsResult['Document']?['joinedParticipants'] ?? [];
-      final participantCountResult =
-          await cosmos.queryCosmos(url: url, method: 'GET');
-      final participantCount =
-          participantCountResult['Document']?['participantCount'] ?? 1;
-      await cosmos.queryCosmos(
-        url: url,
-        method: 'PUT',
-        body: {
-          'id': widget.roomId,
-          'waitingParticipants': waitingParticipants
-              .where((p) => p['uid'] != participant['uid'])
-              .toList(),
-          'joinedParticipants': [...joinedParticipants, participant],
-          'participantCount': participantCount + 1,
-          'playerScores.${participant['uid']}': 0,
-        },
-      );
-
-      // Close the dialog
-      Navigator.of(context).pop();
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error approving participant: $e')));
-    }
-  }
-
-  // Reject a waiting participant
-  Future<void> _rejectParticipant(Map<String, dynamic> participant) async {
-    try {
-      final cosmos = CosmosRestService();
-      final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-      final db = dotenv.env['COSMOSDB_DATABASE'];
-      final collection =
-          dotenv.env['COSMOSDB_VOICE_CHAT_COLLECTION'] ?? 'voice_chat_rooms';
-      final url =
-          'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs/${widget.roomId}';
-      final waitingParticipantsRejectResult =
-          await cosmos.queryCosmos(url: url, method: 'GET');
-      final waitingParticipantsReject =
-          waitingParticipantsRejectResult['Document']?['waitingParticipants'] ??
-              [];
-      await cosmos.queryCosmos(
-        url: url,
-        method: 'PUT',
-        body: {
-          'id': widget.roomId,
-          'waitingParticipants': waitingParticipantsReject
-              .where((p) => p['uid'] != participant['uid'])
-              .toList(),
-        },
-      );
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Rejected ${participant['name']}')));
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error rejecting participant: $e')));
-    }
-  }
-
-  void _showWaitingParticipants() async {
+Future<void> _approveParticipant(Map<String, dynamic> participant) async {
+  print('[VOICE_CHAT][DEBUG] Starting approval for participant: ${participant['name']}');
+  
+  try {
     final cosmos = CosmosRestService();
-    final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-    final db = dotenv.env['COSMOSDB_DATABASE'];
-    final collection =
-        dotenv.env['COSMOSDB_VOICE_CHAT_COLLECTION'] ?? 'voice_chat_rooms';
-    final url =
-        'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs/${widget.roomId}';
-    final result = await cosmos.queryCosmos(url: url, method: 'GET');
-    final data = result['Document'] ?? result['document'];
-    final waitingParticipants =
-        data?['waitingParticipants'] as List<dynamic>? ?? [];
+    
+    // Get the complete current room document
+    final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
+    
+    if (roomDoc == null) {
+      throw Exception('Room not found');
+    }
+    
+    print('[VOICE_CHAT][DEBUG] Current room data retrieved');
+    
+    // Get current lists
+    final currentWaiting = List<Map<String, dynamic>>.from(
+        roomDoc['waitingParticipants'] ?? []);
+    final currentJoined = List<Map<String, dynamic>>.from(
+        roomDoc['joinedParticipants'] ?? []);
+    final currentPlayerScores = Map<String, dynamic>.from(
+        roomDoc['playerScores'] ?? {});
+    
+    print('[VOICE_CHAT][DEBUG] Current waiting: ${currentWaiting.length}, joined: ${currentJoined.length}');
+    
+    // Remove from waiting list
+    final updatedWaiting = currentWaiting
+        .where((p) => p['uid'] != participant['uid'])
+        .toList();
+    
+    // Add to joined list
+    final updatedJoined = [...currentJoined, participant];
+    
+    // Add player score
+    currentPlayerScores[participant['uid']] = 0;
+    
+    print('[VOICE_CHAT][DEBUG] After update - waiting: ${updatedWaiting.length}, joined: ${updatedJoined.length}');
+    
+    // Update the room with all changes
+    await cosmos.updateOne('voice_chat_rooms', widget.roomId, {
+      'waitingParticipants': updatedWaiting,
+      'joinedParticipants': updatedJoined,
+      'participantCount': updatedJoined.length,
+      'playerScores': currentPlayerScores,
+    });
+    
+    print('[VOICE_CHAT][DEBUG] ✅ Participant approved successfully');
+    
+    // TODO: Add participant to Stream call here if needed
+    // Example:
+    // try {
+    //   await widget.call.addMembers([StreamUserId(participant['uid'])]);
+    //   print('[VOICE_CHAT][DEBUG] Participant added to Stream call');
+    // } catch (streamError) {
+    //   print('[VOICE_CHAT][ERROR] Error adding to Stream call: $streamError');
+    // }
+    
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${participant['name']} has been approved and joined the room!'),
+        backgroundColor: Colors.green,
+        duration: Duration(seconds: 3),
+      ),
+    );
+    
+    // Refresh the UI
+    if (mounted) {
+      setState(() {});
+    }
+    
+  } catch (e) {
+    print('[VOICE_CHAT][ERROR] Error approving participant: $e');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Error approving participant: ${e.toString()}'),
+        backgroundColor: Colors.red,
+        duration: Duration(seconds: 3),
+      ),
+    );
+  }
+}
+
+Future<void> _rejectParticipant(Map<String, dynamic> participant) async {
+  print('[VOICE_CHAT][DEBUG] Starting rejection for participant: ${participant['name']}');
+  
+  try {
+    final cosmos = CosmosRestService();
+    
+    // Get the complete current room document
+    final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
+    
+    if (roomDoc == null) {
+      throw Exception('Room not found');
+    }
+    
+    print('[VOICE_CHAT][DEBUG] Current room data retrieved for rejection');
+    
+    // Get current waiting list
+    final currentWaiting = List<Map<String, dynamic>>.from(
+        roomDoc['waitingParticipants'] ?? []);
+    
+    print('[VOICE_CHAT][DEBUG] Current waiting participants: ${currentWaiting.length}');
+    
+    // Remove from waiting list
+    final updatedWaiting = currentWaiting
+        .where((p) => p['uid'] != participant['uid'])
+        .toList();
+    
+    print('[VOICE_CHAT][DEBUG] After rejection - remaining waiting: ${updatedWaiting.length}');
+    
+    // Update only the waiting participants list
+    await cosmos.updateOne('voice_chat_rooms', widget.roomId, {
+      'waitingParticipants': updatedWaiting,
+    });
+    
+    print('[VOICE_CHAT][DEBUG] ✅ Participant rejected successfully');
+    
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${participant['name']} has been rejected'),
+        backgroundColor: Colors.orange,
+        duration: Duration(seconds: 3),
+      ),
+    );
+    
+    // Refresh the UI
+    if (mounted) {
+      setState(() {});
+    }
+    
+  } catch (e) {
+    print('[VOICE_CHAT][ERROR] Error rejecting participant: $e');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Error rejecting participant: ${e.toString()}'),
+        backgroundColor: Colors.red,
+        duration: Duration(seconds: 3),
+      ),
+    );
+  }
+}
+
+
+void _showWaitingParticipants() async {
+  print('[VOICE_CHAT][DEBUG] _showWaitingParticipants method called in _VoiceChatViewState!');
+  print('[VOICE_CHAT][DEBUG] Room ID: ${widget.roomId}');
+  
+  // Show loading dialog first
+  showDialog(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => AlertDialog(
+      content: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CircularProgressIndicator(),
+          SizedBox(width: 16),
+          Text('Loading participants...'),
+        ],
+      ),
+    ),
+  );
+
+  try {
+    final cosmos = CosmosRestService();
+    
+    print('[VOICE_CHAT][DEBUG] Fetching room data using findOne method');
+    
+    // Use the updated CosmosRestService findOne method - partition key handled automatically
+    final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
+    
+    // Close loading dialog
+    Navigator.of(context).pop();
+    
+    if (roomDoc == null) {
+      print('[VOICE_CHAT][ERROR] Room not found: ${widget.roomId}');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Room not found'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    
+    final waitingParticipants = List<Map<String, dynamic>>.from(
+        roomDoc['waitingParticipants'] ?? []);
+    
+    print('[VOICE_CHAT][DEBUG] Found ${waitingParticipants.length} waiting participants');
+    print('[VOICE_CHAT][DEBUG] Participants data: $waitingParticipants');
 
     showDialog(
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: const Text("Waiting Participants"),
-          content: SizedBox(
+          title: Text("Waiting Participants (${waitingParticipants.length})"),
+          content: Container(
             width: double.maxFinite,
-            child: ListView.builder(
-              itemCount: waitingParticipants.length,
-              itemBuilder: (context, index) {
-                final participant = waitingParticipants[index];
-                return ListTile(
-                  title: Text(participant['name']),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.check, color: Colors.green),
-                        onPressed: () => _approveParticipant(participant),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close, color: Colors.red),
-                        onPressed: () => _rejectParticipant(participant),
-                      ),
-                    ],
+            height: waitingParticipants.isEmpty ? 150 : 400,
+            child: waitingParticipants.isEmpty
+                ? Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.people_outline, size: 48, color: Colors.grey),
+                        SizedBox(height: 8),
+                        Text('No participants waiting', style: TextStyle(color: Colors.grey)),
+                      ],
+                    ),
+                  )
+                : ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: waitingParticipants.length,
+                    itemBuilder: (context, index) {
+                      final participant = waitingParticipants[index];
+                      return Card(
+                        margin: EdgeInsets.symmetric(vertical: 4),
+                        child: ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: Colors.deepPurple,
+                            child: Text(
+                              participant['name']?.substring(0, 1).toUpperCase() ?? 'U',
+                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          title: Text(
+                            participant['name'] ?? 'Unknown User',
+                            style: TextStyle(fontWeight: FontWeight.w500),
+                          ),
+                          subtitle: Text('Waiting for approval'),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: Icon(Icons.check_circle, color: Colors.green),
+                                onPressed: () {
+                                  Navigator.of(context).pop();
+                                  _approveParticipant(participant);
+                                },
+                                tooltip: 'Approve',
+                              ),
+                              IconButton(
+                                icon: Icon(Icons.cancel, color: Colors.red),
+                                onPressed: () {
+                                  Navigator.of(context).pop();
+                                  _rejectParticipant(participant);
+                                },
+                                tooltip: 'Reject',
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
           ),
           actions: [
+            TextButton.icon(
+              onPressed: () async {
+                print('[VOICE_CHAT][DEBUG] Refresh button clicked!');
+                Navigator.of(context).pop();
+                _showWaitingParticipants(); // Refresh the dialog
+              },
+              icon: Icon(Icons.refresh, color: Colors.blue),
+              label: Text('Refresh', style: TextStyle(color: Colors.blue)),
+            ),
             TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text("Close"),
+              onPressed: () {
+                print('[VOICE_CHAT][DEBUG] Close button clicked!');
+                Navigator.of(context).pop();
+              },
+              child: Text("Close", style: TextStyle(color: Colors.grey)),
             ),
           ],
         );
       },
     );
+  } catch (e) {
+    // Close loading dialog if still open
+    if (Navigator.canPop(context)) {
+      Navigator.of(context).pop();
+    }
+    
+    print('[VOICE_CHAT][ERROR] Error fetching waiting participants: $e');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Error loading participants: $e'),
+        backgroundColor: Colors.red,
+      ),
+    );
   }
+}
+
 
   Future<void> _toggleMicrophone() async {
     try {

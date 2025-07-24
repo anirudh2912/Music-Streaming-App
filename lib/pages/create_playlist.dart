@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:websonix/pages/playlist_screen.dart';
 import 'package:websonix/pages/playlist_detail.dart';
 import 'package:uuid/uuid.dart';
 import '../services/cosmos_rest_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:websonix/pages/tabs2.dart'; // Correct import for TabsScreen
+import 'package:websonix/providers/playlist_provider.dart';
 
 class CreatePlaylist extends StatefulWidget {
   CreatePlaylist({super.key});
@@ -49,17 +51,28 @@ class _CreatePlaylistState extends State<CreatePlaylist> {
         );
         print('[PLAYLIST][INSERT][DEBUG] Cosmos DB response: $response');
         print('[PLAYLIST][PUT][DEBUG] Playlist PUT successful');
+        
+        // Update local state
+        if (mounted) {
+          final playlistProvider = Provider.of<PlaylistProvider>(context, listen: false);
+          playlistProvider.addPlaylistLocally({
+            'id': playlistId,
+            ...playlistDoc,
+          });
+        }
+        
         setState(() {
           _isLoading = false;
         });
+        
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Playlist created successfully!")),
+          const SnackBar(content: Text("Playlist created successfully!")),
         );
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (context) => TabsScreen(selectedIndex: 3)),
-          (route) => false,
-        );
+        
+        // Navigate back to library with result
+        if (mounted) {
+          Navigator.of(context).pop(true); // Return success
+        }
       } catch (e) {
         print('[PLAYLIST][PUT][ERROR] $e');
         setState(() {

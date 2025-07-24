@@ -14,7 +14,7 @@ class _PlayListAddScreenState extends State<PlayListAddScreen> {
       MaterialPageRoute(builder: (context) => CreatePlaylist()),
     );
 
-    if (result == "Playlist Created") {
+    if (result == true) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating, // Makes it float above UI

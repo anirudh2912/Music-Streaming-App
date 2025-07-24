@@ -11,6 +11,51 @@ class PlaylistProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get hasLoaded => _hasLoaded;
 
+  Future<void> refreshSinglePlaylist(String playlistId) async {
+  try {
+    final cosmos = CosmosRestService();
+    final playlist = await cosmos.findOne('playlists', playlistId);
+    if (playlist != null) {
+      final index = _playlists.indexWhere((p) => p['id'] == playlistId);
+      if (index != -1) {
+        _playlists[index] = {
+          ...playlist,
+          'id': playlist['id'] ?? playlist['_id']?.toString(),
+        };
+        notifyListeners();
+      }
+    }
+  } catch (e) {
+    print('Error refreshing playlist: $e');
+  }
+}
+
+  // Add a new playlist to the local state
+  void addPlaylistLocally(Map<String, dynamic> newPlaylist) {
+    // Check if playlist already exists
+    final exists = _playlists.any((p) => p['id'] == newPlaylist['id']);
+    if (!exists) {
+      _playlists.add({
+        ...newPlaylist,
+        'songs': [...(newPlaylist['songs'] ?? [])], // Ensure we have a new list reference
+      });
+      notifyListeners();
+    }
+  }
+
+  // Update an existing playlist's songs locally
+  void updatePlaylistLocally(String playlistId, List<dynamic> updatedSongs) {
+    final index = _playlists.indexWhere((p) => p['id'] == playlistId);
+    if (index != -1) {
+      _playlists[index] = {
+        ..._playlists[index],
+        'songs': [...updatedSongs],
+        'lastUpdated': DateTime.now().toIso8601String(),
+      };
+      notifyListeners();
+    }
+  }
+
   Future<void> fetchPlaylists({String? userEmail}) async {
     if (_hasLoaded) return; // Only fetch once per session
     _isLoading = true;

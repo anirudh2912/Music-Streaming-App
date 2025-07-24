@@ -490,42 +490,102 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
     });
   }
 
-  Future<void> _addSongToPlaylist(Map<String, dynamic> song) async {
-    if (_playlistId == null) return;
+Future<void> _addSongToPlaylist(Map<String, dynamic> song) async {
+  if (_playlistId == null) return;
+  try {
+    final cosmos = CosmosRestService();
+    final songId = song['id']?.toString() ?? song['_id']?.toString();
+    if (songId == null) {
+      print('Song ID is null, cannot add to playlist');
+      return;
+    }
+    
+    // Build the full CosmosDB URL
+    String baseUrl = cosmos.baseUrl;
+    if (!baseUrl.startsWith('http')) {
+      baseUrl = 'https://' +
+          baseUrl.replaceAll(RegExp(r'^https?://'), '') +
+          '.documents.azure.com:443/';
+    }
+    
+    final url = (baseUrl.endsWith('/') ? baseUrl : baseUrl + '/') +
+        'dbs/' +
+        dotenv.env['COSMOSDB_DATABASE']! +
+        '/colls/playlists/docs/' +
+        _playlistId!;
+        
+    // Set partition key in headers
+    final headers = {
+      'x-ms-version': '2018-12-31',
+      'x-ms-documentdb-partitionkey': '["' + _playlistId! + '"]',
+      'Content-Type': 'application/json-patch+json'
+    };
+    
+    print('Sending PATCH request to: $url');
+    print('With partition key: ${headers['x-ms-documentdb-partitionkey']}');
+    
+    // First, try to get the current document to check if lastUpdated exists
     try {
-      final cosmos = CosmosRestService();
-      final songId = song['id'] ?? song['_id']?.toString();
-      if (songId == null) {
-        print('Song ID is null, cannot add to playlist');
-        return;
-      }
-      // Build the full CosmosDB URL
-      String baseUrl = cosmos.baseUrl;
-      if (!baseUrl.startsWith('http')) {
-        baseUrl = 'https://' +
-            baseUrl.replaceAll(RegExp(r'^https?://'), '') +
-            '.documents.azure.com:443/';
-      }
-final url = (baseUrl.endsWith('/') ? baseUrl : baseUrl + '/') +
-          'dbs/' +
-          dotenv.env['COSMOSDB_DATABASE']! +
-          '/colls/playlists/docs/' +
-          _playlistId!;
-      // Use PATCH operation to append to songs array
-      final response = await cosmos.queryCosmos(
+      final currentDoc = await cosmos.queryCosmos(
         url: url,
-        method: 'PATCH',
-        body: [
-          {"op": "add", "path": "/songs/-", "value": songId},
-          {"op": "replace", "path": "/lastUpdated", "value": DateTime.now().toIso8601String()}
-        ] as dynamic,
+        method: 'GET',
+        extraHeaders: headers,
       );
-      print('PATCH response: $response');
-      // Refresh the songs list (force refetch from DB)
-      await _fetchSongs(
-          [..._songs.map((s) => s['id'] ?? s['_id']?.toString()), songId]);
+      
+      final bool hasLastUpdated = currentDoc != null && currentDoc['lastUpdated'] != null;
+      
+      // Prepare the patch operations
+      final List<Map<String, dynamic>> patchOperations = [
+        {
+          'op': 'add',
+          'path': '/songs/-',
+          'value': songId
+        }
+      ];
+      
+      // Only update lastUpdated if it exists, otherwise add it
+      patchOperations.add({
+        'op': hasLastUpdated ? 'replace' : 'add',
+        'path': '/lastUpdated',
+        'value': DateTime.now().toIso8601String()
+      });
+      
+      // Send the PATCH request
+// In the _addSongToPlaylist method, after successful PATCH request:
+final response = await cosmos.queryCosmos(
+  url: url,
+  method: 'PATCH',
+  body: patchOperations,
+  extraHeaders: headers,
+);
+
+print('PATCH response: $response');
+
+// Update local state immediately
+if (mounted) {
+  final playlistProvider = Provider.of<PlaylistProvider>(context, listen: false);
+  final currentPlaylist = playlistProvider.playlists.firstWhere(
+    (p) => p['id'] == _playlistId,
+    orElse: () => <String, dynamic>{},
+  );
+  
+  if (currentPlaylist != null) {
+    final updatedSongs = List<dynamic>.from(currentPlaylist['songs'] ?? [])..add(songId);
+    playlistProvider.updatePlaylistLocally(_playlistId!, updatedSongs);
+  }
+}
+
+// Refresh the songs list
+await _fetchSongs([..._songs.map((s) => s['id']?.toString() ?? s['_id']?.toString()), songId]);
+      
     } catch (e) {
-      print("Error adding song to playlist: $e");
+      print("Error in PATCH request: $e");
+      // Fallback to PUT if PATCH fails
+      await _addSongToPlaylistFallback(song);
+    }
+  } catch (e) {
+    print("Error adding song to playlist: $e");
+    if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error adding song to playlist: $e'),
@@ -534,6 +594,7 @@ final url = (baseUrl.endsWith('/') ? baseUrl : baseUrl + '/') +
       );
     }
   }
+}
 
   // Fallback method using PUT with full document
   Future<void> _addSongToPlaylistFallback(Map<String, dynamic> song) async {
