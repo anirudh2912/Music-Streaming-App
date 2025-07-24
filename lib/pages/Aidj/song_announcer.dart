@@ -61,7 +61,7 @@ class SongAnnouncer {
       // Pause music if it's playing
       _wasPlaying = _musicPlayerProvider?.isPlaying ?? false;
       if (_wasPlaying) {
-        await _musicPlayerProvider?.pause();
+        await _musicPlayerProvider?.pauseSong();
       }
 
       String artistName = songArtists[songName] ?? 'WebSoniX';
@@ -78,7 +78,7 @@ class SongAnnouncer {
         
         // Resume music if it was playing
         if (_wasPlaying) {
-          _musicPlayerProvider?.play();
+          _musicPlayerProvider?.resumeSong();
         }
       });
 
