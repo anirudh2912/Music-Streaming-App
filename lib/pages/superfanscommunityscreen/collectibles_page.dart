@@ -32,70 +32,135 @@ class _CollectiblesPageState extends State<CollectiblesPage> {
   }
 
   Future<void> fetchClaimedCollectibles() async {
-    final userId = FirebaseAuth.instance.currentUser?.uid;
-    if (userId == null) return;
-    final userDocs = await _cosmosService.find('users', {'uid': userId});
-    if (userDocs.isNotEmpty) {
-      final userDoc = userDocs.first;
-      setState(() {
-        claimedCollectibles =
-            List<String>.from(userDoc['claimed_collectibles'] ?? []);
+    try {
+      final userId = FirebaseAuth.instance.currentUser?.uid;
+      if (userId == null) {
+        print('[Collectibles] No user logged in');
+        return;
+      }
+      
+      // Use findOne with partition key for more efficient querying
+      final userDoc = await _cosmosService.findOne('users', userId, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["$userId"]'
       });
+      
+      if (userDoc != null) {
+        setState(() {
+          claimedCollectibles = List<String>.from(userDoc['claimed_collectibles'] ?? []);
+          print('[Collectibles] Fetched ${claimedCollectibles.length} claimed collectibles');
+        });
+      } else {
+        print('[Collectibles] User document not found: $userId');
+        setState(() => claimedCollectibles = []);
+      }
+    } catch (e) {
+      print('[Collectibles] Error fetching claimed collectibles: $e');
+      // Optionally show an error message to the user
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to load your collectibles. Please try again.')),
+      );
     }
   }
 
   Future<void> fetchArtistCollectibles() async {
-    final docs = await _cosmosService
-        .find('collectibles', {'artistId': widget.artistId});
-    setState(() {
-      artistCollectibles = docs.map<Map<String, dynamic>>((doc) {
-        final data = Map<String, dynamic>.from(doc);
-        data['id'] = doc['_id'].toString();
-        return data;
-      }).toList();
-      isLoading = false;
-    });
+    try {
+      setState(() => isLoading = true);
+      
+      // Use find with a simple query for artist's collectibles
+      final docs = await _cosmosService.find('collectibles', {
+        'artistId': widget.artistId,
+      });
+      
+      setState(() {
+        artistCollectibles = docs.map<Map<String, dynamic>>((doc) {
+          final data = Map<String, dynamic>.from(doc);
+          // Ensure we have a proper ID field
+          data['id'] = doc['id'] ?? doc['_id']?.toString() ?? '';
+          return data;
+        }).toList();
+        print('[Collectibles] Fetched ${artistCollectibles.length} collectibles for artist ${widget.artistId}');
+      });
+    } catch (e) {
+      print('[Collectibles] Error fetching artist collectibles: $e');
+      // Show error to user
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to load collectibles. Please try again.')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => isLoading = false);
+      }
+    }
   }
 
   Future<void> _handleBuyNow(Map<String, dynamic> item) async {
-    final result = await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => CollectiblePaymentPage(
-          id: item['id'],
-          title: item['name'] ?? '',
-          artistName: '',
-          imageUrl: item['mediaUrl'] ?? '',
-          itemPrice: item['price'] ?? 0,
-          tax: 0,
-          shipping: 0,
-          total: item['price'] ?? 0,
+    try {
+      final result = await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (context) => CollectiblePaymentPage(
+            id: item['id'] ?? '',
+            title: item['name']?.toString() ?? 'Collectible',
+            artistName: '',
+            imageUrl: item['mediaUrl']?.toString() ?? '',
+            itemPrice: (item['price'] as num?)?.toDouble() ?? 0.0,
+            tax: 0,
+            shipping: 0,
+            total: (item['price'] as num?)?.toDouble() ?? 0.0,
+          ),
         ),
-      ),
-    );
-    if (result == true) {
-      final userId = FirebaseAuth.instance.currentUser?.uid;
-      if (userId != null) {
-        await _cosmosService.updateOne(
-          'users',
-          userId,
-          {
-            r'$push': {'claimed_collectibles': item['id']},
-            r'$set': {
-              'claimed_collectibles_details.${item['id']}': {
-                'claimedAt': DateTime.now().toIso8601String(),
-                'price': item['price'],
-                'editionType': item['editionType'],
-                'name': item['name'],
-                'mediaUrl': item['mediaUrl'],
-                'artistId': item['artistId'],
-                'dropTime': item['dropTime'],
-                'createdAt': item['createdAt'],
-              }
+      );
+
+      if (result == true) {
+        final userId = FirebaseAuth.instance.currentUser?.uid;
+        if (userId == null) {
+          throw Exception('User not logged in');
+        }
+
+        // Prepare the update operation
+        final updateData = {
+          r'$addToSet': {'claimed_collectibles': item['id']},
+          r'$set': {
+            'claimed_collectibles_details.${item['id']}': {
+              'claimedAt': DateTime.now().toIso8601String(),
+              'price': item['price'],
+              'editionType': item['editionType'],
+              'name': item['name'],
+              'mediaUrl': item['mediaUrl'],
+              'artistId': item['artistId'],
+              'dropTime': item['dropTime'],
+              'createdAt': item['createdAt'] ?? DateTime.now().toIso8601String(),
+              'lastUpdated': DateTime.now().toIso8601String(),
             }
-          },
-        );
+          }
+        };
+
+        // Update the user document
+await _cosmosService.updateOne(
+  'users',
+  userId,
+  updateData,
+  extraHeaders: {
+    'x-ms-documentdb-partitionkey': '["$userId"]'
+  },
+);
+
+
+        // Refresh the UI
         await fetchClaimedCollectibles();
-        setState(() {});
+        
+        // Show success message
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Collectible claimed successfully!')),
+          );
+        }
+      }
+    } catch (e) {
+      print('[Collectibles] Error claiming collectible: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to claim collectible: ${e.toString()}')),
+        );
       }
     }
   }

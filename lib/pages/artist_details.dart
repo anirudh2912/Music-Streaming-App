@@ -49,19 +49,30 @@ class _ArtistDetailsState extends State<ArtistDetails> {
       print('DEBUG: Firebase Auth current user UID: ${user?.uid}');
       
       if (user != null) {
-        print('DEBUG: Fetching user document from Cosmos DB with userId: ${user.uid}');
-        final userDocs = await _cosmosService.find('users', {'userId': user.uid});
-        print('DEBUG: Received ${userDocs.length} user documents from Cosmos DB');
+        setState(() {
+          isLoading = true;
+        });
+
+        print('DEBUG: Checking superfan document with ID: ${user.uid}');
         
-        if (userDocs.isNotEmpty) {
-          final userDoc = userDocs.first;
-          print('DEBUG: User document data: ${userDoc.toString()}');
+        // Add partition key header for the user's document
+        final headers = <String, String>{
+          'x-ms-documentdb-partitionkey': '["${user.uid}"]'
+        };
+        
+        // Try to get the user's superfan document from the superfans collection
+        final superfanDoc = await _cosmosService.findOne('superfans', user.uid, extraHeaders: headers);
+        
+        if (superfanDoc != null) {
+          print('DEBUG: Superfan document found: ${superfanDoc.toString()}');
           
-          final superfans = List<String>.from(userDoc['superfans'] ?? []);
+          // Check if this artist is in the user's superfan list
+          final superfanArtists = List<String>.from(superfanDoc['artistIds'] ?? []);
           final artistId = widget.artistData['id'] ?? widget.artistData['username'] ?? '';
-          print('DEBUG: Checking if artistId "$artistId" is in superfans list: $superfans');
           
-          final isFan = superfans.contains(artistId);
+          print('DEBUG: Checking if artistId "$artistId" is in superfan artists: $superfanArtists');
+          
+          final isFan = superfanArtists.contains(artistId);
           print('DEBUG: isSuperFan status: $isFan');
           
           setState(() {
@@ -69,7 +80,7 @@ class _ArtistDetailsState extends State<ArtistDetails> {
             isLoading = false;
           });
         } else {
-          print('DEBUG: No user documents found for UID: ${user.uid}');
+          print('DEBUG: No superfan document found for user: ${user.uid}');
           setState(() {
             isSuperFan = false;
             isLoading = false;
@@ -89,6 +100,12 @@ class _ArtistDetailsState extends State<ArtistDetails> {
         isSuperFan = false;
         isLoading = false;
       });
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error checking superfan status: $e')),
+        );
+      }
     }
   }
 
@@ -107,7 +124,7 @@ class _ArtistDetailsState extends State<ArtistDetails> {
         ),
       );
     } else {
-      // Navigate to SuperFan description page
+      // Navigate to SuperFan description/purchase page
       await Navigator.push(
         context,
         MaterialPageRoute(
@@ -120,7 +137,7 @@ class _ArtistDetailsState extends State<ArtistDetails> {
           ),
         ),
       );
-      // Refresh SuperFan status after returning from purchase
+      // Refresh SuperFan status after returning from purchase flow
       _checkSuperFanStatus();
     }
   }
@@ -238,20 +255,12 @@ class _ArtistDetailsState extends State<ArtistDetails> {
                                   ],
                                 ),
                                 SizedBox(height: 16),
-                                // Smaller, rounded Join/SuperFan button
+                                // SuperFan button - only allow clicking if not loading
                                 Row(
                                   children: [
                                     GestureDetector(
-                                      onTap: _handleSuperFanAction,
-                                      child: _buildButton(
-                                        isLoading
-                                            ? "Loading..."
-                                            : (isSuperFan
-                                                ? "Superfan Community"
-                                                : "Join"),
-                                        null,
-                                        isSuperfan: isSuperFan,
-                                      ),
+                                      onTap: isLoading ? null : _handleSuperFanAction,
+                                      child: _buildButton(),
                                     ),
                                   ],
                                 ),
@@ -281,10 +290,14 @@ class _ArtistDetailsState extends State<ArtistDetails> {
                       ],
                       if (selectedIndex == 1) ArtistCrowdfunding(),
                       if (selectedIndex == 2)
-                        SfcsContent(
-                            artistId: widget.artistData['id'] ??
-                                widget.artistData['username'],
-                            superFanMode: false),
+                        isLoading
+                            ? Center(child: CircularProgressIndicator())
+                            : SfcsContent(
+                                artistId: widget.artistData['id'] ?? widget.artistData['username'],
+                                artistName: widget.artistData['name'] ?? widget.artistData['username'],
+                                artistImage: widget.artistData['image'] ?? widget.artistData['profileImage'] ?? '',
+                                superFanMode: isSuperFan,
+                              ),
                     ],
                   ),
                 ),
@@ -403,18 +416,36 @@ class _ArtistDetailsState extends State<ArtistDetails> {
     );
   }
 
-  Widget _buildButton(String text, IconData? icon, {bool isSuperfan = false}) {
+  Widget _buildButton() {
+    Color backgroundColor;
+    String buttonText;
+    IconData? iconData;
+    
+    if (isLoading) {
+      backgroundColor = Colors.grey;
+      buttonText = "Loading...";
+      iconData = null;
+    } else if (isSuperFan) {
+      backgroundColor = Color(0xFF443E4E);
+      buttonText = "Already a Superfan ✓";
+      iconData = Icons.favorite;
+    } else {
+      backgroundColor = Colors.transparent; // Will use gradient
+      buttonText = "Become Superfan";
+      iconData = Icons.favorite_border;
+    }
+    
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
       decoration: BoxDecoration(
-        color: isSuperfan ? Color(0xFF443E4E) : null,
-        gradient: isSuperfan
-            ? null
-            : LinearGradient(
+        color: (isLoading || isSuperFan) ? backgroundColor : null,
+        gradient: (!isLoading && !isSuperFan)
+            ? LinearGradient(
                 colors: [Color(0xFF36215A), Color(0xFF7447C0)],
                 begin: Alignment.centerLeft,
                 end: Alignment.centerRight,
-              ),
+              )
+            : null,
         borderRadius: BorderRadius.circular(18),
       ),
       alignment: Alignment.center,
@@ -422,12 +453,22 @@ class _ArtistDetailsState extends State<ArtistDetails> {
         mainAxisAlignment: MainAxisAlignment.center,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[
-            Icon(icon, color: Colors.white, size: 18),
+          if (isLoading) ...[
+            SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+              ),
+            ),
+            SizedBox(width: 8),
+          ] else if (iconData != null) ...[
+            Icon(iconData, color: Colors.white, size: 18),
             SizedBox(width: 6),
           ],
           Text(
-            text,
+            buttonText,
             style: TextStyle(
               color: Colors.white,
               fontSize: 15,

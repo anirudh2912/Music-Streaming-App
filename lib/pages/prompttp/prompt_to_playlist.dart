@@ -8,6 +8,9 @@ import 'package:websonix/providers/music_player_provider.dart';
 import 'package:websonix/components/music_player_bar.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:websonix/services/cosmos_rest_service.dart';
+import 'package:websonix/providers/nft_provider.dart';
+import 'package:uuid/uuid.dart';
+import 'package:websonix/providers/playlist_provider.dart';
 
 final List<Map<String, String>> moods = [
   {
@@ -396,10 +399,25 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
           alignment: Alignment.centerLeft,
           child: GestureDetector(
             onTap: () {
+              final nftProvider = Provider.of<NftProvider>(context, listen: false);
+              final allNfts = nftProvider.nfts;
+              // Map AI song names to NFT objects (case-insensitive)
+              final mappedNfts = message.songs!
+                  .map((aiString) {
+                    final name = extractSongName(aiString);
+                    return allNfts.firstWhere(
+                      (nft) =>
+                          (nft['metadata']?['name']?.toString().toLowerCase() ?? '') == name.toLowerCase() ||
+                          (nft['name']?.toString().toLowerCase() ?? '') == name.toLowerCase(),
+                      orElse: () => <String, dynamic>{},
+                    );
+                  })
+                  .where((nft) => nft.isNotEmpty)
+                  .toList();
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => PlaylistScreen(songs: message.songs!),
+                  builder: (context) => PlaylistScreen(nftSongs: mappedNfts),
                 ),
               );
             },
@@ -636,6 +654,11 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
     );
   }
 
+  // Helper to extract just the song name from AI string (e.g., 'Millionaire - ...' -> 'Millionaire')
+  String extractSongName(String aiString) {
+    return aiString.split(' - ').first.trim();
+  }
+
   @override
   void dispose() {
     _textController.dispose();
@@ -658,9 +681,9 @@ class ChatMessage {
 }
 
 class PlaylistScreen extends StatefulWidget {
-  final List<String> songs;
+  final List<Map<String, dynamic>> nftSongs;
 
-  PlaylistScreen({required this.songs});
+  PlaylistScreen({required this.nftSongs});
 
   @override
   State<PlaylistScreen> createState() => _PlaylistScreenState();
@@ -676,44 +699,22 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
   @override
   void initState() {
     super.initState();
-    _fetchSongsFromFirebase();
-  }
-
-  Future<void> _fetchSongsFromFirebase() async {
-    List<Map<String, dynamic>> matchedSongs = [];
-    for (int i = 0; i < widget.songs.length; i += 10) {
-      final batchNames = widget.songs.sublist(
-        i,
-        i + 10 > widget.songs.length ? widget.songs.length : i + 10,
-      );
-      final docs = await _cosmosService.queryCosmos(
-        url: '/nfts?metadata.name=$batchNames',
-        method: 'GET',
-      );
-      matchedSongs.addAll(docs.map((doc) => Map<String, dynamic>.from(doc)));
-    }
-    setState(() {
-      songs = matchedSongs;
-      _loading = false;
-    });
+    // Use the provided NFT list directly
+    songs = widget.nftSongs;
+    _loading = false;
   }
 
   void _playSong(int index) {
     if (index < 0 || index >= songs.length) return;
-
     final data = songs[index];
     final metadata = data['metadata'] as Map<String, dynamic>?;
-
     final songTitle = metadata?['name'] ?? 'Unknown Song';
     final username = data['username'] ?? 'Unknown Artist';
     final musicFileUrl = data['musicFileUrl'] ?? '';
-
     String imageUrl = metadata?['image'] ?? '';
     if (imageUrl.startsWith('ipfs://')) {
       imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
     }
-
-    // Use MusicPlayerProvider to play the song
     Provider.of<MusicPlayerProvider>(context, listen: false).playSong(
       songTitle,
       username,
@@ -721,7 +722,6 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       musicFileUrl,
       songId: songs[index]['_id']?.toString(),
     );
-
     setState(() {
       _currentPlayingIndex = index;
     });
@@ -741,28 +741,39 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       });
       return;
     }
-    // Fetch username
-    final doc = await _cosmosService.queryCosmos(
-        url: '/users?uid=${user.uid}', method: 'GET');
-    final data = doc?['username'] ?? 'user';
-    // Generate playlist name
-    final now = DateTime.now();
-    final playlistName =
-        '${data}-ai-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}-${now.hour.toString().padLeft(2, '0')}-${now.minute.toString().padLeft(2, '0')}';
-    final songIds = songs.map((doc) => doc['_id']?.toString() ?? '').toList();
-    // Save to Firestore
-    await _cosmosService.insertOne('playlists', {
+    // Generate unique playlist ID
+    final playlistId = const Uuid().v4();
+    final playlistName = 'AI Playlist - ${DateTime.now().toIso8601String()}';
+    final songIds = songs.map((doc) => doc['_id']?.toString() ?? doc['id']?.toString() ?? '').toList();
+    final playlistDoc = {
+      'id': playlistId,
       'name': playlistName,
       'createdBy': user.email,
       'createdAt': DateTime.now().toIso8601String(),
       'songs': songIds,
-    });
-    setState(() {
-      _saving = false;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Playlist saved as "$playlistName"!')),
-    );
+    };
+    // Save to Firestore
+    try {
+      await _cosmosService.insertOne('playlists', playlistDoc, extraHeaders: {'x-ms-documentdb-partitionkey': '["$playlistId"]'});
+      // Update local state immediately
+      if (mounted) {
+        final playlistProvider = Provider.of<PlaylistProvider>(context, listen: false);
+        playlistProvider.addPlaylistLocally(playlistDoc);
+      }
+      setState(() {
+        _saving = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Playlist saved as "$playlistName"!')),
+      );
+    } catch (e) {
+      setState(() {
+        _saving = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to save playlist: $e'), backgroundColor: Colors.red),
+      );
+    }
   }
 
   @override
@@ -796,10 +807,37 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    Image.asset(
-                      'lib/assets/chaleya.png',
-                      width: 150,
-                      height: 193,
+                    Builder(
+                      builder: (context) {
+                        String? imageUrl;
+                        if (songs.isNotEmpty) {
+                          imageUrl = songs[0]['metadata']?['image'];
+                          if (imageUrl != null && imageUrl.startsWith('ipfs://')) {
+                            imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+                          }
+                        }
+                        if (imageUrl != null && imageUrl.isNotEmpty) {
+                          return Image.network(
+                            imageUrl,
+                            width: 150,
+                            height: 193,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) {
+                              return Image.asset(
+                                'lib/assets/chaleya.png',
+                                width: 150,
+                                height: 193,
+                              );
+                            },
+                          );
+                        } else {
+                          return Image.asset(
+                            'lib/assets/chaleya.png',
+                            width: 150,
+                            height: 193,
+                          );
+                        }
+                      },
                     ),
                     Positioned(
                       right: 15,

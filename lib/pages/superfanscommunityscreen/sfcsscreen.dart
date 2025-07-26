@@ -10,6 +10,7 @@ import 'collectibles_page.dart';
 import 'collectible_payment_page.dart';
 import 'package:intl/intl.dart';
 import 'package:video_player/video_player.dart';
+import 'dart:math' as math;
 import '../buy_superfan/superfandescription.dart';
 
 class SfcsContent extends StatefulWidget {
@@ -61,8 +62,8 @@ class _SfcsContentState extends State<SfcsContent> {
 
   Future<void> fetchArtistName() async {
     bool hasName = widget.artistName != null && widget.artistName!.isNotEmpty;
-    bool hasImage =
-        widget.artistImage != null && widget.artistImage!.isNotEmpty;
+    bool hasImage = widget.artistImage != null && widget.artistImage!.isNotEmpty;
+    
     if (hasName && hasImage) {
       setState(() {
         artistName = widget.artistName!;
@@ -70,21 +71,35 @@ class _SfcsContentState extends State<SfcsContent> {
       });
       return;
     }
+    
     String? artistId = widget.artistId;
     if (artistId == null) {
       final user = FirebaseAuth.instance.currentUser;
       artistId = user?.uid;
     }
-    print('Fetching artist for id: ${artistId ?? 'null'}');
+    
+    print('[SFCS] Fetching artist for id: ${artistId ?? 'null'}');
+    
     if (artistId != null) {
-      final artistDoc = await cosmosRestService.findOne('artists', artistId);
-      print('Fetched data: ${artistDoc?.toString() ?? 'null'}');
-      setState(() {
-        artistName = artistDoc?['stageName'] ??
-            artistDoc?['artistName'] ??
-            'Artist Name';
-        artistImage = artistDoc?['profileImage'] ?? '';
-      });
+      try {
+        // Use findOne with proper partition key header
+        final headers = {'x-ms-documentdb-partitionkey': '["$artistId"]'};
+        final artistDoc = await cosmosRestService.findOne('artists', artistId, extraHeaders: headers);
+        print('[SFCS] Fetched artist data: ${artistDoc?.toString() ?? 'null'}');
+        
+        setState(() {
+          artistName = artistDoc?['stageName'] ??
+              artistDoc?['artistName'] ??
+              'Artist Name';
+          artistImage = artistDoc?['profileImage'] ?? '';
+        });
+      } catch (e) {
+        print('[SFCS] Error fetching artist: $e');
+        setState(() {
+          artistName = 'Artist Name';
+          artistImage = '';
+        });
+      }
     } else {
       setState(() {
         artistName = 'Artist Name';
@@ -93,62 +108,249 @@ class _SfcsContentState extends State<SfcsContent> {
     }
   }
 
-  Future<void> fetchLatestCollectible() async {
-    if (widget.artistId == null) return;
-    final url =
-        '${cosmosRestService.baseUrl}/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/collectibles/docs';
-    final body = {
-      'query':
-          'SELECT TOP 1 * FROM c WHERE c.artistId = @artistId ORDER BY c.dropTime DESC',
-      'parameters': [
-        {'name': '@artistId', 'value': widget.artistId}
-      ]
-    };
-    final result = await cosmosRestService.queryCosmos(
-        url: url, method: 'POST', body: body);
-    final documents = result['Documents'] as List<dynamic>?;
-    if (documents != null && documents.isNotEmpty) {
-      setState(() {
-        latestCollectible = documents.first;
-      });
-    }
-  }
+Future<void> fetchLatestCollectible() async {
+  if (widget.artistId == null) return;
 
-  Future<void> fetchLatestCollectibleDoc() async {
-    final url =
-        '${cosmosRestService.baseUrl}/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/collectibles/docs';
-    final body = {
-      'query': 'SELECT TOP 1 * FROM c ORDER BY c.createdAt DESC',
-      'parameters': []
-    };
-    final result = await cosmosRestService.queryCosmos(
-        url: url, method: 'POST', body: body);
-    final documents = result['Documents'] as List<dynamic>?;
-    if (documents != null && documents.isNotEmpty) {
+  try {
+    final result = await cosmosRestService.find('collectibles', {
+      'artistId': widget.artistId
+    });
+
+    result.sort((a, b) {
+      final aDropTime = _extractDateString(a['dropTime']);
+      final bDropTime = _extractDateString(b['dropTime']);
+      
+      // Parse dates for proper comparison
+      final aDate = DateTime.tryParse(aDropTime ?? '') ?? DateTime(1970);
+      final bDate = DateTime.tryParse(bDropTime ?? '') ?? DateTime(1970);
+      
+      return bDate.compareTo(aDate); // Newest first
+    });
+
+    if (result.isNotEmpty) {
       setState(() {
-        latestCollectibleDoc = documents.first;
+        latestCollectible = result.first;
       });
     } else {
+      print('[SFCS] No collectibles found for artist: ${widget.artistId}');
+    }
+  } catch (e) {
+    print('[SFCS] Error fetching latest collectible: $e');
+  }
+}
+
+Future<void> fetchLatestCollectibleDoc() async {
+  try {
+    final allCollectibles = await cosmosRestService.find('collectibles', {});
+
+    if (allCollectibles.isNotEmpty) {
+      allCollectibles.sort((a, b) {
+        final aCreatedAt = _extractDateString(a['createdAt']);
+        final bCreatedAt = _extractDateString(b['createdAt']);
+        
+        // Parse dates for proper comparison
+        final aDate = DateTime.tryParse(aCreatedAt ?? '') ?? DateTime(1970);
+        final bDate = DateTime.tryParse(bCreatedAt ?? '') ?? DateTime(1970);
+        
+        return bDate.compareTo(aDate); // Newest first
+      });
+
+      setState(() {
+        latestCollectibleDoc = allCollectibles.first;
+      });
+    } else {
+      print('[SFCS] No collectibles found');
       setState(() {
         latestCollectibleDoc = null;
       });
     }
+  } catch (e) {
+    print('[SFCS] Error fetching latest collectible doc: $e');
+    setState(() {
+      latestCollectibleDoc = null;
+    });
   }
+}
 
-  Future<List<dynamic>> _fetchPosts() async {
-    final url =
-        '${cosmosRestService.baseUrl}/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/posts/docs';
-    final body = {
-      'query':
-          'SELECT * FROM c WHERE c.artistId = @artistId ORDER BY c.createdAt DESC',
-      'parameters': [
-        {'name': '@artistId', 'value': widget.artistId}
-      ]
-    };
-    final result = await cosmosRestService.queryCosmos(
-        url: url, method: 'POST', body: body);
-    return result['Documents'] as List<dynamic>? ?? [];
+// Helper method to extract date string from various formats
+String? _extractDateString(dynamic dateField) {
+  if (dateField == null) return null;
+  
+  if (dateField is String) {
+    return dateField;
+  } else if (dateField is Map) {
+    // Handle MongoDB date format: { "$date": "2023-01-01T00:00:00.000Z" }
+    return dateField['\$date']?.toString() ?? 
+           dateField['date']?.toString() ??
+           dateField.toString();
   }
+  
+  return dateField.toString();
+}
+
+
+// Add these helper methods to your _SfcsContentState class
+
+// Helper method to safely extract string values
+String _safeGetString(dynamic value, {String defaultValue = ''}) {
+  if (value == null) return defaultValue;
+  if (value is String) return value;
+  if (value is Map) {
+    return value.toString();
+  }
+  return value.toString();
+}
+
+// Helper method to safely extract list values
+List<String> _safeGetStringList(dynamic value, {List<String> defaultValue = const []}) {
+  if (value == null) return defaultValue;
+  if (value is List) {
+    return value.map((item) => _safeGetString(item)).toList();
+  }
+  if (value is String && value.isNotEmpty) {
+    return [value];
+  }
+  return defaultValue;
+}
+
+// Fix the _fetchPosts method
+Future<List<dynamic>> _fetchPosts() async {
+  if (widget.artistId == null || !mounted) return [];
+  
+  try {
+    print('[SFCS][DEBUG] Fetching posts for artistId: ${widget.artistId}');
+    print('[SFCS][DEBUG] ArtistId type: ${widget.artistId.runtimeType}');
+    
+    // Get all posts
+    final allPosts = await cosmosRestService.find('posts');
+    print('[SFCS][DEBUG] Total posts in database: ${allPosts.length}');
+    
+    // Check if widget is still mounted before proceeding
+    if (!mounted) return [];
+    
+    // Extract the target artist ID safely
+    String? targetArtistId = _safeGetString(widget.artistId);
+    
+    print('[SFCS][DEBUG] Extracted targetArtistId: "$targetArtistId"');
+    
+    if (targetArtistId.isEmpty) {
+      print('[SFCS][DEBUG] No valid artistId found');
+      return [];
+    }
+    
+    // Filter posts for the specific artist
+    final filteredPosts = allPosts.where((post) {
+      final postArtistId = _safeGetString(post['artistId']);
+      return postArtistId == targetArtistId;
+    }).toList();
+    
+    print('[SFCS][DEBUG] Found ${filteredPosts.length} posts for artist $targetArtistId');
+    
+    // Log each post's visibility for debugging
+    for (int i = 0; i < filteredPosts.length; i++) {
+      final post = filteredPosts[i];
+      print('[SFCS][DEBUG] Post ${i + 1}: id=${post['id']}, visibility=${post['visibility']}, title=${post['title']}');
+    }
+    
+    // Process each post to ensure proper data types
+    final processedPosts = filteredPosts.map((post) {
+      final processedPost = Map<String, dynamic>.from(post);
+      
+      // Ensure mediaUrls is a List<String>
+      final rawMediaUrls = post['mediaUrls'];
+      if (rawMediaUrls is List) {
+        processedPost['mediaUrls'] = _safeGetStringList(rawMediaUrls);
+      } else if (post['imageUrl'] != null) {
+        processedPost['mediaUrls'] = [_safeGetString(post['imageUrl'])];
+      } else {
+        processedPost['mediaUrls'] = <String>[];
+      }
+      
+      // Ensure mediaTypes is a List<String>
+      final rawMediaTypes = post['mediaTypes'];
+      if (rawMediaTypes is List) {
+        processedPost['mediaTypes'] = _safeGetStringList(rawMediaTypes);
+      } else if (post['mediaType'] != null) {
+        processedPost['mediaTypes'] = [_safeGetString(post['mediaType'])];
+      } else {
+        processedPost['mediaTypes'] = <String>[];
+      }
+      
+      // Ensure other string fields are properly typed
+      processedPost['title'] = _safeGetString(post['title']);
+      processedPost['description'] = _safeGetString(post['description']);
+      processedPost['caption'] = _safeGetString(post['caption']);
+      processedPost['artistName'] = _safeGetString(post['artistName'], defaultValue: 'Unknown Artist');
+      processedPost['visibility'] = _safeGetString(post['visibility'], defaultValue: 'Everyone');
+      
+      return processedPost;
+    }).toList();
+    
+    // Sort by createdAt in descending order (newest first)
+    processedPosts.sort((a, b) {
+      try {
+        final aCreatedAt = a['createdAt'];
+        final bCreatedAt = b['createdAt'];
+        
+        // Handle different createdAt formats
+        DateTime aTime = DateTime(1970);
+        DateTime bTime = DateTime(1970);
+        
+        // Parse a's createdAt
+        if (aCreatedAt is Map) {
+          if (aCreatedAt['_seconds'] != null) {
+            // Firestore timestamp format
+            aTime = DateTime.fromMillisecondsSinceEpoch(
+              (aCreatedAt['_seconds'] as int) * 1000 + 
+              ((aCreatedAt['_nanoseconds'] as int?) ?? 0) ~/ 1000000
+            );
+          } else if (aCreatedAt['\$date'] != null) {
+            // Cosmos DB date format: {"\$date": "ISO_DATE_STRING"}
+            final dateStr = aCreatedAt['\$date'];
+            if (dateStr is String) {
+              aTime = DateTime.tryParse(dateStr) ?? DateTime(1970);
+            }
+          }
+        } else if (aCreatedAt is String) {
+          aTime = DateTime.tryParse(aCreatedAt) ?? DateTime(1970);
+        }
+        
+        // Parse b's createdAt
+        if (bCreatedAt is Map) {
+          if (bCreatedAt['_seconds'] != null) {
+            // Firestore timestamp format
+            bTime = DateTime.fromMillisecondsSinceEpoch(
+              (bCreatedAt['_seconds'] as int) * 1000 + 
+              ((bCreatedAt['_nanoseconds'] as int?) ?? 0) ~/ 1000000
+            );
+          } else if (bCreatedAt['\$date'] != null) {
+            // Cosmos DB date format: {"\$date": "ISO_DATE_STRING"}
+            final dateStr = bCreatedAt['\$date'];
+            if (dateStr is String) {
+              bTime = DateTime.tryParse(dateStr) ?? DateTime(1970);
+            }
+          }
+        } else if (bCreatedAt is String) {
+          bTime = DateTime.tryParse(bCreatedAt) ?? DateTime(1970);
+        }
+        
+        return bTime.compareTo(aTime);
+      } catch (e) {
+        print('[SFCS][ERROR] Error sorting posts: $e');
+        return 0;
+      }
+    });
+    
+    print('[SFCS][DEBUG] ✅ Returning ${processedPosts.length} sorted posts');
+    return processedPosts;
+  } catch (e, stackTrace) {
+    print('[SFCS][ERROR] Error fetching posts: $e');
+    print('[SFCS][ERROR] Stack trace: $stackTrace');
+    return [];
+  }
+}
+
+
 
   Future<List<dynamic>> _fetchPolls() async {
     final url =
@@ -165,421 +367,239 @@ class _SfcsContentState extends State<SfcsContent> {
     return result['Documents'] as List<dynamic>? ?? [];
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.only(top: 16),
-        child: Column(
-          children: [
-            if (widget.superFanMode)
-              Container(
-                width: double.infinity,
-                height: 160,
-                color: Colors.grey[300],
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    const SizedBox(width: 24),
-                    CircleAvatar(
-                      radius: 36,
-                      backgroundImage: artistImage.isNotEmpty
-                          ? NetworkImage(artistImage)
-                          : null,
-                      backgroundColor: Colors.grey[500],
+@override
+Widget build(BuildContext context) {
+  return SafeArea(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        children: [
+          if (widget.superFanMode)
+            Container(
+              width: double.infinity,
+              height: 160,
+              color: Colors.grey[300],
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  const SizedBox(width: 24),
+                  CircleAvatar(
+                    radius: 36,
+                    backgroundImage: artistImage.isNotEmpty
+                        ? NetworkImage(artistImage)
+                        : null,
+                    backgroundColor: Colors.grey[500],
+                  ),
+                  const SizedBox(width: 24),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          artistName,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 20),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Member since Apr 2025 | Valid till Apr 2026',
+                          style: TextStyle(fontSize: 15, color: Colors.black87),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 24),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            artistName,
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 20),
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Member since Apr 2025 | Valid till Apr 2026',
-                            style:
-                                TextStyle(fontSize: 15, color: Colors.black87),
-                          ),
-                        ],
-                      ),
+                  ),
+                  const SizedBox(width: 24),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 22, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.grey[600],
+                      borderRadius: BorderRadius.circular(20),
                     ),
-                    const SizedBox(width: 24),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 22, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: Colors.grey[600],
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Text(
-                        'Joined',
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16),
-                      ),
+                    child: const Text(
+                      'Joined',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16),
                     ),
-                    const SizedBox(width: 24),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 24),
+                ],
               ),
-            Builder(
-              builder: (context) {
-                final user = FirebaseAuth.instance.currentUser;
-                if (user == null) {
-                  return const Padding(
-                    padding:
-                        EdgeInsets.symmetric(horizontal: 16.0, vertical: 8),
-                    child: Text('Please log in to see posts.'),
-                  );
-                }
-                return FutureBuilder<Map<String, dynamic>?>(
-                  future: cosmosRestService
-                      .find('users', {'uid': user.uid}).then(
-                          (users) => users.isNotEmpty ? users.first : null),
-                  builder: (context, userSnapshot) {
-                    if (!userSnapshot.hasData) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    if (userSnapshot.hasError) {
-                      return Padding(
-                        padding: const EdgeInsets.all(16.0),
-                        child: Text('User data error: ${userSnapshot.error}'),
-                      );
-                    }
-                    final userData = userSnapshot.data;
-                    final userSuperfans =
-                        (userData?['superfans'] as List<dynamic>? ?? [])
-                            .cast<String>();
-                    final isSuperfan = userSuperfans.contains(widget.artistId);
-                    return FutureBuilder<List<dynamic>>(
-                      future: _fetchPosts(),
-                      builder: (context, postSnapshot) {
-                        if (postSnapshot.connectionState ==
-                            ConnectionState.waiting) {
-                          return const Center(
-                              child: CircularProgressIndicator());
-                        }
-                        if (postSnapshot.hasError) {
-                          return Padding(
-                            padding: const EdgeInsets.all(16.0),
-                            child:
-                                Text('Post query error: ${postSnapshot.error}'),
-                          );
-                        }
-                        final posts = postSnapshot.data ?? [];
-                        final filteredPosts = posts.where((data) {
-                          final visibility = data['visibility'] ?? '';
-                          if (widget.superFanMode) {
-                            return visibility == 'SuperFans only';
-                          } else {
-                            return visibility == 'Everyone';
-                          }
-                        }).toList();
-                        if (filteredPosts.isEmpty) {
-                          return const Padding(
-                            padding: EdgeInsets.symmetric(
-                                horizontal: 16.0, vertical: 8),
-                            child: Text('No posts available.'),
-                          );
-                        }
-                        return Column(
-                          children: filteredPosts.map((data) {
-                            final title = data['title'] as String?;
-                            final description = data['description'] as String?;
-                            final caption = data['caption'] as String?;
-                            final rawMediaUrls = data['mediaUrls'];
-                            List<String> mediaUrls = rawMediaUrls is List &&
-                                    rawMediaUrls.isNotEmpty
-                                ? rawMediaUrls.cast<String>()
-                                : (data['imageUrl'] != null &&
-                                        (data['imageUrl'] as String).isNotEmpty
-                                    ? [data['imageUrl']]
-                                    : <String>[]);
-                            final rawMediaTypes = data['mediaTypes'];
-                            List<String> mediaTypes = rawMediaTypes is List &&
-                                    rawMediaTypes.isNotEmpty
-                                ? rawMediaTypes.cast<String>()
-                                : (data['mediaType'] != null &&
-                                        (data['mediaType'] as String).isNotEmpty
-                                    ? [data['mediaType']]
-                                    : <String>[]);
-                            return _PostCard(
-                              title: title,
-                              description: description,
-                              caption: caption,
-                              mediaUrls: mediaUrls,
-                              mediaTypes: mediaTypes,
-                              postId: data['id'],
-                              artistId: widget.artistId,
-                              superFanMode: widget.superFanMode,
-                            );
-                          }).toList(),
-                        );
-                      },
-                    );
-                  },
-                );
-              },
             ),
-            const SizedBox(height: 16),
-            if (widget.superFanMode)
-              GestureDetector(
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => MusicPlayerScreen(
-                        title: 'Curated Playlist',
-                        artist: 'Various Artists',
-                        coverUrl: '',
-                        musicFileUrl: '',
-                      ),
-                    ),
+          Builder(
+            builder: (context) {
+              final user = FirebaseAuth.instance.currentUser;
+              if (user == null) {
+                return const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8),
+                  child: Text('Please log in to see posts.'),
+                );
+              }
+              return FutureBuilder<List<dynamic>>(
+                future: _fetchPosts(),
+                builder: (context, postSnapshot) {
+                  if (postSnapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (postSnapshot.hasError) {
+                    return Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Text('Post query error: ${postSnapshot.error}'),
+                    );
+                  }
+                  final posts = postSnapshot.data ?? [];
+                  print('[SFCS][DEBUG] Total posts fetched: ${posts.length}');
+                  print('[SFCS][DEBUG] SuperFan mode: ${widget.superFanMode}');
+
+                  // Log each post's visibility before filtering
+                  for (int i = 0; i < posts.length; i++) {
+                    final post = posts[i];
+                    print('[SFCS][DEBUG] Post $i: id=${post['id']}, visibility="${post['visibility']}", title="${post['title']}", artistId=${post['artistId']}');
+                  }
+
+                  final filteredPosts = posts.where((data) {
+                    final visibility = _safeGetString(data['visibility']);
+                    final postArtistId = _safeGetString(data['artistId']);
+
+                    // Skip if post is not for the current artist
+                    if (postArtistId != widget.artistId) {
+                      return false;
+                    }
+
+                    // If visibility is not set, default to 'Everyone'
+                    if (visibility.isEmpty) {
+                      return true;
+                    }
+
+                    // Superfan can see all posts
+                    if (widget.superFanMode) {
+                      return true;
+                    }
+
+                    // Non-superfan can only see 'Everyone' posts
+                    return visibility == 'Everyone';
+                  }).toList();
+
+                  print('[SFCS][DEBUG] Filtered posts count: ${filteredPosts.length}');
+
+                  // Log each filtered post
+                  for (int i = 0; i < filteredPosts.length; i++) {
+                    final post = filteredPosts[i];
+                    print('[SFCS][DEBUG] Filtered Post $i: id=${post['id']}, visibility="${post['visibility']}", title="${post['title']}"');
+                  }
+
+                  if (filteredPosts.isEmpty) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8),
+                      child: Text('No posts available.'),
+                    );
+                  }
+                  return Column(
+                    children: filteredPosts.map((data) {
+                      final postData = Map<String, dynamic>.from(data);
+                      postData['artistId'] = widget.artistId;
+                      postData['superFanMode'] = widget.superFanMode;
+
+                      final rawMediaUrls = postData['mediaUrls'];
+                      if (rawMediaUrls is! List || rawMediaUrls.isEmpty) {
+                        if (postData['imageUrl'] != null && 
+                            (postData['imageUrl'] as String).isNotEmpty) {
+                          postData['mediaUrls'] = [postData['imageUrl']];
+                        } else {
+                          postData['mediaUrls'] = <String>[];
+                        }
+                      }
+
+                      final rawMediaTypes = postData['mediaTypes'];
+                      if (rawMediaTypes is! List || rawMediaTypes.isEmpty) {
+                        if (postData['mediaType'] != null && 
+                            (postData['mediaType'] as String).isNotEmpty) {
+                          postData['mediaTypes'] = [postData['mediaType']];
+                        } else {
+                          postData['mediaTypes'] = <String>[];
+                        }
+                      }
+
+                      return _PostCard(
+                        postData: postData,
+                        superFanMode: widget.superFanMode,
+                      );
+                    }).toList(),
                   );
                 },
-                child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 16),
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.05),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
+              );
+            },
+          ),
+          const SizedBox(height: 16),
+          if (widget.superFanMode)
+            GestureDetector(
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (context) => MusicPlayerScreen(
+                      title: 'Curated Playlist',
+                      artist: 'Various Artists',
+                      coverUrl: '',
+                      musicFileUrl: '',
+                    ),
                   ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: Colors.grey[200],
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(Icons.playlist_play,
-                            color: Colors.black, size: 32),
-                      ),
-                      const SizedBox(width: 16),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Curated playlist',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.bold, fontSize: 16)),
-                            Text('12 tracks',
-                                style: TextStyle(
-                                    color: Colors.grey, fontSize: 14)),
-                          ],
-                        ),
-                      ),
-                      const Icon(Icons.play_arrow,
-                          color: Colors.black, size: 32),
-                    ],
-                  ),
-                ),
-              ),
-            if (widget.superFanMode) const SizedBox(height: 16),
-            Builder(
-              builder: (context) {
-                final user = FirebaseAuth.instance.currentUser;
-                if (user == null) {
-                  return const Text('Please log in to see polls.');
-                }
-                final userId = user.uid;
-                return FutureBuilder<Map<String, dynamic>?>(
-                  future: cosmosRestService.find('users', {'uid': userId}).then(
-                      (users) => users.isNotEmpty ? users.first : null),
-                  builder: (context, userSnapshot) {
-                    if (!userSnapshot.hasData) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    final userData = userSnapshot.data;
-                    final userSuperfans =
-                        (userData?['superfans'] as List<dynamic>? ?? [])
-                            .cast<String>();
-                    final isSuperfan = userSuperfans.contains(widget.artistId);
-                    return FutureBuilder<List<dynamic>>(
-                      future: _fetchPolls(),
-                      builder: (context, pollSnapshot) {
-                        if (pollSnapshot.connectionState ==
-                            ConnectionState.waiting) {
-                          return const Center(
-                              child: CircularProgressIndicator());
-                        }
-                        if (pollSnapshot.hasError) {
-                          return Padding(
-                            padding: const EdgeInsets.all(16.0),
-                            child:
-                                Text('Poll query error: ${pollSnapshot.error}'),
-                          );
-                        }
-                        final polls = pollSnapshot.data ?? [];
-                        if (polls.isEmpty) {
-                          return const Center(
-                              child: Text('No polls available.'));
-                        }
-                        return Column(
-                            children: polls.map((data) {
-                          return _CosmosPollCard(
-                            pollData: data,
-                            userId: userId,
-                            isSuperfan: isSuperfan,
-                            cosmosRestService: cosmosRestService,
-                          );
-                        }).toList());
-                      },
-                    );
-                  },
                 );
               },
-            ),
-            const SizedBox(height: 16),
-            if (widget.superFanMode && latestCollectibleDoc != null)
-              Container(
-                margin: const EdgeInsets.symmetric(horizontal: 12),
-                padding: const EdgeInsets.all(12),
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: latestCollectibleDoc!['mediaUrl'] != null &&
-                              latestCollectibleDoc!['mediaUrl']
-                                  .toString()
-                                  .isNotEmpty
-                          ? Image.network(
-                              latestCollectibleDoc!['mediaUrl'],
-                              height: 50,
-                              width: 50,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) {
-                                return Container(
-                                  height: 50,
-                                  width: 50,
-                                  color: Colors.grey[300],
-                                  child: const Icon(Icons.image,
-                                      color: Colors.grey, size: 20),
-                                );
-                              },
-                            )
-                          : Container(
-                              height: 50,
-                              width: 50,
-                              color: Colors.grey[300],
-                              child: const Icon(Icons.image,
-                                  color: Colors.grey, size: 20),
-                            ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color:
-                                      (latestCollectibleDoc!['editionType'] ==
-                                              'Platinum')
-                                          ? Colors.pink
-                                          : Colors.grey,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  (latestCollectibleDoc!['editionType'] ==
-                                          'Platinum')
-                                      ? 'Rare'
-                                      : 'Common',
-                                  style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 9),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            latestCollectibleDoc!['name'] ?? '',
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 14),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Price: ₹${latestCollectibleDoc!['price'] ?? 0}',
-                            style: const TextStyle(
-                                fontSize: 12, color: Colors.black54),
-                          ),
-                          if (latestCollectibleDoc!['dropTime'] != null)
-                            Text(
-                              'Drop: ${DateFormat('MMM d, h:mm a').format(DateTime.parse(latestCollectibleDoc!['dropTime']))}',
-                              style: const TextStyle(
-                                  fontSize: 12, color: Colors.black87),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    ElevatedButton(
-                      onPressed: () {
-                        final isArtistDrop =
-                            latestCollectibleDoc!['artistId'] ==
-                                widget.artistId;
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (context) => CollectiblesPage(
-                              initialTab: isArtistDrop ? 1 : 0,
-                              artistId: widget.artistId!,
-                            ),
-                          ),
-                        );
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFFF00B8),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 12),
-                        elevation: 0,
-                      ),
-                      child: const Text('Claim',
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12)),
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.05),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
                     ),
                   ],
                 ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: Colors.grey[200],
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(Icons.playlist_play,
+                          color: Colors.black, size: 32),
+                    ),
+                    const SizedBox(width: 16),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Curated playlist',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 16)),
+                          Text('12 tracks',
+                              style: TextStyle(
+                                  color: Colors.grey, fontSize: 14)),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.play_arrow,
+                        color: Colors.black, size: 32),
+                  ],
+                ),
               ),
-            if (widget.superFanMode) const SizedBox(height: 24),
-          ],
-        ),
-      ),
-    );
-  }
+            ),
+          if (widget.superFanMode) const SizedBox(height: 16),
+], // Closing the Column's children list
+      ), // Closing the SingleChildScrollView
+    ), // Closing the SafeArea
+  ); // Closing the build method return
+}
 }
 
 class _PollOption extends StatelessWidget {
@@ -850,27 +870,17 @@ class _CosmosPollCardState extends State<_CosmosPollCard>
 }
 
 class _PostCard extends StatefulWidget {
-  final String? title;
-  final String? description;
-  final String? caption;
-  final List<String> mediaUrls;
-  final List<String> mediaTypes;
-  final String? postId;
-  final String? artistId;
+  final Map<String, dynamic> postData;
   final bool superFanMode;
+  
   const _PostCard({
-    this.title,
-    this.description,
-    this.caption,
-    this.mediaUrls = const [],
-    this.mediaTypes = const [],
-    this.postId,
-    this.artistId,
+    Key? key,
+    required this.postData,
     this.superFanMode = false,
-  });
+  }) : super(key: key);
 
   @override
-  State<_PostCard> createState() => _PostCardState();
+  _PostCardState createState() => _PostCardState();
 }
 
 class _PostCardState extends State<_PostCard> {
@@ -881,16 +891,6 @@ class _PostCardState extends State<_PostCard> {
   OverlayEntry? _emojiOverlay;
   Map<String, dynamic> reactions = {};
   String? userReaction;
-  final List<String> emojiSet = [
-    '❤️',
-    '😂',
-    '😮',
-    '😢',
-    '👍',
-    '👎',
-    '🔥',
-    '🎉'
-  ];
   bool _showComments = false;
   bool _isEmojiPickerOpen = false;
   String? _replyToCommentId;
@@ -898,12 +898,38 @@ class _PostCardState extends State<_PostCard> {
   String? _editingCommentId;
   String _editingCommentText = '';
   late CosmosRestService cosmosRestService;
+  final List<String> emojiSet = [
+    '❤️', '🔥', '😍', '👏', '🎉', '😮', '😂', '👍'
+  ];
+
+  // Helper method to safely extract string values
+  String _safeGetString(dynamic value, {String defaultValue = ''}) {
+    if (value == null) return defaultValue;
+    if (value is String) return value;
+    if (value is Map) {
+      return value.toString();
+    }
+    return value.toString();
+  }
+
+  // Helper method to safely extract list of strings
+  List<String> _safeGetStringList(dynamic value) {
+    if (value == null) return [];
+    if (value is List) {
+      return value.map((e) => _safeGetString(e)).whereType<String>().toList();
+    }
+    if (value is String) {
+      return [value].whereType<String>().toList();
+    }
+    return [];
+  }
 
   @override
   void initState() {
     super.initState();
     cosmosRestService = CosmosRestService();
     _fetchReactions();
+    _fetchComments();
   }
 
   @override
@@ -913,41 +939,56 @@ class _PostCardState extends State<_PostCard> {
     super.dispose();
   }
 
-  Future<void> _fetchReactions() async {
-    if (widget.postId == null) return;
-    final postDoc = await cosmosRestService.findOne('posts', widget.postId!);
+Future<void> _fetchReactions() async {
+  if (widget.postData['id'] == null || !mounted) return;
+
+  try {
+    final postDoc = await cosmosRestService.findOne('posts', widget.postData['id']!);
+    
+    if (!mounted) return;
+    
     if (postDoc != null && postDoc['reactions'] != null) {
       setState(() {
         reactions = Map<String, dynamic>.from(postDoc['reactions']);
       });
     }
+
     final user = FirebaseAuth.instance.currentUser;
     if (user != null && reactions.containsKey(user.uid)) {
+      if (!mounted) return;
       setState(() {
         userReaction = reactions[user.uid];
       });
     } else {
+      if (!mounted) return;
       setState(() {
         userReaction = null;
       });
     }
+  } catch (e) {
+    print('[PostCard] Error fetching reactions: $e');
   }
+}
 
   Future<void> _setReaction(String? emoji) async {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null || widget.postId == null) return;
-    final postDoc = await cosmosRestService.findOne('posts', widget.postId!);
+    if (user == null || widget.postData['id'] == null) return;
+    
+    final postDoc = await cosmosRestService.findOne('posts', widget.postData['id']!);
     if (postDoc == null) return;
-    Map<String, dynamic> newReactions =
-        Map<String, dynamic>.from(postDoc['reactions'] ?? {});
+    
+    Map<String, dynamic> newReactions = Map<String, dynamic>.from(postDoc['reactions'] ?? {});
+    
     if (emoji == null) {
       newReactions.remove(user.uid);
     } else {
       newReactions[user.uid] = emoji;
     }
-    await cosmosRestService.updateOne('posts', widget.postId!, {
+    
+    await cosmosRestService.updateOne('posts', widget.postData['id']!, {
       r'$set': {'reactions': newReactions}
     });
+    
     setState(() {
       reactions = newReactions;
       userReaction = emoji;
@@ -1034,6 +1075,8 @@ class _PostCardState extends State<_PostCard> {
   }
 
   Widget _buildImageCollage(List<String> imageUrls, List<String> mediaTypes) {
+    if (imageUrls.isEmpty || mediaTypes.isEmpty) return const SizedBox.shrink();
+    
     int displayCount = imageUrls.length > 3 ? 3 : imageUrls.length;
     double imageWidth = 120;
     double imageHeight = 140;
@@ -1115,193 +1158,274 @@ class _PostCardState extends State<_PostCard> {
   }
 
   Future<List<dynamic>> _fetchComments() async {
-    final url =
-        '${cosmosRestService.baseUrl}/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/comments/docs';
+    if (widget.postData['id'] == null) return [];
+    
+    final url = '${cosmosRestService.baseUrl}/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/comments/docs';
     final body = {
-      'query':
-          'SELECT * FROM c WHERE c.postId = @postId AND c.parentId IS NULL ORDER BY c.timestamp ASC',
+      'query': 'SELECT * FROM c WHERE c.postId = @postId AND c.parentId IS NULL ORDER BY c.timestamp ASC',
       'parameters': [
-        {'name': '@postId', 'value': widget.postId}
+        {'name': '@postId', 'value': widget.postData['id']}
       ]
     };
-    final result = await cosmosRestService.queryCosmos(
-        url: url, method: 'POST', body: body);
-    return result['Documents'] as List<dynamic>? ?? [];
+    
+    try {
+      final result = await cosmosRestService.queryCosmos(url: url, method: 'POST', body: body);
+      return result['Documents'] as List<dynamic>? ?? [];
+    } catch (e) {
+      print('Error fetching comments: $e');
+      return [];
+    }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final reactionCounts = _reactionCounts();
-    final hasReactions = reactionCounts.values.any((count) => count > 0);
+@override
+Widget build(BuildContext context) {
+  if (widget.postData.isEmpty) {
+    return const SizedBox.shrink();
+  }
 
-    if (widget.mediaUrls.length > 1) {
-      return Row(
+  // Extract post data from widget.postData with type safety
+  final postId = _safeGetString(widget.postData['id']);
+  final title = _safeGetString(widget.postData['title']);
+  final description = _safeGetString(widget.postData['description']);
+  final caption = _safeGetString(widget.postData['caption']);
+  final artistName = _safeGetString(widget.postData['artistName'], defaultValue: 'Artist');
+  final createdAt = widget.postData['createdAt'] is String 
+      ? DateTime.tryParse(widget.postData['createdAt']) 
+      : widget.postData['createdAt'] is Map 
+          ? DateTime.tryParse(widget.postData['createdAt']['date'] ?? '')
+          : null;
+  
+  // Safely extract mediaUrls and mediaTypes with proper type checking
+  List<String> mediaUrls = [];
+  List<String> mediaTypes = [];
+  
+  try {
+    // Handle mediaUrls
+    final rawMediaUrls = widget.postData['mediaUrls'];
+    if (rawMediaUrls is List) {
+      mediaUrls = rawMediaUrls.where((url) => url != null && url.toString().isNotEmpty)
+          .map((url) => url.toString())
+          .toList();
+    } else if (rawMediaUrls is String && rawMediaUrls.isNotEmpty) {
+      mediaUrls = [rawMediaUrls];
+    }
+    
+    // Fallback to imageUrl if no mediaUrls found
+    if (mediaUrls.isEmpty && widget.postData['imageUrl'] != null) {
+      final imageUrl = widget.postData['imageUrl']?.toString() ?? '';
+      if (imageUrl.isNotEmpty) {
+        mediaUrls = [imageUrl];
+      }
+    }
+    
+    // Handle mediaTypes
+    final rawMediaTypes = widget.postData['mediaTypes'];
+    if (rawMediaTypes is List) {
+      mediaTypes = rawMediaTypes.where((type) => type != null && type.toString().isNotEmpty)
+          .map((type) => type.toString())
+          .toList();
+    } else if (rawMediaTypes is String && rawMediaTypes.isNotEmpty) {
+      mediaTypes = [rawMediaTypes];
+    } else if (widget.postData['mediaType'] != null) {
+      final mediaType = _safeGetString(widget.postData['mediaType']);
+      if (mediaType.isNotEmpty) {
+        mediaTypes = [mediaType];
+      }
+    }
+    
+    // Ensure mediaUrls and mediaTypes have the same length
+    if (mediaUrls.isNotEmpty && mediaTypes.isEmpty) {
+      // Default to 'image' type if no types specified
+      mediaTypes = List.filled(mediaUrls.length, 'image');
+    } else if (mediaTypes.isNotEmpty && mediaUrls.isEmpty) {
+      // If we have types but no URLs, clear types too
+      mediaTypes = [];
+    } else if (mediaUrls.length != mediaTypes.length) {
+      // If counts don't match, take the minimum of both
+      final minLength = math.min(mediaUrls.length, mediaTypes.length);
+      mediaUrls = mediaUrls.sublist(0, minLength);
+      mediaTypes = mediaTypes.sublist(0, minLength);
+    }
+  } catch (e) {
+    print('[PostCard] Error processing media data: $e');
+    // Ensure we have valid lists even if there was an error
+    mediaUrls = mediaUrls.whereType<String>().toList();
+    mediaTypes = mediaTypes.whereType<String>().toList();
+    
+    // If we have URLs but no types, default to image
+    if (mediaUrls.isNotEmpty && mediaTypes.isEmpty) {
+      mediaTypes = List.filled(mediaUrls.length, 'image');
+    }
+  }
+  
+  final reactionCounts = _reactionCounts();
+  final hasReactions = reactionCounts.values.any((count) => count > 0);
+
+  // Handle multiple media case
+  if (mediaUrls.length > 1) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildImageCollage(mediaUrls, mediaTypes),
+      ],
+    );
+  }
+
+  final isSuperfanOnly = widget.superFanMode;
+  return Container(
+    width: double.infinity,
+    margin: const EdgeInsets.symmetric(vertical: 8),
+    decoration: BoxDecoration(
+      color: isSuperfanOnly ? Color(0xFF6C6A6A) : Color(0xFF251440),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(12.0),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildImageCollage(widget.mediaUrls, widget.mediaTypes),
-        ],
-      );
-    }
-
-    final isSuperfanOnly = widget.superFanMode;
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.symmetric(vertical: 8),
-      decoration: BoxDecoration(
-        color: isSuperfanOnly ? Color(0xFF6C6A6A) : Color(0xFF251440),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (widget.title != null && widget.title!.isNotEmpty)
-              Text(widget.title!,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                      color: Colors.white)),
-            if (widget.description != null &&
-                widget.description!.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(widget.description!,
-                  style: const TextStyle(fontSize: 14, color: Colors.white)),
-            ],
-            if (widget.caption != null && widget.caption!.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(widget.caption!,
-                  style: const TextStyle(fontSize: 14, color: Colors.white)),
-            ],
-            if (widget.mediaUrls.length == 1 &&
-                widget.mediaTypes.length == 1) ...[
-              const SizedBox(height: 10),
-              if (widget.mediaUrls[0].isEmpty ||
-                  widget.mediaUrls[0] == 'https:///')
-                Container(
+          if (title.isNotEmpty)
+            Text(title,
+                style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                    color: Colors.white)),
+          if (description.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(description,
+                style: const TextStyle(fontSize: 14, color: Colors.white)),
+          ],
+          if (caption.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(caption,
+                style: const TextStyle(fontSize: 14, color: Colors.white)),
+          ],
+          if (mediaUrls.length == 1 && mediaTypes.length == 1) ...[
+            const SizedBox(height: 10),
+            if (mediaUrls[0].isEmpty || mediaUrls[0] == 'https://')
+              Container(
+                width: double.infinity,
+                height: 300,
+                color: Colors.red[100],
+                child: const Center(
+                  child: Text('No media found',
+                      style: TextStyle(color: Colors.red, fontSize: 16)),
+                ),
+              )
+            else if (mediaTypes[0] == 'image')
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.network(
+                  mediaUrls[0],
+                  fit: BoxFit.cover,
                   width: double.infinity,
                   height: 300,
-                  color: Colors.red[100],
-                  child: Center(
-                    child: Text('No media found',
-                        style: TextStyle(color: Colors.red, fontSize: 16)),
-                  ),
-                )
-              else if (widget.mediaTypes[0] == 'image')
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.network(
-                    widget.mediaUrls[0],
-                    fit: BoxFit.cover,
-                    width: double.infinity,
-                    height: 300,
-                    errorBuilder: (context, error, stackTrace) {
-                      return Container(
-                        width: double.infinity,
-                        height: 300,
-                        color: Colors.red[100],
-                        child: Center(
-                          child: Text('Failed to load image',
-                              style:
-                                  TextStyle(color: Colors.red, fontSize: 16)),
-                        ),
-                      );
-                    },
-                    loadingBuilder: (context, child, loadingProgress) {
-                      if (loadingProgress == null) return child;
-                      return Container(
-                        width: double.infinity,
-                        height: 300,
-                        color: Colors.grey[200],
-                        child: Center(
-                          child: CircularProgressIndicator(
-                            value: loadingProgress.expectedTotalBytes != null
-                                ? loadingProgress.cumulativeBytesLoaded /
-                                    loadingProgress.expectedTotalBytes!
-                                : null,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                )
-              else if (widget.mediaTypes[0] == 'video')
-                GestureDetector(
-                  onTap: () async {
-                    if (!_isVideoInitialized) {
-                      _videoController =
-                          VideoPlayerController.network(widget.mediaUrls[0]);
-                      await _videoController!.initialize();
-                      setState(() {
-                        _isVideoInitialized = true;
-                        _showVideo = true;
-                      });
-                      _videoController!.play();
-                    } else {
-                      setState(() {
-                        _showVideo = !_showVideo;
-                        _showVideo
-                            ? _videoController!.play()
-                            : _videoController!.pause();
-                      });
-                    }
+                  errorBuilder: (context, error, stackTrace) {
+                    return Container(
+                      width: double.infinity,
+                      height: 300,
+                      color: Colors.red[100],
+                      child: const Center(
+                        child: Text('Failed to load image',
+                            style: TextStyle(color: Colors.red, fontSize: 16)),
+                      ),
+                    );
                   },
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Container(
-                          width: double.infinity,
-                          height: 300,
-                          color: Colors.black12,
-                          child: _showVideo &&
-                                  _isVideoInitialized &&
-                                  _videoController != null
-                              ? AspectRatio(
-                                  aspectRatio:
-                                      _videoController!.value.aspectRatio,
-                                  child: VideoPlayer(_videoController!),
-                                )
-                              : Container(
-                                  width: double.infinity,
-                                  height: 300,
-                                  color: Colors.black26,
-                                  child: Center(
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Icon(Icons.videocam,
-                                            color: Colors.white, size: 48),
-                                        SizedBox(height: 8),
-                                        Text('Tap to play video',
-                                            style: TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 14)),
-                                      ],
-                                    ),
+                  loadingBuilder: (context, child, loadingProgress) {
+                    if (loadingProgress == null) return child;
+                    return Container(
+                      width: double.infinity,
+                      height: 300,
+                      color: Colors.grey[200],
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          value: loadingProgress.expectedTotalBytes != null
+                              ? loadingProgress.cumulativeBytesLoaded /
+                                  loadingProgress.expectedTotalBytes!
+                              : null,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              )
+            else if (mediaTypes[0] == 'video')
+              GestureDetector(
+                onTap: () async {
+                  if (!_isVideoInitialized) {
+                    _videoController =
+                        VideoPlayerController.network(mediaUrls[0]);
+                    await _videoController!.initialize();
+                    setState(() {
+                      _isVideoInitialized = true;
+                      _showVideo = true;
+                    });
+                    _videoController!.play();
+                  } else {
+                    setState(() {
+                      _showVideo = !_showVideo;
+                      _showVideo
+                          ? _videoController!.play()
+                          : _videoController!.pause();
+                    });
+                  }
+                },
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        height: 300,
+                        color: Colors.black12,
+                        child: _showVideo &&
+                                _isVideoInitialized &&
+                                _videoController != null
+                            ? AspectRatio(
+                                aspectRatio:
+                                    _videoController!.value.aspectRatio,
+                                child: VideoPlayer(_videoController!),
+                              )
+                            : Container(
+                                width: double.infinity,
+                                height: 300,
+                                color: Colors.black26,
+                                child: Center(
+                                  child: Column(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.center,
+                                    children: [
+                                      Icon(Icons.videocam,
+                                          color: Colors.white, size: 48),
+                                      SizedBox(height: 8),
+                                      Text('Tap to play video',
+                                          style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 14)),
+                                    ],
                                   ),
                                 ),
-                        ),
-                        if (!_showVideo || !_isVideoInitialized)
-                          Icon(Icons.play_circle_fill,
-                              color: Colors.white, size: 48),
-                      ],
-                    ),
-                  ),
-                )
-              else
-                Container(
-                  width: double.infinity,
-                  height: 300,
-                  color: Colors.red[100],
-                  child: Center(
-                    child: Text('Unsupported media type',
-                        style: TextStyle(color: Colors.red, fontSize: 16)),
+                              ),
+                      ),
+                      if (!_showVideo || !_isVideoInitialized)
+                        Icon(Icons.play_circle_fill,
+                            color: Colors.white, size: 48),
+                    ],
                   ),
                 ),
-            ],
+              )
+            else
+              Container(
+                width: double.infinity,
+                height: 300,
+                color: Colors.red[100],
+                child: Center(
+                  child: Text('Unsupported media type',
+                      style: TextStyle(color: Colors.red, fontSize: 16)),
+                ),
+              ),
+          ],
             if (hasReactions || true) ...[
               const SizedBox(height: 10),
               Row(
@@ -1596,7 +1720,7 @@ class _PostCardState extends State<_PostCard> {
                                               ],
                                             ),
                                             _RepliesList(
-                                              postId: widget.postId!,
+                                              postId: widget.postData['id']!,
                                               parentCommentId: commentId,
                                               cosmosRestService:
                                                   cosmosRestService,
@@ -1628,7 +1752,7 @@ class _PostCardState extends State<_PostCard> {
                     ),
                     const SizedBox(height: 12),
                     _CommentInput(
-                      postId: widget.postId!,
+                      postId: widget.postData['id']!,
                       replyToCommentId: _replyToCommentId,
                       replyToCommentUsername: _replyToCommentUsername,
                       editingCommentId: _editingCommentId,
@@ -2107,71 +2231,95 @@ class SfcsScreen extends StatelessWidget {
   const SfcsScreen({Key? key, this.artistId, this.artistImage, this.artistName})
       : super(key: key);
 
-  Future<bool> _isSuperFan(String userId, String artistId,
-      CosmosRestService cosmosRestService) async {
-    final users = await cosmosRestService.find('users', {'uid': userId});
-    final userDoc = users.isNotEmpty ? users.first : null;
-    if (userDoc == null) return false;
-    final superfans =
-        (userDoc['superfans'] as List<dynamic>? ?? []).cast<String>();
-    return superfans.contains(artistId);
+Future<bool> _isSuperFan(String userId, String artistId,
+    CosmosRestService cosmosRestService) async {
+  try {
+    print('[SFCS][DEBUG] Checking superfan status for user: $userId, artist: $artistId');
+    
+    // First try to find the superfan document for this user
+    final superfanDoc = await cosmosRestService.findOne('superfans', userId, extraHeaders: {
+      'x-ms-documentdb-partitionkey': '["$userId"]'
+    });
+    
+    if (superfanDoc == null) {
+      print('[SFCS] No superfan document found for user: $userId');
+      return false;
+    }
+    
+    // Check if artistIds array exists and contains the artistId
+    final artistIds = (superfanDoc['artistIds'] as List<dynamic>? ?? []).cast<String>();
+    
+    // Also check if the artist is in the artistDetails map
+    final artistDetails = superfanDoc['artistDetails'] as Map<String, dynamic>? ?? {};
+    final hasArtistInDetails = artistDetails.containsKey(artistId);
+    
+    final isSuperfan = artistIds.contains(artistId) || hasArtistInDetails;
+    
+    print('''[SFCS] Superfan check - 
+          User: $userId, 
+          Artist: $artistId, 
+          Is Superfan: $isSuperfan,
+          Artist IDs: $artistIds,
+          Has in details: $hasArtistInDetails''');
+    
+    return isSuperfan;
+  } catch (e) {
+    print('[SFCS] Error checking superfan status: $e');
+    return false;
+  }
+}
+
+
+@override
+Widget build(BuildContext context) {
+  final user = FirebaseAuth.instance.currentUser;
+  final cosmosRestService = CosmosRestService();
+
+  // If user is not logged in or artistId is not provided, show loading
+  if (user == null || artistId == null || artistId!.isEmpty) {
+    return const Scaffold(body: Center(child: CircularProgressIndicator()));
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-    final cosmosRestService = CosmosRestService();
-    if (user == null || artistId == null) {
-      Future.microtask(() {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (context) => SuperfandescriptionPage(
-              artistId: artistId ?? '',
-              artistName: '',
-              image: '',
-              artistData: {},
-            ),
-          ),
-        );
-      });
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-    return FutureBuilder<bool>(
-      future: _isSuperFan(user.uid, artistId!, cosmosRestService),
-      builder: (context, snapshot) {
-        if (!snapshot.hasData) {
-          return const Scaffold(
-              body: Center(child: CircularProgressIndicator()));
-        }
-        if (!snapshot.data!) {
-          Future.microtask(() {
-            Navigator.of(context).pushReplacement(
-              MaterialPageRoute(
-                builder: (context) => SuperfandescriptionPage(
-                  artistId: artistId!,
-                  artistName: '',
-                  image: '',
-                  artistData: {},
-                ),
+  return FutureBuilder<bool>(
+    future: _isSuperFan(user.uid, artistId!, cosmosRestService),
+    builder: (context, snapshot) {
+      // Show loading while checking superfan status
+      if (!snapshot.hasData) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+
+      // If not a superfan, redirect to SuperfandescriptionPage
+      if (!snapshot.data!) {
+        // Use a post-frame callback to avoid setState during build
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(
+              builder: (context) => SuperfandescriptionPage(
+                artistId: artistId!,
+                artistName: artistName ?? 'Artist',
+                image: '',
+                artistData: {},
               ),
-            );
-          });
-          return const Scaffold(
-              body: Center(child: CircularProgressIndicator()));
-        }
-        return Scaffold(
-          backgroundColor: Colors.white,
-          body: SfcsContent(
-            artistId: artistId,
-            artistImage: artistImage,
-            artistName: artistName,
-            superFanMode: true,
-          ),
-          bottomNavigationBar: SfcsBottomNavBar(artistId: artistId!),
-        );
-      },
-    );
-  }
+            ),
+          );
+        });
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+
+      // If superfan, show the SfcsContent
+      return Scaffold(
+        backgroundColor: Colors.white,
+        body: SfcsContent(
+          artistId: artistId,
+          artistImage: artistImage,
+          artistName: artistName,
+          superFanMode: true,
+        ),
+        bottomNavigationBar: SfcsBottomNavBar(artistId: artistId!),
+      );
+    },
+  );
+}
 }
 
 class GalleryPage extends StatelessWidget {

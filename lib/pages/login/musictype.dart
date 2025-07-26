@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/login/singer.dart';
 import 'package:websonix/services/cosmos_rest_service.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class MusictypePage extends StatefulWidget {
   final String email;
-  final String userId; // Add userId parameter
+  final String userId;
 
   const MusictypePage({
     super.key,
     required this.email,
-    required this.userId, // Add userId parameter
+    required this.userId,
   });
 
   @override
@@ -19,6 +18,8 @@ class MusictypePage extends StatefulWidget {
 
 class _MusictypePageState extends State<MusictypePage> {
   List<int> selectedGenres = [];
+  bool isLoading = true;
+
   final List<String> genres = [
     "Pop",
     "Rock",
@@ -37,28 +38,41 @@ class _MusictypePageState extends State<MusictypePage> {
   @override
   void initState() {
     super.initState();
-    // Check for existing preferences
     _loadExistingPreferences();
   }
 
   Future<void> _loadExistingPreferences() async {
     try {
-      final cosmos = CosmosRestService(); // Use .env config
-      print(
-          '[DEBUG] Fetching preferences for id: \'${widget.userId}\' from preferences collection');
-      final prefs = await cosmos.find('preferences', {'id': widget.userId});
-      print('[DEBUG] Query result for preferences: ' + prefs.toString());
-      if (prefs.isNotEmpty && prefs.first.containsKey('selectedGenres')) {
-        List<dynamic> savedGenres = prefs.first['selectedGenres'];
-        setState(() {
-          selectedGenres = savedGenres
-              .map((genre) => genres.indexOf(genre.toString()))
-              .where((index) => index != -1)
-              .toList();
-        });
+      final cosmos = CosmosRestService();
+      final documentId = widget.userId;
+      
+      print('[MUSICTYPE] Loading existing preferences for id: $documentId');
+      
+      final prefsDoc = await cosmos.findOne(
+        'preferences',
+        documentId,
+        extraHeaders: {
+          'x-ms-documentdb-partitionkey': '["$documentId"]'
+        },
+      );
+      
+      print('[MUSICTYPE] Preferences document: $prefsDoc');
+      
+      // Load existing selected genres if they exist
+      if (prefsDoc != null && prefsDoc['selectedGenres'] != null) {
+        final List<dynamic> savedGenres = prefsDoc['selectedGenres'];
+        selectedGenres = savedGenres
+            .map((genre) => genres.indexOf(genre.toString()))
+            .where((index) => index != -1)
+            .toList();
+        print('[MUSICTYPE] Loaded ${selectedGenres.length} existing genres');
+      } else {
+        print('[MUSICTYPE] No existing genres found');
       }
     } catch (e) {
-      print('[DEBUG] Error loading preferences: $e');
+      print('[MUSICTYPE] Error loading preferences: $e');
+    } finally {
+      setState(() => isLoading = false);
     }
   }
 
@@ -69,21 +83,36 @@ class _MusictypePageState extends State<MusictypePage> {
       );
       return;
     }
+
+    final selectedGenreNames = selectedGenres.map((index) => genres[index]).toList();
+    final documentId = widget.userId;
+    final now = DateTime.now().toIso8601String();
+
     try {
       final cosmos = CosmosRestService();
-      print('[PREFERENCES] Saving preferences for id: ${widget.userId}');
-      final prefsData = {
-        'id': widget.userId,
-        'selectedGenres': selectedGenres.map((index) => genres[index]).toList(),
-        'email': widget.email,
-      };
-      // Always upsert (update or insert)
-      await cosmos.updateOne('preferences', widget.userId, prefsData,
-          extraHeaders: {
-            'x-ms-documentdb-partitionkey': '["${widget.userId}"]'
-          });
-      print('[PREFERENCES] Save successful.');
-      Navigator.push(
+
+      print('[MUSICTYPE] Updating preferences for id: $documentId');
+      print('[MUSICTYPE] Selected genres: $selectedGenreNames');
+
+      // Since document already exists, always use updateOne with $set
+      await cosmos.updateOne(
+        'preferences',
+        documentId,
+        {
+          r'$set': {
+            'selectedGenres': selectedGenreNames,
+            'updatedAt': now,
+          }
+        },
+        extraHeaders: {
+          'x-ms-documentdb-partitionkey': '["$documentId"]'
+        },
+      );
+
+      print('[MUSICTYPE] Music preferences updated successfully');
+
+      // Navigate to SingerPage
+      Navigator.pushReplacement(
         context,
         MaterialPageRoute(
           builder: (context) => SingerPage(
@@ -92,17 +121,41 @@ class _MusictypePageState extends State<MusictypePage> {
           ),
         ),
       );
+
     } catch (e) {
-      print('[PREFERENCES] Preferences save failed: $e');
+      print('[MUSICTYPE] Save failed: $e');
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Preferences save failed: $e")),
+        SnackBar(
+          content: Text("Failed to save music preferences. Please try again."),
+          backgroundColor: Colors.red,
+        ),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (isLoading) {
+      return Scaffold(
+        backgroundColor: Color(0xFF1E102A),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CircularProgressIndicator(color: Colors.white),
+              SizedBox(height: 20),
+              Text(
+                'Loading music preferences...',
+                style: TextStyle(color: Colors.white, fontSize: 16),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
+      backgroundColor: Color(0xFF1E102A),
       body: SingleChildScrollView(
         child: Padding(
           padding: EdgeInsets.all(16),
@@ -117,11 +170,16 @@ class _MusictypePageState extends State<MusictypePage> {
                     fontSize: 26,
                     fontWeight: FontWeight.w600),
               ),
+              SizedBox(height: 10),
+              Text(
+                "${selectedGenres.length} selected (need at least 5)",
+                style: TextStyle(color: Colors.white70, fontSize: 14),
+              ),
               SizedBox(height: 20),
               GridView.builder(
                 itemCount: genres.length,
                 shrinkWrap: true,
-                physics: NeverScrollableScrollPhysics(), // Disable scrolling
+                physics: NeverScrollableScrollPhysics(),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
                   mainAxisSpacing: 10,
@@ -154,13 +212,16 @@ class _MusictypePageState extends State<MusictypePage> {
                               : null,
                         ),
                         borderRadius: BorderRadius.circular(12),
+                        border: isSelected 
+                            ? Border.all(color: Color(0xFFE817BB), width: 2)
+                            : null,
                       ),
                       child: Text(
                         genres[index],
                         style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
-                            color: Colors.white),
+                            color: isSelected ? Color(0xFFE817BB) : Colors.white),
                       ),
                     ),
                   );
@@ -169,8 +230,7 @@ class _MusictypePageState extends State<MusictypePage> {
               SizedBox(height: 20),
               Center(
                 child: ElevatedButton(
-                  onPressed:
-                      selectedGenres.length >= 5 ? _savePreferences : null,
+                  onPressed: selectedGenres.length >= 5 ? _savePreferences : null,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: selectedGenres.length >= 5
                         ? Color(0xFFE817BB)
@@ -181,7 +241,9 @@ class _MusictypePageState extends State<MusictypePage> {
                     ),
                   ),
                   child: Text(
-                    "Continue",
+                    selectedGenres.length >= 5 
+                        ? "Continue to Artists"
+                        : "Select ${5 - selectedGenres.length} more",
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 18,

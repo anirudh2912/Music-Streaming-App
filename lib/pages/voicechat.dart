@@ -1,8 +1,9 @@
+// File: lib/pages/voicechat.dart
 // This file has been migrated from Firestore to CosmosDbService (MongoDB via mongo_dart)
 import 'package:flutter/material.dart';
-import 'package:websonix/services/cosmos_rest_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
+import 'package:websonix/services/cosmos_rest_service.dart';
 import 'dart:async';
 import 'dart:math';
 import 'package:share_plus/share_plus.dart';
@@ -14,13 +15,13 @@ class VoiceChatRoomScreen extends StatefulWidget {
   final bool isCreator;
   final String accessType;
 
-  const VoiceChatRoomScreen(
-      {Key? key,
-      required this.roomId,
-      required this.roomName,
-      required this.isCreator,
-      required this.accessType})
-      : super(key: key);
+  const VoiceChatRoomScreen({
+    Key? key,
+    required this.roomId,
+    required this.roomName,
+    required this.isCreator,
+    required this.accessType,
+  }) : super(key: key);
 
   @override
   State<VoiceChatRoomScreen> createState() => _VoiceChatRoomScreenState();
@@ -62,15 +63,15 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
     try {
       final cosmos = CosmosRestService();
       final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
-      
+
       if (roomDoc != null && mounted) {
         final waitingParticipants = List<Map<String, dynamic>>.from(
             roomDoc['waitingParticipants'] ?? []);
-        
+
         setState(() {
           _waitingParticipantsCount = waitingParticipants.length;
         });
-        
+
         print('[VOICE_CHAT][DEBUG] Updated waiting count: $_waitingParticipantsCount');
       }
     } catch (e) {
@@ -80,356 +81,323 @@ class _VoiceChatRoomScreenState extends State<VoiceChatRoomScreen> {
 
   // Host creates a voice chat room.
   Future<void> _createVoiceChatRoom() async {
-  if (_roomController.text.trim().isEmpty) return;
-  setState(() => isCreatingRoom = true);
-  
-  try {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) throw Exception("User not logged in");
-    
-    final cosmos = CosmosRestService();
-    final roomId = DateTime.now().millisecondsSinceEpoch.toString();
-    
-    final roomDoc = {
-      'id': roomId,
-      'name': _roomController.text.trim(),
-      'creatorName': user.displayName ?? 'Anonymous',
-      'creatorId': user.uid,
-    
-      'isActive': true,
-      'participantCount': 1,
-      'createdAt': DateTime.now().toUtc().toIso8601String(),
-      'waitingParticipants': <Map<String, dynamic>>[],
-      'joinedParticipants': <Map<String, dynamic>>[
-        {
-          'uid': user.uid,
-          'name': user.displayName ?? 'Anonymous',
-          
-        }
-      ],
-      'gameStarted': false,
-      'gameEndTime': null,
-      'currentActiveUser': '',
-      'playerScores': <String, dynamic>{},
-      'currentRoundStartTime': null,
-      'accessType': widget.accessType,
-    };
-    
-    // Use the updated insertOne method - partition key handled automatically
-    await cosmos.insertOne('voice_chat_rooms', roomDoc);
-    
-    print('[VOICE_CHAT][DEBUG] Room created successfully: $roomId');
-    
-    // ... existing code for Stream client and navigation ...
-    
-  } catch (e) {
-    print('[VOICE_CHAT][ERROR] Error creating room: $e');
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('Error: $e')));
-  } finally {
-    if (mounted) setState(() => isCreatingRoom = false);
-  }
-}
+    if (_roomController.text.trim().isEmpty) return;
+    setState(() => isCreatingRoom = true);
 
-// Function to show waiting participants with fresh data
-void _showWaitingParticipants() async {
-  print('[VOICE_CHAT][DEBUG] _showWaitingParticipants method called!');
-  print('[VOICE_CHAT][DEBUG] Room ID: ${widget.roomId}');
-  print('[VOICE_CHAT][DEBUG] Is Creator: ${widget.isCreator}');
-  
-  // Show loading dialog first
-  showDialog(
-    context: context,
-    barrierDismissible: false,
-    builder: (context) => AlertDialog(
-      content: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CircularProgressIndicator(),
-          SizedBox(width: 16),
-          Text('Loading participants...'),
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) throw Exception("User not logged in");
+
+      final cosmos = CosmosRestService();
+      final roomId = DateTime.now().millisecondsSinceEpoch.toString();
+
+      final roomDoc = {
+        'id': roomId,
+        'name': _roomController.text.trim(),
+        'creatorName': user.displayName ?? 'Anonymous',
+        'creatorId': user.uid,
+        'isActive': true,
+        'participantCount': 1,
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
+        'waitingParticipants': <Map<String, dynamic>>[],
+        'joinedParticipants': <Map<String, dynamic>>[
+          {
+            'uid': user.uid,
+            'name': user.displayName ?? 'Anonymous',
+          }
         ],
-      ),
-    ),
-  );
+        'gameStarted': false,
+        'gameEndTime': null,
+        'currentActiveUser': '',
+        'playerScores': <String, dynamic>{},
+        'currentRoundStartTime': null,
+        'accessType': widget.accessType,
+      };
 
-  try {
-    final cosmos = CosmosRestService();
-    
-    print('[VOICE_CHAT][DEBUG] Fetching fresh room data for: ${widget.roomId}');
-    
-    // Use findOne method - partition key handled automatically
-    final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
-    
-    // Close loading dialog
-    Navigator.of(context).pop();
-    
-    if (roomDoc == null) {
-      print('[VOICE_CHAT][ERROR] Room not found: ${widget.roomId}');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Room not found')));
-      return;
+      // Use the updated insertOne method - partition key handled automatically
+      await cosmos.insertOne('voice_chat_rooms', roomDoc);
+
+      print('[VOICE_CHAT][DEBUG] Room created successfully: $roomId');
+
+      setState(() {
+        createdRoomId = roomId;
+      });
+    } catch (e) {
+      print('[VOICE_CHAT][ERROR] Error creating room: $e');
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Error: $e')));
+    } finally {
+      if (mounted) setState(() => isCreatingRoom = false);
     }
-    
-    final waitingParticipants = List<Map<String, dynamic>>.from(
-        roomDoc['waitingParticipants'] ?? []);
-    
-    print('[VOICE_CHAT][DEBUG] Found ${waitingParticipants.length} waiting participants');
-    print('[VOICE_CHAT][DEBUG] Participants: $waitingParticipants');
-    
-    // Update the badge count
-    setState(() {
-      _waitingParticipantsCount = waitingParticipants.length;
-    });
-    
-    // Show dialog with waiting participants
+  }
+
+  // Function to show waiting participants with fresh data
+  void _showWaitingParticipants() async {
+    print('[VOICE_CHAT][DEBUG] _showWaitingParticipants method called!');
+    print('[VOICE_CHAT][DEBUG] Room ID: ${widget.roomId}');
+    print('[VOICE_CHAT][DEBUG] Is Creator: ${widget.isCreator}');
+
+    // Show loading dialog first
     showDialog(
       context: context,
-      builder: (BuildContext context) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: Text('Waiting Participants (${waitingParticipants.length})'),
-              content: Container(
-                width: double.maxFinite,
-                height: waitingParticipants.isEmpty ? 150 : 400,
-                child: waitingParticipants.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.people_outline, size: 48, color: Colors.grey),
-                            SizedBox(height: 8),
-                            Text('No participants waiting', style: TextStyle(color: Colors.grey)),
-                          ],
-                        ),
-                      )
-                    : ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: waitingParticipants.length,
-                        itemBuilder: (context, index) {
-                          final participant = waitingParticipants[index];
-                          return Card(
-                            margin: EdgeInsets.symmetric(vertical: 4),
-                            child: ListTile(
-                              leading: CircleAvatar(
-                                backgroundColor: Colors.deepPurple,
-                                child: Text(
-                                  participant['name']?.substring(0, 1).toUpperCase() ?? 'U',
-                                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        content: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: const [
+            CircularProgressIndicator(),
+            SizedBox(width: 16),
+            Text('Loading participants...'),
+          ],
+        ),
+      ),
+    );
+
+    try {
+      final cosmos = CosmosRestService();
+
+      print('[VOICE_CHAT][DEBUG] Fetching fresh room data for: ${widget.roomId}');
+
+      // Use findOne method - partition key handled automatically
+      final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
+
+      // Close loading dialog
+      Navigator.of(context).pop();
+
+      if (roomDoc == null) {
+        print('[VOICE_CHAT][ERROR] Room not found: ${widget.roomId}');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Room not found')),
+        );
+        return;
+      }
+
+      final waitingParticipants = List<Map<String, dynamic>>.from(
+          roomDoc['waitingParticipants'] ?? []);
+
+      print('[VOICE_CHAT][DEBUG] Found ${waitingParticipants.length} waiting participants');
+      print('[VOICE_CHAT][DEBUG] Participants: $waitingParticipants');
+
+      // Update the badge count
+      setState(() {
+        _waitingParticipantsCount = waitingParticipants.length;
+      });
+
+      // Show dialog with waiting participants
+      showDialog(
+        context: context,
+        builder: (BuildContext context) {
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              return AlertDialog(
+                title: Text('Waiting Participants (${waitingParticipants.length})'),
+                content: Container(
+                  width: double.maxFinite,
+                  height: waitingParticipants.isEmpty ? 150 : 400,
+                  child: waitingParticipants.isEmpty
+                      ? Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: const [
+                              Icon(Icons.people_outline, size: 48, color: Colors.grey),
+                              SizedBox(height: 8),
+                              Text('No participants waiting', style: TextStyle(color: Colors.grey)),
+                            ],
+                          ),
+                        )
+                      : ListView.builder(
+                          shrinkWrap: true,
+                          itemCount: waitingParticipants.length,
+                          itemBuilder: (context, index) {
+                            final participant = waitingParticipants[index];
+                            return Card(
+                              margin: const EdgeInsets.symmetric(vertical: 4),
+                              child: ListTile(
+                                leading: CircleAvatar(
+                                  backgroundColor: Colors.deepPurple,
+                                  child: Text(
+                                    participant['name']?.substring(0, 1).toUpperCase() ?? 'U',
+                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                                title: Text(
+                                  participant['name'] ?? 'Unknown User',
+                                  style: const TextStyle(fontWeight: FontWeight.w500),
+                                ),
+                                subtitle: const Text('Waiting for approval'),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      icon: const Icon(Icons.check_circle, color: Colors.green),
+                                      onPressed: () {
+                                        Navigator.of(context).pop();
+                                        _approveParticipant(participant);
+                                      },
+                                      tooltip: 'Approve',
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.cancel, color: Colors.red),
+                                      onPressed: () {
+                                        Navigator.of(context).pop();
+                                        _rejectParticipant(participant);
+                                      },
+                                      tooltip: 'Reject',
+                                    ),
+                                  ],
                                 ),
                               ),
-                              title: Text(
-                                participant['name'] ?? 'Unknown User',
-                                style: TextStyle(fontWeight: FontWeight.w500),
-                              ),
-                              subtitle: Text('Waiting for approval'),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    icon: Icon(Icons.check_circle, color: Colors.green),
-                                    onPressed: () {
-                                      Navigator.of(context).pop();
-                                      _approveParticipant(participant);
-                                    },
-                                    tooltip: 'Approve',
-                                  ),
-                                  IconButton(
-                                    icon: Icon(Icons.cancel, color: Colors.red),
-                                    onPressed: () {
-                                      Navigator.of(context).pop();
-                                      _rejectParticipant(participant);
-                                    },
-                                    tooltip: 'Reject',
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-              ),
-              actions: [
-                TextButton.icon(
-                  onPressed: () async {
-                    print('[VOICE_CHAT][DEBUG] Refresh button clicked!');
-                    Navigator.of(context).pop();
-                    _showWaitingParticipants(); // Refresh the dialog
-                  },
-                  icon: Icon(Icons.refresh, color: Colors.blue),
-                  label: Text('Refresh', style: TextStyle(color: Colors.blue)),
+                            );
+                          },
+                        ),
                 ),
-                TextButton(
-                  onPressed: () {
-                    print('[VOICE_CHAT][DEBUG] Close button clicked!');
-                    Navigator.of(context).pop();
-                  },
-                  child: Text('Close', style: TextStyle(color: Colors.grey)),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-    
-  } catch (e) {
-    // Close loading dialog if still open
-    if (Navigator.canPop(context)) {
-      Navigator.of(context).pop();
-    }
-    
-    print('[VOICE_CHAT][ERROR] Error fetching waiting participants: $e');
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Error loading participants: $e'),
-        backgroundColor: Colors.red,
-      ));
-  }
-}
+                actions: [
+                  TextButton.icon(
+                    onPressed: () async {
+                      print('[VOICE_CHAT][DEBUG] Refresh button clicked!');
+                      Navigator.of(context).pop();
+                      _showWaitingParticipants(); // Refresh the dialog
+                    },
+                    icon: const Icon(Icons.refresh, color: Colors.blue),
+                    label: const Text('Refresh', style: TextStyle(color: Colors.blue)),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      print('[VOICE_CHAT][DEBUG] Close button clicked!');
+                      Navigator.of(context).pop();
+                    },
+                    child: const Text('Close', style: TextStyle(color: Colors.grey)),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+    } catch (e) {
+      // Close loading dialog if still open
+      if (Navigator.canPop(context)) {
+        Navigator.of(context).pop();
+      }
 
-// Approve a waiting participant
-Future<void> _approveParticipant(Map<String, dynamic> participant) async {
-  try {
-    final cosmos = CosmosRestService();
-    
-    print('[VOICE_CHAT][DEBUG] Approving participant: ${participant['name']}');
-    
-    // Get current room data
-    final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
-    
-    if (roomDoc == null) {
-      throw Exception('Room not found');
+      print('[VOICE_CHAT][ERROR] Error fetching waiting participants: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error loading participants: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
-    
-    // Get current lists
-    final currentWaiting = List<Map<String, dynamic>>.from(
-        roomDoc['waitingParticipants'] ?? []);
-    final currentJoined = List<Map<String, dynamic>>.from(
-        roomDoc['joinedParticipants'] ?? []);
-    
-    // Remove from waiting list
-    final updatedWaiting = currentWaiting
-        .where((p) => p['uid'] != participant['uid'])
-        .toList();
-    
-    // Add to joined list
-    final updatedJoined = [...currentJoined, participant];
-    
-    // Update the room using updateOne method
-    await cosmos.updateOne('voice_chat_rooms', widget.roomId, {
-      'waitingParticipants': updatedWaiting,
-      'joinedParticipants': updatedJoined,
-      'participantCount': updatedJoined.length,
-    });
-    
-    print('[VOICE_CHAT][DEBUG] Participant approved successfully');
-    
-    // TODO: Add participant to Stream call here
-    // Example:
-    // await widget.call.addMembers([StreamUserId(participant['uid'])]);
-    
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('${participant['name']} has been approved'),
-        backgroundColor: Colors.green,
-      ),
-    );
-    
-    // Refresh the waiting count
-    _refreshWaitingCount();
-    
-  } catch (e) {
-    print('[VOICE_CHAT][ERROR] Error approving participant: $e');
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Error approving participant: $e'),
-        backgroundColor: Colors.red,
-      ),
-    );
   }
-}
 
-// Reject a waiting participant
-Future<void> _rejectParticipant(Map<String, dynamic> participant) async {
-  try {
-    final cosmos = CosmosRestService();
-    
-    print('[VOICE_CHAT][DEBUG] Rejecting participant: ${participant['name']}');
-    
-    // Get current room data
-    final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
-    
-    if (roomDoc == null) {
-      throw Exception('Room not found');
-    }
-    
-    // Get current waiting list
-    final currentWaiting = List<Map<String, dynamic>>.from(
-        roomDoc['waitingParticipants'] ?? []);
-    
-    // Remove from waiting list
-    final updatedWaiting = currentWaiting
-        .where((p) => p['uid'] != participant['uid'])
-        .toList();
-    
-    // Update the room using updateOne method
-    await cosmos.updateOne('voice_chat_rooms', widget.roomId, {
-      'waitingParticipants': updatedWaiting,
-    });
-    
-    print('[VOICE_CHAT][DEBUG] Participant rejected successfully');
-    
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('${participant['name']} has been rejected'),
-        backgroundColor: Colors.orange,
-      ),
-    );
-    
-    // Refresh the waiting count
-    _refreshWaitingCount();
-    
-  } catch (e) {
-    print('[VOICE_CHAT][ERROR] Error rejecting participant: $e');
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Error rejecting participant: $e'),
-        backgroundColor: Colors.red,
-      ),
-    );
-  }
-}
+  // Approve a waiting participant
+  Future<void> _approveParticipant(Map<String, dynamic> participant) async {
+    try {
+      final cosmos = CosmosRestService();
 
-// Optional: Method to refresh room data and update UI
-Future<void> _refreshRoomData() async {
-  try {
-    final cosmos = CosmosRestService();
-    final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
-    
-    if (roomDoc != null) {
-      // Update your local state variables here
-      // For example, if you have state variables for participants:
-      setState(() {
-        // Update your local participant lists
-        // waitingParticipants = List.from(roomDoc['waitingParticipants'] ?? []);
-        // joinedParticipants = List.from(roomDoc['joinedParticipants'] ?? []);
+      print('[VOICE_CHAT][DEBUG] Approving participant: ${participant['name']}');
+
+      // Get current room data
+      final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
+
+      if (roomDoc == null) {
+        throw Exception('Room not found');
+      }
+
+      // Get current lists
+      final currentWaiting = List<Map<String, dynamic>>.from(
+          roomDoc['waitingParticipants'] ?? []);
+      final currentJoined = List<Map<String, dynamic>>.from(
+          roomDoc['joinedParticipants'] ?? []);
+
+      // Remove from waiting list
+      final updatedWaiting = currentWaiting
+          .where((p) => p['uid'] != participant['uid'])
+          .toList();
+
+      // Add to joined list
+      final updatedJoined = [...currentJoined, participant];
+
+      // Update the room using updateOne method
+      await cosmos.updateOne('voice_chat_rooms', widget.roomId, {
+        'waitingParticipants': updatedWaiting,
+        'joinedParticipants': updatedJoined,
+        'participantCount': updatedJoined.length,
       });
+
+      print('[VOICE_CHAT][DEBUG] Participant approved successfully');
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${participant['name']} has been approved'),
+          backgroundColor: Colors.green,
+        ),
+      );
+
+      // Refresh the waiting count
+      _refreshWaitingCount();
+    } catch (e) {
+      print('[VOICE_CHAT][ERROR] Error approving participant: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error approving participant: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
-  } catch (e) {
-    print('[VOICE_CHAT][ERROR] Error refreshing room data: $e');
   }
-}
 
+  // Reject a waiting participant
+  Future<void> _rejectParticipant(Map<String, dynamic> participant) async {
+    try {
+      final cosmos = CosmosRestService();
 
-  // TODO: For real-time updates, use MongoDB Change Streams or polling.
-  // This is a placeholder for future implementation.
+      print('[VOICE_CHAT][DEBUG] Rejecting participant: ${participant['name']}');
 
-  // ... rest of the code remains unchanged ...
+      // Get current room data
+      final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
+
+      if (roomDoc == null) {
+        throw Exception('Room not found');
+      }
+
+      // Get current waiting list
+      final currentWaiting = List<Map<String, dynamic>>.from(
+          roomDoc['waitingParticipants'] ?? []);
+
+      // Remove from waiting list
+      final updatedWaiting = currentWaiting
+          .where((p) => p['uid'] != participant['uid'])
+          .toList();
+
+      // Update the room using updateOne method
+      await cosmos.updateOne('voice_chat_rooms', widget.roomId, {
+        'waitingParticipants': updatedWaiting,
+      });
+
+      print('[VOICE_CHAT][DEBUG] Participant rejected successfully');
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${participant['name']} has been rejected'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+
+      // Refresh the waiting count
+      _refreshWaitingCount();
+    } catch (e) {
+      print('[VOICE_CHAT][ERROR] Error rejecting participant: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error rejecting participant: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
 
   // Generate the deep link for the voice chat room
-
   String _generateRoomLink() {
     return 'https://websonix.world/antakshari?roomId=${widget.roomId}';
   }
@@ -440,10 +408,9 @@ Future<void> _refreshRoomData() async {
     await Share.share(link);
   }
 
-  // This Shows the initial antakshari rooms
   @override
   Widget build(BuildContext context) {
-    print("Access Type:  [1m${widget.accessType}"); // Debugging line
+    print("Access Type: ${widget.accessType}"); // Debugging line
     // Calculate responsive values based on screen size
     final double screenWidth = MediaQuery.of(context).size.width;
     final bool isSmallScreen = screenWidth < 360;
@@ -466,14 +433,13 @@ Future<void> _refreshRoomData() async {
             onPressed: () => setState(() {}),
             tooltip: 'Refresh',
           ),
-          if (widget.accessType == 'public' &&
-              widget.isCreator) // Show only to the host in public rooms
+          if (widget.accessType == 'public' && widget.isCreator)
             Stack(
               children: [
                 IconButton(
-                  icon: const Icon(Icons.people), // People icon
+                  icon: const Icon(Icons.people),
                   tooltip: 'Show Participants',
-                  onPressed: _showWaitingParticipants, // Show waiting participants
+                  onPressed: _showWaitingParticipants,
                 ),
                 if (_waitingParticipantsCount > 0)
                   Positioned(
@@ -485,7 +451,7 @@ Future<void> _refreshRoomData() async {
                         color: Colors.red,
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      constraints: BoxConstraints(
+                      constraints: const BoxConstraints(
                         minWidth: 16,
                         minHeight: 16,
                       ),
@@ -502,11 +468,10 @@ Future<void> _refreshRoomData() async {
                   ),
               ],
             ),
-          // Share button for all users
           IconButton(
             icon: const Icon(Icons.share),
             tooltip: 'Share Room Link',
-            onPressed: _shareLink, // Share the room link
+            onPressed: _shareLink,
           ),
         ],
       ),
@@ -534,7 +499,7 @@ Future<void> _refreshRoomData() async {
                 height: 50,
                 child: CircularProgressIndicator(
                   valueColor: AlwaysStoppedAnimation<Color>(Colors.deepPurple),
-                  strokeWidth: 3,
+                  strokeWidth: 2.0,
                 ),
               ),
             );
@@ -550,12 +515,12 @@ Future<void> _refreshRoomData() async {
                     bottomLeft: Radius.circular(20),
                     bottomRight: Radius.circular(20),
                   ),
-                  boxShadow: [
+                  boxShadow: const [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.2),
+                      color: Colors.black26,
                       spreadRadius: 1,
                       blurRadius: 5,
-                      offset: const Offset(0, 3),
+                      offset: Offset(0, 3),
                     ),
                   ],
                 ),
@@ -661,14 +626,14 @@ Future<void> _refreshRoomData() async {
                     ? Center(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
-                          children: [
+                          children: const [
                             Icon(
                               Icons.mic_off_rounded,
                               size: 70,
-                              color: Colors.white.withOpacity(0.3),
+                              color: Colors.white38,
                             ),
-                            const SizedBox(height: 16),
-                            const Text(
+                            SizedBox(height: 16),
+                            Text(
                               "No active Antakshari rooms",
                               style: TextStyle(
                                 color: Colors.white70,
@@ -676,8 +641,8 @@ Future<void> _refreshRoomData() async {
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-                            const SizedBox(height: 8),
-                            const Text(
+                            SizedBox(height: 8),
+                            Text(
                               "Create one to get started!",
                               style: TextStyle(color: Colors.white60),
                             ),
@@ -715,11 +680,11 @@ Future<void> _refreshRoomData() async {
                                 end: Alignment.bottomRight,
                               ),
                               borderRadius: BorderRadius.circular(16),
-                              boxShadow: [
+                              boxShadow: const [
                                 BoxShadow(
-                                  color: Colors.black.withOpacity(0.3),
+                                  color: Colors.black38,
                                   blurRadius: 8,
-                                  offset: const Offset(0, 4),
+                                  offset: Offset(0, 4),
                                 ),
                               ],
                             ),
@@ -818,7 +783,6 @@ Future<void> _refreshRoomData() async {
                                       ],
                                     ),
                                     SizedBox(height: spacerHeight),
-                                    // Game status indicator
                                     Container(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 10,
@@ -844,14 +808,12 @@ Future<void> _refreshRoomData() async {
                                       ),
                                     ),
                                     SizedBox(height: spacerHeight),
-                                    // Participants section
                                     if (room['participants'] != null)
                                       Wrap(
                                         spacing: isSmallScreen ? 6 : 8,
                                         runSpacing: isSmallScreen ? 6 : 8,
                                         children: _generateParticipantAvatars(
-                                          room['participants']
-                                                  as List<dynamic>? ??
+                                          room['participants'] as List<dynamic>? ??
                                               [],
                                           isSmallScreen: isSmallScreen,
                                         ),
@@ -860,7 +822,6 @@ Future<void> _refreshRoomData() async {
                                     SizedBox(
                                       width: double.infinity,
                                       child: ElevatedButton.icon(
-                                        // Participant joining an existing room
                                         onPressed: _joiningRoomId == roomId
                                             ? null
                                             : () async {
@@ -890,8 +851,7 @@ Future<void> _refreshRoomData() async {
                                                       client.currentUser.id;
 
                                                   if (currentUserId.isEmpty) {
-                                                    ScaffoldMessenger.of(
-                                                            context)
+                                                    ScaffoldMessenger.of(context)
                                                         .showSnackBar(
                                                       const SnackBar(
                                                         content: Text(
@@ -908,13 +868,12 @@ Future<void> _refreshRoomData() async {
 
                                                   final call = client.makeCall(
                                                     callType: stream_video
-                                                            .StreamCallType
+                                                        .StreamCallType
                                                         .audioRoom(),
                                                     id: roomId,
                                                   );
-                                                  call.connectOptions =
-                                                      stream_video
-                                                          .CallConnectOptions(
+                                                  call.connectOptions = stream_video
+                                                      .CallConnectOptions(
                                                     camera: stream_video
                                                         .TrackOption.disabled(),
                                                     microphone: stream_video
@@ -943,15 +902,13 @@ Future<void> _refreshRoomData() async {
                                                     debugPrint(
                                                         'Microphone enabled for joiner.');
 
-                                                    // Update participant count and add to participants list
                                                     final cosmos =
                                                         CosmosRestService();
                                                     final baseUrl = dotenv.env[
                                                         'COSMOSDB_BASE_URL'];
                                                     final db = dotenv.env[
                                                         'COSMOSDB_DATABASE'];
-                                                    final collection = dotenv
-                                                                .env[
+                                                    final collection = dotenv.env[
                                                             'COSMOSDB_VOICE_CHAT_COLLECTION'] ??
                                                         'voice_chat_rooms';
                                                     final docUrl =
@@ -1019,8 +976,7 @@ Future<void> _refreshRoomData() async {
                                                     });
                                                     debugPrint(
                                                         'Failed to join voice chat: ${joinResult.toString()}');
-                                                    ScaffoldMessenger.of(
-                                                            context)
+                                                    ScaffoldMessenger.of(context)
                                                         .showSnackBar(
                                                       SnackBar(
                                                         content: Text(
@@ -1100,7 +1056,7 @@ Future<void> _refreshRoomData() async {
     );
   }
 
-// Helper method to generate participant avatars
+  // Helper method to generate participant avatars
   List<Widget> _generateParticipantAvatars(List<dynamic> participants,
       {bool isSmallScreen = false}) {
     const int maxDisplayed = 5;
@@ -1161,22 +1117,22 @@ Future<void> _refreshRoomData() async {
     return avatars;
   }
 
-// Helper method to get different shades of purple for participant avatars
+  // Helper method to get different shades of purple for participant avatars
   Color _getPurpleShades(int index) {
-    final List<Color> purpleShades = [
-      const Color(0xFF5C7AEA),
-      const Color(0xFF3E9278),
-      const Color(0xFFBA6560),
-      const Color(0xFF9376E0),
-      const Color(0xFFE17055),
-      const Color(0xFFEFB46C),
-      const Color(0xFF26A9B5),
+    const List<Color> purpleShades = [
+      Color(0xFF5C7AEA),
+      Color(0xFF3E9278),
+      Color(0xFFBA6560),
+      Color(0xFF9376E0),
+      Color(0xFFE17055),
+      Color(0xFFEFB46C),
+      Color(0xFF26A9B5),
     ];
 
     return purpleShades[index % purpleShades.length];
   }
 
-// Helper method to format time ago
+  // Helper method to format time ago
   String _getTimeAgo(DateTime dateTime) {
     final now = DateTime.now();
     final difference = now.difference(dateTime);
@@ -1201,15 +1157,15 @@ class VoiceChatView extends StatefulWidget {
   final String accessType;
   final List<Map<String, dynamic>> joinedParticipants;
 
-  const VoiceChatView(
-      {Key? key,
-      required this.call,
-      required this.roomId,
-      required this.roomName,
-      required this.isCreator,
-      required this.accessType,
-      required this.joinedParticipants})
-      : super(key: key);
+  const VoiceChatView({
+    Key? key,
+    required this.call,
+    required this.roomId,
+    required this.roomName,
+    required this.isCreator,
+    required this.accessType,
+    required this.joinedParticipants,
+  }) : super(key: key);
 
   @override
   State<VoiceChatView> createState() => _VoiceChatViewState();
@@ -1219,6 +1175,7 @@ class _VoiceChatViewState extends State<VoiceChatView> {
   bool isMicMuted = false;
   bool isSpeakerOn = true;
   final currentUser = FirebaseAuth.instance.currentUser;
+  int _waitingParticipantsCount = 0;
 
   late StreamSubscription<stream_video.CallState> _callStateSubscription;
   Timer? _roomStatePollingTimer;
@@ -1236,8 +1193,8 @@ class _VoiceChatViewState extends State<VoiceChatView> {
   Map<String, dynamic> playerScores = {};
 
   // Game timers
-  Timer? gameTimer;
-  Timer? letterRotationTimer;
+  Timer? _gameTimer;
+  Timer? _roundTimer;
 
   int remainingGameSeconds = 5 * 60; // 5 minutes in seconds
   int remainingRoundSeconds = 40; // 40 seconds for each round
@@ -1245,926 +1202,517 @@ class _VoiceChatViewState extends State<VoiceChatView> {
   @override
   void initState() {
     super.initState();
+    _initializeVoiceChat();
+    _startPollingRoom();
+    _startGameTimer();
+  }
 
-    // Initialize microphone as unmuted (based on the reset logic below)
-    isMicMuted = false;
-
-    // Listen to call state changes
+  void _initializeVoiceChat() {
     _callStateSubscription = widget.call.state.valueStream.listen((callState) {
       _onCallStateChanged();
     });
-
-    // Listen to room state changes
-    _roomStatePollingTimer = Timer.periodic(Duration(seconds: 2), (_) async {
-      final cosmos = CosmosRestService();
-      final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-      final db = dotenv.env['COSMOSDB_DATABASE'];
-      final collection =
-          dotenv.env['COSMOSDB_VOICE_CHAT_COLLECTION'] ?? 'voice_chat_rooms';
-      final url =
-          'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs/${widget.roomId}';
-      final result = await cosmos.queryCosmos(url: url, method: 'GET');
-      final doc = result['Document'] ?? result['document'];
-      if (doc != null) _onRoomStateChanged(doc);
-    });
-
-    // Reset microphone with delays and set initial state
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      try {
-        await widget.call.setMicrophoneEnabled(enabled: false);
-        await Future.delayed(const Duration(milliseconds: 500));
-        await widget.call.setMicrophoneEnabled(enabled: true);
-        setState(() {
-          isMicMuted = false; // Microphone is enabled after reset
-        });
-      } catch (e) {
-        debugPrint('Error resetting microphone: $e');
-        setState(() {
-          isMicMuted = true; // Assume muted if reset fails
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error initializing microphone: $e')),
-        );
-      }
-    });
-
-    // Automatically grant requested permissions
-    widget.call.onPermissionRequest = (permissionRequest) {
-      debugPrint(
-          'Permission requested by ${permissionRequest.user.id}: ${permissionRequest.permissions}');
-      widget.call.grantPermissions(
-        userId: permissionRequest.user.id,
-        permissions: permissionRequest.permissions.toList(),
-      );
-    };
   }
 
-  void _onRoomStateChanged(Map<String, dynamic> data) {
-    if (!mounted) return;
-
-    setState(() {
-      currentRandomLetter = data['currentLetter'] ?? "";
-      isGameStarted = data['gameStarted'] ?? false;
-      activeUserId = data['currentActiveUser'] ?? '';
-
-      // Update scores
-      playerScores = data['playerScores'] ?? {};
-      if (currentUser != null && playerScores.containsKey(currentUser!.uid)) {
-        myScore = playerScores[currentUser!.uid];
-      }
-
-      // Handle game timer
-      if (isGameStarted && data['gameEndTime'] != null) {
-        final endTime = DateTime.parse(data['gameEndTime'] as String);
-        gameEndTime = endTime;
-
-        // Update remaining time
-        final now = DateTime.now();
-        if (endTime.isAfter(now)) {
-          remainingGameSeconds = endTime.difference(now).inSeconds;
-          if (gameTimer == null || !gameTimer!.isActive) {
-            _startGameTimer();
-          }
-        } else if (isGameStarted) {
-          // Game should be ended
-          _endGame();
-        }
-      }
-
-      // Check if vote was reset
-      if (data['currentRoundStartTime'] != null) {
-        // currentRoundStartTime =
-        //     DateTime.parse(data['currentRoundStartTime'] as String);
-      }
+  void _startPollingRoom() {
+    _roomStatePollingTimer?.cancel();
+    _roomStatePollingTimer = Timer.periodic(const Duration(seconds: 5), (timer) {
+      _refreshRoomData();
     });
-
-    // Start the round countdown timer if game is started and round start time is available.
-    if (isGameStarted && /*currentRoundStartTime != null*/ true) {
-      // _startRoundCountdownTimer(); // This line was commented out in the original file
-    }
-
-    final participants = widget.call.state.value.callParticipants;
-    for (final participant in participants) {
-      debugPrint(
-          'Participant: ${participant.userId}, Audio Level: ${participant.audioLevel}');
-    }
-  }
-
-  void _startRoundCountdownTimer() {
-    // Cancel any existing timer to avoid duplicates.
-    // roundCountdownTimer?.cancel(); // This line was commented out in the original file
-
-    // roundCountdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) { // This line was commented out in the original file
-    //   if (currentRoundStartTime == null) return;
-    //   final now = DateTime.now();
-    //   final remaining =
-    //       max(0, 40 - now.difference(currentRoundStartTime!).inSeconds);
-
-    //   setState(() {
-    //     remainingRoundSeconds = remaining;
-    //   });
-
-    //   // When the round reaches 0, cancel this timer.
-    //   if (remaining <= 0) {
-    //     timer.cancel();
-    //     // Optionally, trigger the letter rotation immediately if not already triggered.
-    //     // For example:
-    //     //_startLetterRotationTimer();
-    //   }
-    // });
   }
 
   void _onCallStateChanged() {
-    if (mounted) {
-      setState(() {
-        // Get active user's name
-        if (isGameStarted && activeUserId.isNotEmpty) {
-          final participants = widget.call.state.value.callParticipants;
-          for (final participant in participants) {
-            if (participant.userId == activeUserId) {
-              activeUserName = participant.name.isNotEmpty
-                  ? participant.name
-                  : 'User ${participant.userId.substring(0, 4)}';
-              break;
-            }
-          }
-        }
-      });
-    }
+    setState(() {});
   }
 
-  @override
-  void dispose() {
-    // roundCountdownTimer?.cancel(); // This line was commented out in the original file
-    letterRotationTimer?.cancel();
-    gameTimer?.cancel();
-    _callStateSubscription.cancel();
-    _roomStatePollingTimer?.cancel();
-    _leaveRoom();
-    super.dispose();
-  }
-
-  void _startGame() async {
-    if (!widget.isCreator) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Only the room creator can start the game')),
-      );
-      return;
-    }
-
-    try {
-      final participants = widget.call.state.value.callParticipants;
-      if (participants.length < 2) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Need at least 2 participants to start the game')),
-        );
-        return;
-      }
-
-      // Set game end time (5 minutes from now)
-      final now = DateTime.now();
-      final endTime = now.add(const Duration(minutes: 5));
-
-      // Choose a random active user and letter
-      final random = Random();
-      activeParticipantIndex = random.nextInt(participants.length);
-      final activeParticipant = participants[activeParticipantIndex];
-      currentRandomLetter = alphabet[random.nextInt(alphabet.length)];
-
-      // Update Firestore
-      final cosmos = CosmosRestService();
-      final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-      final db = dotenv.env['COSMOSDB_DATABASE'];
-      final collection =
-          dotenv.env['COSMOSDB_VOICE_CHAT_COLLECTION'] ?? 'voice_chat_rooms';
-      final url =
-          'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs/${widget.roomId}';
-      await cosmos.queryCosmos(
-        url: url,
-        method: 'PUT',
-        body: {
-          'id': widget.roomId,
-          'gameStarted': true,
-          'gameEndTime': endTime.toIso8601String(),
-          'currentActiveUser': activeParticipant.userId,
-          'currentLetter': currentRandomLetter,
-          'currentRoundStartTime': now.toIso8601String(),
-          'votedUsers': [],
-        },
-      );
-
-      // Start the game timer
-      setState(() {
-        gameEndTime = endTime;
-        remainingGameSeconds = 5 * 60;
-        isGameStarted = true;
-        activeUserId = activeParticipant.userId;
-      });
-
-      _startGameTimer();
-      _startLetterRotationTimer();
-    } catch (e) {
-      debugPrint('Error starting game: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error starting game: $e')),
-      );
-    }
-  }
-
-  void _startGameTimer() {
-    gameTimer?.cancel();
-    gameTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (mounted) {
-        setState(() {
-          if (remainingGameSeconds > 0) {
-            remainingGameSeconds--;
-          } else {
-            timer.cancel();
-            if (isGameStarted) {
-              _endGame();
-            }
-          }
-        });
-      } else {
-        timer.cancel();
-      }
-    });
-  }
-
-  void _startLetterRotationTimer() {
-    letterRotationTimer?.cancel();
-    letterRotationTimer =
-        Timer.periodic(const Duration(seconds: 40), (timer) async {
-      if (!mounted || !isGameStarted) {
-        timer.cancel();
-        return;
-      }
-
-      try {
-        final participants = widget.call.state.value.callParticipants;
-        if (participants.isEmpty) {
-          timer.cancel();
-          return;
-        }
-
-        // Choose next participant
-        final random = Random();
-        activeParticipantIndex =
-            (activeParticipantIndex + 1) % participants.length;
-        final activeParticipant = participants[activeParticipantIndex];
-        final newLetter = alphabet[random.nextInt(alphabet.length)];
-
-        // Update Firestore
-        final cosmos = CosmosRestService();
-        final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-        final db = dotenv.env['COSMOSDB_DATABASE'];
-        final collection =
-            dotenv.env['COSMOSDB_VOICE_CHAT_COLLECTION'] ?? 'voice_chat_rooms';
-        final url =
-            'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs/${widget.roomId}';
-        await cosmos.queryCosmos(
-          url: url,
-          method: 'PUT',
-          body: {
-            'id': widget.roomId,
-            'currentActiveUser': activeParticipant.userId,
-            'currentLetter': newLetter,
-            'currentRoundStartTime': DateTime.now().toIso8601String(),
-            'votedUsers': [],
-          },
-        );
-
-        setState(() {
-          currentRandomLetter = newLetter;
-          activeUserId = activeParticipant.userId;
-          hasVoted = false;
-          remainingRoundSeconds = 40;
-        });
-      } catch (e) {
-        debugPrint('Error rotating letter: $e');
-      }
-    });
-  }
-
-  void _endGame() async {
-    if (!isGameStarted) return;
-
+  Future<void> _showWaitingParticipants() async {
     try {
       final cosmos = CosmosRestService();
-      final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-      final db = dotenv.env['COSMOSDB_DATABASE'];
-      final collection =
-          dotenv.env['COSMOSDB_VOICE_CHAT_COLLECTION'] ?? 'voice_chat_rooms';
-      final url =
-          'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs/${widget.roomId}';
-      await cosmos.queryCosmos(
-        url: url,
-        method: 'PUT',
-        body: {
-          'id': widget.roomId,
-          'gameStarted': false,
-          'gameEndTime': null,
-          'currentActiveUser': '',
-          'currentLetter': '',
-        },
-      );
-
+      final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
+      
+      if (roomDoc == null || !mounted) return;
+      
+      final waitingParticipants = List<Map<String, dynamic>>.from(roomDoc['waitingParticipants'] ?? []);
+      
+      if (!mounted) return;
+      
       setState(() {
-        isGameStarted = false;
+        _waitingParticipantsCount = waitingParticipants.length;
       });
-
-      gameTimer?.cancel();
-      letterRotationTimer?.cancel();
-
-      // Show results dialog
-      if (mounted) {
-        _showGameResults();
-      }
-    } catch (e) {
-      debugPrint('Error ending game: $e');
-    }
-  }
-
-  void _showGameResults() {
-    // Sort players by score
-    final sortedPlayers = playerScores.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF2A1B3D),
-        title: const Text(
-          'Game Results',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-          textAlign: TextAlign.center,
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Final Scores:',
-              style: TextStyle(color: Colors.white70),
+      
+      if (!mounted) return;
+      
+      showDialog(
+        context: context,
+        builder: (BuildContext context) {
+          return AlertDialog(
+            title: const Text('Waiting Participants'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: waitingParticipants.isEmpty
+                  ? const Center(
+                      child: Text('No one is waiting to join'),
+                    )
+                  : ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: waitingParticipants.length,
+                      itemBuilder: (context, index) {
+                        final participant = waitingParticipants[index];
+                        return ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: Colors.deepPurple,
+                            child: Text(
+                              participant['name']?.substring(0, 1).toUpperCase() ?? '?',
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                          ),
+                          title: Text(participant['name'] ?? 'Unknown User'),
+                          trailing: widget.isCreator
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      icon: const Icon(Icons.check, color: Colors.green),
+                                      onPressed: () async {
+                                        // Approve participant
+                                        await _approveParticipant(participant);
+                                        if (mounted) {
+                                          Navigator.of(context).pop();
+                                        }
+                                      },
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.close, color: Colors.red),
+                                      onPressed: () async {
+                                        // Reject participant
+                                        await _rejectParticipant(participant);
+                                        if (mounted) {
+                                          Navigator.of(context).pop();
+                                        }
+                                      },
+                                    ),
+                                  ],
+                                )
+                              : null,
+                        );
+                      },
+                    ),
             ),
-            const SizedBox(height: 16),
-            ...sortedPlayers.asMap().entries.map((entry) {
-              final index = entry.key;
-              final playerId = entry.value.key;
-              final score = entry.value.value;
-
-              // Find player name from participants
-              String playerName = 'User ${playerId.substring(0, 4)}';
-              final participants = widget.call.state.value.callParticipants;
-              for (final participant in participants) {
-                if (participant.userId == playerId) {
-                  playerName = participant.name.isNotEmpty
-                      ? participant.name
-                      : playerName;
-                  break;
-                }
-              }
-
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    Text(
-                      '${index + 1}.',
-                      style: TextStyle(
-                        color: index == 0 ? Colors.amber : Colors.white,
-                        fontWeight:
-                            index == 0 ? FontWeight.bold : FontWeight.normal,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        playerName,
-                        style: TextStyle(
-                          color: index == 0 ? Colors.amber : Colors.white,
-                          fontWeight:
-                              index == 0 ? FontWeight.bold : FontWeight.normal,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      '$score pts',
-                      style: TextStyle(
-                        color: index == 0 ? Colors.amber : Colors.white,
-                        fontWeight:
-                            index == 0 ? FontWeight.bold : FontWeight.normal,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }).toList(),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-            },
-            child: const Text(
-              'Close',
-              style: TextStyle(color: Colors.deepPurple),
-            ),
-          ),
-          if (widget.isCreator)
-            ElevatedButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-                _startGame();
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.deepPurple,
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Close'),
               ),
-              child: const Text('New Game'),
-            ),
-        ],
-      ),
-    );
-  }
-
-  // Vote function for when a participant sings with the given letter
-  void _voteOnSinging(bool approve) async {
-    if (!isGameStarted || hasVoted || activeUserId == currentUser?.uid) return;
-
-    try {
-      // Mark this user as having voted
-      final cosmos = CosmosRestService();
-      final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-      final db = dotenv.env['COSMOSDB_DATABASE'];
-      final collection =
-          dotenv.env['COSMOSDB_VOICE_CHAT_COLLECTION'] ?? 'voice_chat_rooms';
-      final url =
-          'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs/${widget.roomId}';
-      final votedUsersResult =
-          await cosmos.queryCosmos(url: url, method: 'GET');
-      final votedUsers = votedUsersResult['Document']?['votedUsers'] ?? [];
-      await cosmos.queryCosmos(
-        url: url,
-        method: 'PUT',
-        body: {
-          'id': widget.roomId,
-          'votedUsers': [...votedUsers, currentUser!.uid],
+            ],
+          );
         },
       );
-
-      // If approved, increase the active user's score
-      if (approve) {
-        final cosmos = CosmosRestService();
-        final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-        final db = dotenv.env['COSMOSDB_DATABASE'];
-        final collection =
-            dotenv.env['COSMOSDB_VOICE_CHAT_COLLECTION'] ?? 'voice_chat_rooms';
-        final url =
-            'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs/${widget.roomId}';
-        final playerScoresResult =
-            await cosmos.queryCosmos(url: url, method: 'GET');
-        final playerScores =
-            playerScoresResult['Document']?['playerScores'] ?? {};
-        await cosmos.queryCosmos(
-          url: url,
-          method: 'PUT',
-          body: {
-            'id': widget.roomId,
-            'playerScores.${activeUserId}':
-                (playerScores[activeUserId] ?? 0) + 5,
-          },
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error loading participants: $e')),
         );
       }
-
-      setState(() {
-        hasVoted = true;
-      });
-
-      // Show feedback
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(approve
-              ? 'You approved the song! +5 points to ${activeUserName}'
-              : 'You voted that the song does not match the letter ${currentRandomLetter}'),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    } catch (e) {
-      debugPrint('Error voting: $e');
     }
   }
-
-  Future<void> _leaveRoom() async {
-    try {
-      await widget.call.leave();
-
-      if (currentUser != null) {
-        // If this was the active user, choose a new one
-        final cosmos = CosmosRestService();
-        final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-        final db = dotenv.env['COSMOSDB_DATABASE'];
-        final collection =
-            dotenv.env['COSMOSDB_VOICE_CHAT_COLLECTION'] ?? 'voice_chat_rooms';
-        final url =
-            'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs/${widget.roomId}';
-        final result = await cosmos.queryCosmos(url: url, method: 'GET');
-        final data = result['Document'] ?? result['document'];
-
-        if (data != null) {
-          final Map<String, dynamic> updates = {
-            r'$inc': {'participantCount': -1},
-            r'$pull': {'participants': currentUser!.uid},
-          };
-
-          // If the leaving user was the active singer, need to choose a new one
-          if (data['currentActiveUser'] == currentUser!.uid && isGameStarted) {
-            final participants = List<String>.from(data['participants'] ?? []);
-            participants.remove(currentUser!.uid);
-
-            if (participants.isNotEmpty) {
-              final random = Random();
-              final newActiveUser =
-                  participants[random.nextInt(participants.length)];
-              final newLetter = alphabet[random.nextInt(alphabet.length)];
-
-              updates['currentActiveUser'] = newActiveUser;
-              updates['currentLetter'] = newLetter;
-              updates['currentRoundStartTime'] =
-                  DateTime.now().toIso8601String();
-              updates['votedUsers'] = [];
-            }
-          }
-
-          // If creator is leaving and game is in progress, end the game
-          if (data['creatorId'] == currentUser!.uid && isGameStarted) {
-            updates['gameStarted'] = false;
-            updates['gameEndTime'] = null;
-          }
-
-          // Remove player's score
-          updates[r'$unset'] = {'playerScores.${currentUser!.uid}': ''};
-
-          await cosmos.queryCosmos(
-            url: url,
-            method: 'PUT',
-            body: updates,
-          );
-
-          // Check if room should be marked inactive
-          final updatedDoc =
-              await CosmosRestService().queryCosmos(url: url, method: 'GET');
-
-          if (updatedDoc != null) {
-            final updatedData = updatedDoc;
-            if (updatedData != null &&
-                (updatedData['participantCount'] <= 0 ||
-                    (updatedData['participants'] as List).isEmpty)) {
-              await CosmosRestService()
-                  .queryCosmos(url: url, method: 'PUT', body: {
-                'id': widget.roomId,
-                'isActive': false,
-              });
-            }
-          }
-        }
-      }
-    } catch (e) {
-      debugPrint('Error leaving voice chat: $e');
-    }
-  }
-
-Future<void> _approveParticipant(Map<String, dynamic> participant) async {
-  print('[VOICE_CHAT][DEBUG] Starting approval for participant: ${participant['name']}');
   
+Future<void> _approveParticipant(Map<String, dynamic> participant) async {
   try {
+    print('[APPROVE][DEBUG] Approving participant: ${participant.toString()}');
+    
     final cosmos = CosmosRestService();
     
-    // Get the complete current room document
-    final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
+    // Add partition key header for all operations
+    final headers = <String, String>{
+      'x-ms-documentdb-partitionkey': '["${widget.roomId}"]'
+    };
+    
+    final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId, extraHeaders: headers);
     
     if (roomDoc == null) {
-      throw Exception('Room not found');
+      print('[APPROVE][ERROR] Room document not found');
+      return;
     }
-    
-    print('[VOICE_CHAT][DEBUG] Current room data retrieved');
     
     // Get current lists
-    final currentWaiting = List<Map<String, dynamic>>.from(
-        roomDoc['waitingParticipants'] ?? []);
-    final currentJoined = List<Map<String, dynamic>>.from(
-        roomDoc['joinedParticipants'] ?? []);
-    final currentPlayerScores = Map<String, dynamic>.from(
-        roomDoc['playerScores'] ?? {});
+    final waitingParticipants = List<Map<String, dynamic>>.from(roomDoc['waitingParticipants'] ?? []);
+    final joinedParticipants = List<Map<String, dynamic>>.from(roomDoc['joinedParticipants'] ?? []);
     
-    print('[VOICE_CHAT][DEBUG] Current waiting: ${currentWaiting.length}, joined: ${currentJoined.length}');
+    print('[APPROVE][DEBUG] Current waiting: ${waitingParticipants.length}, joined: ${joinedParticipants.length}');
     
-    // Remove from waiting list
-    final updatedWaiting = currentWaiting
-        .where((p) => p['uid'] != participant['uid'])
-        .toList();
+    // Remove from waiting participants (use 'uid' not 'userId')
+    waitingParticipants.removeWhere((p) => p['uid'] == participant['uid']);
     
-    // Add to joined list
-    final updatedJoined = [...currentJoined, participant];
-    
-    // Add player score
-    currentPlayerScores[participant['uid']] = 0;
-    
-    print('[VOICE_CHAT][DEBUG] After update - waiting: ${updatedWaiting.length}, joined: ${updatedJoined.length}');
-    
-    // Update the room with all changes
-    await cosmos.updateOne('voice_chat_rooms', widget.roomId, {
-      'waitingParticipants': updatedWaiting,
-      'joinedParticipants': updatedJoined,
-      'participantCount': updatedJoined.length,
-      'playerScores': currentPlayerScores,
-    });
-    
-    print('[VOICE_CHAT][DEBUG] ✅ Participant approved successfully');
-    
-    // TODO: Add participant to Stream call here if needed
-    // Example:
-    // try {
-    //   await widget.call.addMembers([StreamUserId(participant['uid'])]);
-    //   print('[VOICE_CHAT][DEBUG] Participant added to Stream call');
-    // } catch (streamError) {
-    //   print('[VOICE_CHAT][ERROR] Error adding to Stream call: $streamError');
-    // }
-    
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('${participant['name']} has been approved and joined the room!'),
-        backgroundColor: Colors.green,
-        duration: Duration(seconds: 3),
-      ),
-    );
-    
-    // Refresh the UI
-    if (mounted) {
-      setState(() {});
+    // Add to joined participants if not already there
+    bool alreadyJoined = joinedParticipants.any((p) => p['uid'] == participant['uid']);
+    if (!alreadyJoined) {
+      joinedParticipants.add(participant);
     }
     
+    // Update the room
+    await cosmos.updateOne('voice_chat_rooms', widget.roomId, {
+      'waitingParticipants': waitingParticipants,
+      'joinedParticipants': joinedParticipants,
+      'participantCount': joinedParticipants.length,
+      'updatedAt': DateTime.now().toUtc().toIso8601String(),
+    }, extraHeaders: headers);
+    
+    print('[APPROVE][DEBUG] ✅ Participant approved and moved to joined list');
+    
+    if (mounted) {
+      setState(() {
+        _waitingParticipantsCount = waitingParticipants.length;
+      });
+      
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${participant['name']} approved and joined the room')),
+      );
+    }
   } catch (e) {
-    print('[VOICE_CHAT][ERROR] Error approving participant: $e');
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Error approving participant: ${e.toString()}'),
-        backgroundColor: Colors.red,
-        duration: Duration(seconds: 3),
-      ),
-    );
+    print('[APPROVE][ERROR] Error approving participant: $e');
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error approving participant: $e')),
+      );
+    }
   }
 }
 
 Future<void> _rejectParticipant(Map<String, dynamic> participant) async {
-  print('[VOICE_CHAT][DEBUG] Starting rejection for participant: ${participant['name']}');
-  
   try {
+    print('[REJECT][DEBUG] Rejecting participant: ${participant.toString()}');
+    
     final cosmos = CosmosRestService();
     
-    // Get the complete current room document
-    final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
+    // Add partition key header
+    final headers = <String, String>{
+      'x-ms-documentdb-partitionkey': '["${widget.roomId}"]'
+    };
+    
+    final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId, extraHeaders: headers);
     
     if (roomDoc == null) {
-      throw Exception('Room not found');
-    }
-    
-    print('[VOICE_CHAT][DEBUG] Current room data retrieved for rejection');
-    
-    // Get current waiting list
-    final currentWaiting = List<Map<String, dynamic>>.from(
-        roomDoc['waitingParticipants'] ?? []);
-    
-    print('[VOICE_CHAT][DEBUG] Current waiting participants: ${currentWaiting.length}');
-    
-    // Remove from waiting list
-    final updatedWaiting = currentWaiting
-        .where((p) => p['uid'] != participant['uid'])
-        .toList();
-    
-    print('[VOICE_CHAT][DEBUG] After rejection - remaining waiting: ${updatedWaiting.length}');
-    
-    // Update only the waiting participants list
-    await cosmos.updateOne('voice_chat_rooms', widget.roomId, {
-      'waitingParticipants': updatedWaiting,
-    });
-    
-    print('[VOICE_CHAT][DEBUG] ✅ Participant rejected successfully');
-    
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('${participant['name']} has been rejected'),
-        backgroundColor: Colors.orange,
-        duration: Duration(seconds: 3),
-      ),
-    );
-    
-    // Refresh the UI
-    if (mounted) {
-      setState(() {});
-    }
-    
-  } catch (e) {
-    print('[VOICE_CHAT][ERROR] Error rejecting participant: $e');
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Error rejecting participant: ${e.toString()}'),
-        backgroundColor: Colors.red,
-        duration: Duration(seconds: 3),
-      ),
-    );
-  }
-}
-
-
-void _showWaitingParticipants() async {
-  print('[VOICE_CHAT][DEBUG] _showWaitingParticipants method called in _VoiceChatViewState!');
-  print('[VOICE_CHAT][DEBUG] Room ID: ${widget.roomId}');
-  
-  // Show loading dialog first
-  showDialog(
-    context: context,
-    barrierDismissible: false,
-    builder: (context) => AlertDialog(
-      content: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CircularProgressIndicator(),
-          SizedBox(width: 16),
-          Text('Loading participants...'),
-        ],
-      ),
-    ),
-  );
-
-  try {
-    final cosmos = CosmosRestService();
-    
-    print('[VOICE_CHAT][DEBUG] Fetching room data using findOne method');
-    
-    // Use the updated CosmosRestService findOne method - partition key handled automatically
-    final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
-    
-    // Close loading dialog
-    Navigator.of(context).pop();
-    
-    if (roomDoc == null) {
-      print('[VOICE_CHAT][ERROR] Room not found: ${widget.roomId}');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Room not found'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      print('[REJECT][ERROR] Room document not found');
       return;
     }
     
-    final waitingParticipants = List<Map<String, dynamic>>.from(
-        roomDoc['waitingParticipants'] ?? []);
+    final waitingParticipants = List<Map<String, dynamic>>.from(roomDoc['waitingParticipants'] ?? []);
     
-    print('[VOICE_CHAT][DEBUG] Found ${waitingParticipants.length} waiting participants');
-    print('[VOICE_CHAT][DEBUG] Participants data: $waitingParticipants');
-
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text("Waiting Participants (${waitingParticipants.length})"),
-          content: Container(
-            width: double.maxFinite,
-            height: waitingParticipants.isEmpty ? 150 : 400,
-            child: waitingParticipants.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.people_outline, size: 48, color: Colors.grey),
-                        SizedBox(height: 8),
-                        Text('No participants waiting', style: TextStyle(color: Colors.grey)),
-                      ],
-                    ),
-                  )
-                : ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: waitingParticipants.length,
-                    itemBuilder: (context, index) {
-                      final participant = waitingParticipants[index];
-                      return Card(
-                        margin: EdgeInsets.symmetric(vertical: 4),
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: Colors.deepPurple,
-                            child: Text(
-                              participant['name']?.substring(0, 1).toUpperCase() ?? 'U',
-                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                          title: Text(
-                            participant['name'] ?? 'Unknown User',
-                            style: TextStyle(fontWeight: FontWeight.w500),
-                          ),
-                          subtitle: Text('Waiting for approval'),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                icon: Icon(Icons.check_circle, color: Colors.green),
-                                onPressed: () {
-                                  Navigator.of(context).pop();
-                                  _approveParticipant(participant);
-                                },
-                                tooltip: 'Approve',
-                              ),
-                              IconButton(
-                                icon: Icon(Icons.cancel, color: Colors.red),
-                                onPressed: () {
-                                  Navigator.of(context).pop();
-                                  _rejectParticipant(participant);
-                                },
-                                tooltip: 'Reject',
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-          actions: [
-            TextButton.icon(
-              onPressed: () async {
-                print('[VOICE_CHAT][DEBUG] Refresh button clicked!');
-                Navigator.of(context).pop();
-                _showWaitingParticipants(); // Refresh the dialog
-              },
-              icon: Icon(Icons.refresh, color: Colors.blue),
-              label: Text('Refresh', style: TextStyle(color: Colors.blue)),
-            ),
-            TextButton(
-              onPressed: () {
-                print('[VOICE_CHAT][DEBUG] Close button clicked!');
-                Navigator.of(context).pop();
-              },
-              child: Text("Close", style: TextStyle(color: Colors.grey)),
-            ),
-          ],
-        );
-      },
-    );
-  } catch (e) {
-    // Close loading dialog if still open
-    if (Navigator.canPop(context)) {
-      Navigator.of(context).pop();
+    // Remove from waiting participants (use 'uid' not 'userId')
+    waitingParticipants.removeWhere((p) => p['uid'] == participant['uid']);
+    
+    await cosmos.updateOne('voice_chat_rooms', widget.roomId, {
+      'waitingParticipants': waitingParticipants,
+      'updatedAt': DateTime.now().toUtc().toIso8601String(),
+    }, extraHeaders: headers);
+    
+    print('[REJECT][DEBUG] ✅ Participant rejected and removed from waiting list');
+    
+    if (mounted) {
+      setState(() {
+        _waitingParticipantsCount = waitingParticipants.length;
+      });
+      
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${participant['name']} rejected')),
+      );
     }
-    
-    print('[VOICE_CHAT][ERROR] Error fetching waiting participants: $e');
+  } catch (e) {
+    print('[REJECT][ERROR] Error rejecting participant: $e');
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error rejecting participant: $e')),
+      );
+    }
+  }
+}
+
+void _startGameTimer() {
+  _gameTimer?.cancel();
+  _gameTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+    if (!mounted) return;
+
+    setState(() {
+      if (isGameStarted) {
+        if (remainingGameSeconds > 0) {
+          remainingGameSeconds--;
+        } else if (remainingGameSeconds == 0) {
+          _endGame();
+        }
+
+        if (remainingRoundSeconds > 0) {
+          remainingRoundSeconds--;
+        } else if (remainingRoundSeconds == 0) {
+          _startLetterRotationTimer();
+        }
+      }
+    });
+  });
+}
+
+void _startLetterRotationTimer() {
+  _roundTimer?.cancel();
+  _roundTimer = Timer(const Duration(seconds: 1), () async {
+    try {
+      final callParticipants = widget.call.state.value.callParticipants;
+      final random = Random();
+      activeParticipantIndex = (activeParticipantIndex + 1) % callParticipants.length;
+      currentRandomLetter = alphabet[random.nextInt(alphabet.length)];
+
+      final cosmos = CosmosRestService();
+      
+      // Add partition key header
+      final headers = <String, String>{
+        'x-ms-documentdb-partitionkey': '["${widget.roomId}"]'
+      };
+      
+      await cosmos.updateOne('voice_chat_rooms', widget.roomId, {
+        'currentActiveUser': callParticipants[activeParticipantIndex].userId,
+        'currentLetter': currentRandomLetter,
+        'currentRoundStartTime': DateTime.now().toUtc().toIso8601String(),
+        'votedUsers': [],
+        'updatedAt': DateTime.now().toUtc().toIso8601String(),
+      }, extraHeaders: headers);
+
+      print('[GAME][DEBUG] Letter rotation completed - Active user: ${callParticipants[activeParticipantIndex].userId}, Letter: $currentRandomLetter');
+
+      setState(() {
+        activeUserId = callParticipants[activeParticipantIndex].userId;
+        remainingRoundSeconds = 40;
+        hasVoted = false;
+      });
+    } catch (e) {
+      print('[GAME][ERROR] Error in letter rotation: $e');
+    }
+  });
+}
+
+void _startGame() async {
+  if (!widget.isCreator) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Error loading participants: $e'),
-        backgroundColor: Colors.red,
+      const SnackBar(content: Text('Only the room creator can start the game')),
+    );
+    return;
+  }
+
+  try {
+    final callParticipants = widget.call.state.value.callParticipants;
+    if (callParticipants.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Need at least 2 participants to start the game')),
+      );
+      return;
+    }
+
+    print('[GAME][DEBUG] Starting game with ${callParticipants.length} participants');
+
+    final now = DateTime.now();
+    final endTime = now.add(const Duration(minutes: 5));
+
+    final random = Random();
+    activeParticipantIndex = random.nextInt(callParticipants.length);
+    final activeParticipant = callParticipants[activeParticipantIndex];
+    currentRandomLetter = alphabet[random.nextInt(alphabet.length)];
+
+    // Initialize player scores for all participants
+    Map<String, int> initialScores = {};
+    for (var participant in callParticipants) {
+      initialScores[participant.userId] = 0;
+    }
+
+    final cosmos = CosmosRestService();
+    
+    // Add partition key header
+    final headers = <String, String>{
+      'x-ms-documentdb-partitionkey': '["${widget.roomId}"]'
+    };
+    
+    await cosmos.updateOne('voice_chat_rooms', widget.roomId, {
+      'gameStarted': true,
+      'gameEndTime': endTime.toUtc().toIso8601String(),
+      'currentActiveUser': activeParticipant.userId,
+      'currentLetter': currentRandomLetter,
+      'currentRoundStartTime': now.toUtc().toIso8601String(),
+      'votedUsers': [],
+      'playerScores': initialScores,
+      'updatedAt': DateTime.now().toUtc().toIso8601String(),
+    }, extraHeaders: headers);
+
+    print('[GAME][DEBUG] ✅ Game started successfully - Active user: ${activeParticipant.userId}, Letter: $currentRandomLetter');
+
+    if (mounted) {
+      setState(() {
+        gameEndTime = endTime;
+        remainingGameSeconds = 5 * 60;
+        remainingRoundSeconds = 40;
+        isGameStarted = true;
+        activeUserId = activeParticipant.userId;
+        playerScores = initialScores;
+        hasVoted = false;
+      });
+    }
+
+    _startGameTimer();
+    _startLetterRotationTimer();
+  } catch (e) {
+    print('[GAME][ERROR] Error starting game: $e');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Error starting game: $e')),
+    );
+  }
+}
+
+void _endGame() async {
+  try {
+    print('[GAME][DEBUG] Ending game');
+    
+    final cosmos = CosmosRestService();
+    
+    // Add partition key header
+    final headers = <String, String>{
+      'x-ms-documentdb-partitionkey': '["${widget.roomId}"]'
+    };
+    
+    await cosmos.updateOne('voice_chat_rooms', widget.roomId, {
+      'gameStarted': false,
+      'gameEndTime': null,
+      'currentActiveUser': '',
+      'currentLetter': '',
+      'currentRoundStartTime': null,
+      'votedUsers': [],
+      'updatedAt': DateTime.now().toUtc().toIso8601String(),
+    }, extraHeaders: headers);
+
+    print('[GAME][DEBUG] ✅ Game ended successfully');
+
+    setState(() {
+      isGameStarted = false;
+      activeUserId = "";
+      currentRandomLetter = "";
+      remainingGameSeconds = 5 * 60;
+      remainingRoundSeconds = 40;
+      hasVoted = false;
+    });
+
+    _gameTimer?.cancel();
+    _roundTimer?.cancel();
+    
+    // Show final scores
+    _showFinalScores();
+  } catch (e) {
+    print('[GAME][ERROR] Error ending game: $e');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Error ending game: $e')),
+    );
+  }
+}
+
+void _showFinalScores() {
+  if (playerScores.isEmpty) return;
+  
+  // Sort players by score
+  var sortedScores = playerScores.entries.toList()
+    ..sort((a, b) => b.value.compareTo(a.value));
+  
+  showDialog(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('Game Over! 🎉'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Final Scores:', style: TextStyle(fontWeight: FontWeight.bold)),
+          SizedBox(height: 10),
+          ...sortedScores.asMap().entries.map((entry) {
+            int rank = entry.key + 1;
+            var scoreEntry = entry.value;
+            return ListTile(
+              leading: CircleAvatar(
+                backgroundColor: rank == 1 ? Color(0xFFFFD700) : Colors.grey,
+                child: Text('$rank'),
+              ),
+              title: Text(scoreEntry.key),
+              trailing: Text('${scoreEntry.value} pts'),
+            );
+          }).toList(),
+        ],
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('OK'),
+        ),
+      ],
+    ),
+  );
+}
+
+void _voteOnSinging(bool isCorrect) async {
+  if (hasVoted || activeUserId == currentUser?.uid) return;
+
+  try {
+    print('[VOTE][DEBUG] Voting: $isCorrect for user: $activeUserId');
+    
+    final cosmos = CosmosRestService();
+    
+    // Add partition key header
+    final headers = <String, String>{
+      'x-ms-documentdb-partitionkey': '["${widget.roomId}"]'
+    };
+    
+    final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId, extraHeaders: headers);
+
+    if (roomDoc == null) {
+      print('[VOTE][ERROR] Room document not found');
+      return;
+    }
+
+    final votedUsers = List<String>.from(roomDoc['votedUsers'] ?? []);
+    if (!votedUsers.contains(currentUser?.uid)) {
+      votedUsers.add(currentUser!.uid);
+
+      // Update local player scores
+      Map<String, dynamic> updatedScores = Map<String, dynamic>.from(roomDoc['playerScores'] ?? {});
+      
+      if (isCorrect) {
+        updatedScores[activeUserId] = (updatedScores[activeUserId] ?? 0) + 1;
+      }
+
+      await cosmos.updateOne('voice_chat_rooms', widget.roomId, {
+        'votedUsers': votedUsers,
+        'playerScores': updatedScores,
+        'updatedAt': DateTime.now().toUtc().toIso8601String(),
+      }, extraHeaders: headers);
+
+      print('[VOTE][DEBUG] ✅ Vote recorded successfully');
+
+      setState(() {
+        hasVoted = true;
+        playerScores = Map<String, int>.from(updatedScores);
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Vote recorded: ${isCorrect ? "Correct! ✅" : "Incorrect ❌"}')),
+      );
+    } else {
+      print('[VOTE][DEBUG] User has already voted');
+      setState(() {
+        hasVoted = true;
+      });
+    }
+  } catch (e) {
+    print('[VOTE][ERROR] Error voting: $e');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Error voting: $e')),
     );
   }
 }
 
 
-  Future<void> _toggleMicrophone() async {
+  void _toggleMicrophone() async {
     try {
-      // Determine the desired muted state
-      final desiredMuted = !isMicMuted;
-      final desiredEnabled = !desiredMuted;
-
-      debugPrint(
-          'Toggling microphone: desiredMuted=$desiredMuted, desiredEnabled=$desiredEnabled');
-
-      if (desiredEnabled) {
-        // Request permissions when enabling
-        debugPrint('Requesting audio permissions');
-        try {
-          await widget.call
-              .requestPermissions([stream_video.CallPermission.sendAudio]);
-          debugPrint('Audio permissions granted');
-        } catch (e) {
-          debugPrint('Error requesting permissions: $e');
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-                content: Text('Failed to request microphone permission')),
-          );
-          return;
-        }
-      }
-
-      // Set microphone state
-      debugPrint('Setting microphone enabled: $desiredEnabled');
-      await widget.call.setMicrophoneEnabled(enabled: desiredEnabled);
-      debugPrint(desiredEnabled ? 'Microphone enabled' : 'Microphone disabled');
-
-      // Update UI
+      await widget.call.setMicrophoneEnabled(enabled: !isMicMuted);
       setState(() {
-        isMicMuted = desiredMuted;
-        debugPrint('UI updated: isMicMuted=$isMicMuted');
+        isMicMuted = !isMicMuted;
       });
     } catch (e) {
       debugPrint('Error toggling microphone: $e');
@@ -2174,939 +1722,719 @@ void _showWaitingParticipants() async {
     }
   }
 
+  void _leaveRoom() async {
+    try {
+      await widget.call.leave();
+      final cosmos = CosmosRestService();
+      final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
+      if (roomDoc != null) {
+        final joinedParticipants = List<Map<String, dynamic>>.from(
+            roomDoc['joinedParticipants'] ?? []);
+        final updatedParticipants = joinedParticipants
+            .where((p) => p['uid'] != currentUser?.uid)
+            .toList();
+        await cosmos.updateOne('voice_chat_rooms', widget.roomId, {
+          'joinedParticipants': updatedParticipants,
+          'participantCount': updatedParticipants.length,
+        });
+      }
+    } catch (e) {
+      debugPrint('Error leaving room: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error leaving room: $e')),
+      );
+    }
+  }
+
+  Future<void> _refreshRoomData() async {
+    try {
+      final cosmos = CosmosRestService();
+      final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
+
+      if (roomDoc != null && mounted) {
+        setState(() {
+          isGameStarted = roomDoc['gameStarted'] ?? false;
+          currentRandomLetter = roomDoc['currentLetter'] ?? "";
+          activeUserId = roomDoc['currentActiveUser'] ?? "";
+          playerScores = Map<String, dynamic>.from(roomDoc['playerScores'] ?? {});
+          gameEndTime = roomDoc['gameEndTime'] != null
+              ? DateTime.parse(roomDoc['gameEndTime'])
+              : null;
+          final votedUsers = List<String>.from(roomDoc['votedUsers'] ?? []);
+          hasVoted = votedUsers.contains(currentUser?.uid);
+        });
+      }
+    } catch (e) {
+      debugPrint('[VOICE_CHAT][ERROR] Error refreshing room data: $e');
+    }
+  }
+
+  // Generate the deep link for the voice chat room
   String _generateRoomLink() {
     return 'https://websonix.world/antakshari?roomId=${widget.roomId}';
   }
 
-// Share the voice chat room link
+  // Share the voice chat room link
   Future<void> _shareLink() async {
     final link = _generateRoomLink();
     await Share.share(link);
   }
 
-  String _formatTime(int seconds) {
-    final minutes = seconds ~/ 60;
-    final remainingSeconds = seconds % 60;
-    return '$minutes:${remainingSeconds.toString().padLeft(2, '0')}';
-  }
-
-  // CUSTOM ROOM -  Basically one of the room in the available rooms
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF121212),
-      appBar: AppBar(
-        title: Text(
-          widget.roomName,
-          style: const TextStyle(
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.5,
-          ),
-        ),
-        backgroundColor: const Color(0xFF2A1B3D),
-        elevation: 0,
-        actions: [
-          if (widget.accessType == 'public' &&
-              widget.isCreator) // Show only to the host in public rooms
-            IconButton(
-              icon: const Icon(Icons.people), // People icon
-              tooltip: 'Show Participants',
-              onPressed: _showWaitingParticipants, // Show waiting participants
+  Widget _buildGameInfo() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.symmetric(horizontal: 20),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          Text(
+            'Time Left: ${(remainingGameSeconds ~/ 60)}:${(remainingGameSeconds % 60).toString().padLeft(2, '0')}',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
             ),
-          // Share button for all users
-          IconButton(
-            icon: const Icon(Icons.share),
-            tooltip: 'Share Room Link',
-            onPressed: _shareLink, // Share the room link
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Round Time: $remainingRoundSeconds seconds',
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 14,
+            ),
           ),
         ],
       ),
-      body: StreamBuilder<stream_video.CallState>(
-        stream: widget.call.state.asStream(),
-        builder: (context, snapshot) {
-          final callState = snapshot.data ?? widget.call.state.value;
-          final participants = callState.callParticipants;
+    );
+  }
 
-          return Column(
+  Widget _buildVotingUI() {
+    return Container(
+      margin: const EdgeInsets.only(top: 20),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          const Text(
+            "Did they sing with the correct letter?",
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Game status bar with timer - Redesigned with gradient
-              Container(
-                width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Color(0xFF2A1B3D), Color(0xFF3C2A5B)],
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
+              ElevatedButton.icon(
+                onPressed: () => _voteOnSinging(true),
+                icon: const Icon(Icons.check_circle_outline, color: Colors.green),
+                label: const Text(
+                  "Yes",
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
                   ),
-                  borderRadius: BorderRadius.only(
-                    bottomLeft: Radius.circular(24),
-                    bottomRight: Radius.circular(24),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Color(0x40000000),
-                      blurRadius: 10,
-                      offset: Offset(0, 4),
-                    ),
-                  ],
                 ),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          "Antakshari Room",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                        // Game timer with enhanced design
-                        if (isGameStarted)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: Colors.deepPurple.withOpacity(0.4),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color:
-                                    Colors.deepPurple.shade200.withOpacity(0.4),
-                                width: 1,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.timer_outlined,
-                                  color: Colors.white70,
-                                  size: 16,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  _formatTime(remainingGameSeconds),
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.green.withOpacity(0.2),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: Colors.green.withOpacity(0.3),
+                      width: MediaQuery.of(context).size.width * 0.8
                     ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        // Participant counter with icon
-                        FutureBuilder<Map<String, dynamic>?>(
-                          future: (() async {
-                            final cosmos = CosmosRestService();
-                            final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-                            final db = dotenv.env['COSMOSDB_DATABASE'];
-                            final collection =
-                                dotenv.env['COSMOSDB_VOICE_CHAT_COLLECTION'] ??
-                                    'voice_chat_rooms';
-                            final url =
-                                'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs/${widget.roomId}';
-                            final result = await cosmos.queryCosmos(
-                                url: url, method: 'GET');
-                            final doc =
-                                result['Document'] ?? result['document'];
-                            return doc == null
-                                ? null
-                                : Map<String, dynamic>.from(doc);
-                          })(),
-                          builder: (context, snapshot) {
-                            // Get the device screen width for responsive design
-                            final screenWidth =
-                                MediaQuery.of(context).size.width;
-                            final isSmallScreen = screenWidth < 600;
-                            if (snapshot.hasData && snapshot.data != null) {
-                              final data = snapshot.data;
-                              final participantCount =
-                                  data?['participantCount'] ?? 0;
-
-                              return Container(
-                                padding: EdgeInsets.symmetric(
-                                    horizontal: isSmallScreen ? 8 : 12,
-                                    vertical: isSmallScreen ? 4 : 6),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.1),
-                                  borderRadius: BorderRadius.circular(
-                                      isSmallScreen ? 12 : 16),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Icons.people_outline,
-                                      color: Colors.white70,
-                                      size: isSmallScreen ? 14 : 16,
-                                    ),
-                                    SizedBox(width: isSmallScreen ? 4 : 6),
-                                    Text(
-                                      "$participantCount participant${participantCount == 1 ? '' : 's'}",
-                                      style: TextStyle(
-                                        color: Colors.white70,
-                                        fontWeight: FontWeight.w500,
-                                        fontSize: isSmallScreen ? 12 : 14,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }
-
-                            return Container(
-                              padding: EdgeInsets.symmetric(
-                                  horizontal: isSmallScreen ? 8 : 12,
-                                  vertical: isSmallScreen ? 4 : 6),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(
-                                    isSmallScreen ? 12 : 16),
-                              ),
-                              child: Row(
-                                children: [
-                                  SizedBox(
-                                    width: isSmallScreen ? 14 : 16,
-                                    height: isSmallScreen ? 14 : 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: isSmallScreen ? 1.5 : 2,
-                                      color: Colors.white70,
-                                    ),
-                                  ),
-                                  SizedBox(width: isSmallScreen ? 6 : 8),
-                                  Text(
-                                    "Loading...",
-                                    style: TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: isSmallScreen ? 12 : 14,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                        // My score display with enhanced design
-                        if (isGameStarted)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: Colors.amber.withOpacity(0.2),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: Colors.amber.withOpacity(0.3),
-                                width: 1,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.emoji_events_outlined,
-                                  color: Colors.amber,
-                                  size: 16,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  "$myScore pts",
-                                  style: const TextStyle(
-                                    color: Colors.amber,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
+                  ),
                 ),
               ),
-
-              // Game controls for creator with enhanced button
-              if (widget.isCreator && !isGameStarted)
-                Padding(
-                  padding: const EdgeInsets.all(24.0),
-                  child: ElevatedButton.icon(
-                    onPressed: _startGame,
-                    icon: const Icon(Icons.play_arrow_rounded, size: 24),
-                    label: const Text(
-                      "Start Antakshari Game",
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.deepPurple,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 28, vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      elevation: 4,
-                      shadowColor: Colors.deepPurple.withOpacity(0.5),
-                    ),
+              const SizedBox(width: 16),
+              ElevatedButton.icon(
+                onPressed: () => _voteOnSinging(false),
+                icon: const Icon(Icons.cancel_outlined, color: Colors.red),
+                label: const Text(
+                  "No",
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-
-              // Current singer and letter indicator with enhanced card design
-              if (isGameStarted)
-                Container(
-                  margin: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF3C2A5B), Color(0xFF2A1B3D)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: Colors.deepPurple.shade300.withOpacity(0.3),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.red.withOpacity(0.2),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: Colors.red.withOpacity(0.3),
                       width: 1,
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF000000).withOpacity(0.2),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            // Current singer info
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Row(
-                                  children: [
-                                    Icon(
-                                      Icons.music_note,
-                                      color: Colors.white70,
-                                      size: 14,
-                                    ),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      "Current Singer",
-                                      style: TextStyle(color: Colors.white70),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  activeUserName.isEmpty
-                                      ? "Selecting..."
-                                      : activeUserName,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            // Letter indicator with enhanced design
-                            Column(
-                              children: [
-                                const Row(
-                                  children: [
-                                    Icon(
-                                      Icons.text_fields,
-                                      color: Colors.white70,
-                                      size: 14,
-                                    ),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      "Sing with",
-                                      style: TextStyle(color: Colors.white70),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      colors: [
-                                        Colors.deepPurple,
-                                        Color(0xFF6A3DE8)
-                                      ],
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                    ),
-                                    borderRadius: BorderRadius.circular(12),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color:
-                                            Colors.deepPurple.withOpacity(0.4),
-                                        blurRadius: 8,
-                                        offset: const Offset(0, 2),
-                                      ),
-                                    ],
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    currentRandomLetter,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 24,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            // Time left indicator
-                            Column(
-                              children: [
-                                const Row(
-                                  children: [
-                                    Icon(
-                                      Icons.timer,
-                                      color: Colors.white70,
-                                      size: 14,
-                                    ),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      "Time left",
-                                      style: TextStyle(color: Colors.white70),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 6),
-                                  decoration: BoxDecoration(
-                                    color: remainingRoundSeconds <= 10
-                                        ? Colors.red.withOpacity(0.2)
-                                        : Colors.white.withOpacity(0.1),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: remainingRoundSeconds <= 10
-                                          ? Colors.red.withOpacity(0.3)
-                                          : Colors.white.withOpacity(0.2),
-                                      width: 1,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    "$remainingRoundSeconds sec",
-                                    style: TextStyle(
-                                      color: remainingRoundSeconds <= 10
-                                          ? Colors.red.shade300
-                                          : Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 16,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 
-                        // Voting controls with enhanced buttons
-                        if (isGameStarted &&
-                            activeUserId.isNotEmpty &&
-                            currentUser != null &&
-                            activeUserId != currentUser!.uid &&
-                            !hasVoted)
-                          Container(
-                            margin: const EdgeInsets.only(top: 20),
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.05),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Column(
-                              children: [
-                                const Text(
-                                  "Did they sing with the correct letter?",
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    ElevatedButton.icon(
-                                      onPressed: () => _voteOnSinging(true),
-                                      icon: const Icon(
-                                          Icons.check_circle_outline,
-                                          color: Colors.green),
-                                      label: const Text(
-                                        "Yes",
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor:
-                                            Colors.green.withOpacity(0.2),
-                                        foregroundColor: Colors.white,
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 20, vertical: 12),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                          side: BorderSide(
-                                            color:
-                                                Colors.green.withOpacity(0.3),
-                                            width: 1,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 16),
-                                    ElevatedButton.icon(
-                                      onPressed: () => _voteOnSinging(false),
-                                      icon: const Icon(Icons.cancel_outlined,
-                                          color: Colors.red),
-                                      label: const Text(
-                                        "No",
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor:
-                                            Colors.red.withOpacity(0.2),
-                                        foregroundColor: Colors.white,
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 20, vertical: 12),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                          side: BorderSide(
-                                            color: Colors.red.withOpacity(0.3),
-                                            width: 1,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
+  Widget _buildScoreboard() {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            "Scoreboard",
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 12),
+          ...playerScores.entries.map((entry) {
+            final participant = widget.joinedParticipants.firstWhere(
+              (p) => p['uid'] == entry.key,
+              orElse: () => {'name': 'Unknown', 'uid': entry.key},
+            );
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    participant['name'],
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                  ),
+                  Text(
+                    '${entry.value} pts',
+                    style: const TextStyle(
+                      color: Colors.amber,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }).toList(),
+        ],
+      ),
+    );
+  }
 
-                        // If user has already voted - improved message
-                        if (isGameStarted && hasVoted)
-                          Container(
-                            margin: const EdgeInsets.only(top: 16),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.05),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.how_to_vote_outlined,
-                                  color: Colors.white70,
-                                  size: 18,
-                                ),
-                                SizedBox(width: 8),
-                                Text(
-                                  "Vote recorded! Waiting for next turn...",
-                                  style: TextStyle(
-                                    color: Colors.white70,
-                                    fontStyle: FontStyle.italic,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+  Widget _buildCurrentPlayerTurn() {
+    final callParticipants = widget.call.state.value.callParticipants;
+    final activeUser = callParticipants.firstWhere(
+      (p) => p.userId == activeUserId,
+      orElse: () => stream_video.CallParticipantState(
+        userId: activeUserId,
+        sessionId: 'default-session-id',
+        trackIdPrefix: 'default-track-',
+        name: activeUserName,
+        audioLevel: 0.0,
+        roles: ['user'],
+        custom: {},
+      ),
+    );
+    final isCurrentUser = activeUserId == currentUser?.uid;
 
-                        // If user is the current singer - highlighted message
-                        if (isGameStarted && activeUserId == currentUser?.uid)
-                          Container(
-                            margin: const EdgeInsets.only(top: 16),
-                            padding: const EdgeInsets.symmetric(
-                                vertical: 12, horizontal: 16),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  Colors.greenAccent.withOpacity(0.2),
-                                  Colors.green.withOpacity(0.1),
-                                ],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: Colors.greenAccent.withOpacity(0.3),
-                                width: 1,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(
-                                  Icons.music_note,
-                                  color: Colors.greenAccent,
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    "It's your turn! Sing a song starting with the letter '$currentRandomLetter'",
-                                    style: const TextStyle(
-                                      color: Colors.greenAccent,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                    textAlign: TextAlign.center,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
+    return Container(
+      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.symmetric(horizontal: 20),
+      decoration: BoxDecoration(
+        color: isCurrentUser ? Colors.green.withOpacity(0.2) : Colors.blue.withOpacity(0.2),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isCurrentUser ? Colors.green : Colors.blue,
+          width: 2,
+        ),
+      ),
+      child: Column(
+        children: [
+          Text(
+            isCurrentUser ? 'YOUR TURN!' : 'CURRENT SINGER',
+            style: TextStyle(
+              color: isCurrentUser ? Colors.green : Colors.blue,
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+              letterSpacing: 1.2,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            activeUser.name.isNotEmpty ? activeUser.name.split('@').first : 'Unknown',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Sing a song starting with',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 14,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            currentRandomLetter.toUpperCase(),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 48,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 2,
+            ),
+          ),
+          if (isCurrentUser) ...[
+            const SizedBox(height: 12),
+            const Text(
+              'Sing now! Others are waiting...',
+              style: TextStyle(
+                color: Colors.white70,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGameUI() {
+    if (!isGameStarted) {
+      return Center(
+        child: ElevatedButton(
+          onPressed: _startGame,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFFE817BB),
+            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(30),
+            ),
+          ),
+          child: const Text(
+            'Start Game',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      child: Column(
+        children: [
+          _buildGameInfo(),
+          const SizedBox(height: 20),
+          _buildCurrentPlayerTurn(),
+          const SizedBox(height: 20),
+          if (activeUserId != currentUser?.uid) _buildVotingUI(),
+          const SizedBox(height: 20),
+          _buildScoreboard(),
+          if (isGameStarted && hasVoted)
+            Container(
+              margin: const EdgeInsets.only(top: 16),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.05),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.how_to_vote_outlined,
+                    color: Colors.white70,
+                    size: 18,
+                  ),
+                  SizedBox(width: 8),
+                  Text(
+                    "Vote recorded! Waiting for next turn...",
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (isGameStarted && activeUserId == currentUser?.uid)
+            Container(
+              margin: const EdgeInsets.only(top: 16),
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Colors.greenAccent.withOpacity(0.2),
+                    Colors.green.withOpacity(0.1),
+                  ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: Colors.greenAccent.withOpacity(0.3),
+                  width: 1,
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.music_note,
+                    color: Colors.greenAccent,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      "It's your turn! Sing a song starting with the letter '$currentRandomLetter'",
+                      style: const TextStyle(
+                        color: Colors.greenAccent,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _callStateSubscription.cancel();
+    _roomStatePollingTimer?.cancel();
+    _gameTimer?.cancel();
+    _roundTimer?.cancel();
+    _leaveRoom();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final callParticipants = widget.call.state.value.callParticipants;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF121212),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF1E1E1E),
+        title: Text(
+          widget.roomName,
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+            letterSpacing: 0.5,
+          ),
+        ),
+        actions: [
+          Stack(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.people_outline),
+                onPressed: _showWaitingParticipants,
+                tooltip: 'View waiting participants',
+              ),
+              if (_waitingParticipantsCount > 0)
+                Positioned(
+                  right: 8,
+                  top: 8,
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: const BoxDecoration(
+                      color: Colors.red,
+                      shape: BoxShape.circle,
+                    ),
+                    constraints: const BoxConstraints(
+                      minWidth: 16,
+                      minHeight: 16,
+                    ),
+                    child: Text(
+                      _waitingParticipantsCount > 9 ? '9+' : '$_waitingParticipantsCount',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      textAlign: TextAlign.center,
                     ),
                   ),
                 ),
+            ],
+          ),
+          IconButton(
+            icon: const Icon(Icons.share),
+            onPressed: _shareLink,
+            tooltip: 'Share Room Link',
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: _buildGameUI(),
+          ),
+          Expanded(
+            child: callParticipants.isEmpty
+                ? Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.groups_outlined,
+                          color: Colors.white.withOpacity(0.4),
+                          size: 48,
+                        ),
+                        const SizedBox(height: 16),
+                        const Text(
+                          "No participants yet",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          "Waiting for others to join...",
+                          style: TextStyle(
+                            color: Colors.white.withOpacity(0.7),
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    itemCount: callParticipants.length,
+                    itemBuilder: (context, index) {
+                      final participant = callParticipants[index];
+                      final isLocalUser = participant.userId == currentUser?.uid;
+                      final isSpeaking = participant.audioLevel > 0.1;
+                      final isAudioEnabled = participant.audioLevel > 0.0;
+                      final isActiveSinger = participant.userId == activeUserId;
 
-              // Participants list with enhanced cards
-              Expanded(
-                child: participants.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.groups_outlined,
-                              color: Colors.white.withOpacity(0.4),
-                              size: 48,
-                            ),
-                            const SizedBox(height: 16),
-                            const Text(
-                              "No participants yet",
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              "Waiting for others to join...",
-                              style: TextStyle(
-                                color: Colors.white.withOpacity(0.7),
-                                fontSize: 14,
-                              ),
+                      int playerScore = 0;
+                      if (isGameStarted && playerScores.containsKey(participant.userId)) {
+                        playerScore = playerScores[participant.userId]!;
+                      }
+
+                      return Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: isActiveSinger
+                                ? [const Color(0xFF3C2A5B), const Color(0xFF4C3A6B)]
+                                : [const Color(0xFF2A1B3D), const Color(0xFF1F1630)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: isActiveSinger
+                                ? Colors.amber.withOpacity(0.7)
+                                : (isSpeaking
+                                    ? Colors.deepPurple.withOpacity(0.7)
+                                    : Colors.transparent),
+                            width: 2,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.15),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
                             ),
                           ],
                         ),
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        itemCount: participants.length,
-                        itemBuilder: (context, index) {
-                          final participant = participants[index];
-                          final isLocalUser =
-                              participant.userId == currentUser?.uid;
-                          final isSpeaking = participant.audioLevel > 0.1;
-                          final isAudioEnabled = participant.audioLevel > 0.0;
-                          final isActiveSinger =
-                              participant.userId == activeUserId;
-
-                          // Get player score if game is started
-                          int playerScore = 0;
-                          if (isGameStarted &&
-                              playerScores.containsKey(participant.userId)) {
-                            playerScore = playerScores[participant.userId];
-                          }
-
-                          return Container(
-                            margin: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 8),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: isActiveSinger
-                                    ? [
-                                        const Color(0xFF3C2A5B),
-                                        const Color(0xFF4C3A6B)
-                                      ]
-                                    : [
-                                        const Color(0xFF2A1B3D),
-                                        const Color(0xFF1F1630)
-                                      ],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: isActiveSinger
-                                    ? Colors.amber.withOpacity(0.7)
-                                    : (isSpeaking
-                                        ? Colors.deepPurple.withOpacity(0.7)
-                                        : Colors.transparent),
-                                width: 2,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color:
-                                      const Color(0xFF000000).withOpacity(0.15),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 4),
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                          leading: Stack(
+                            children: [
+                              Container(
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: (isActiveSinger ? Colors.amber : Colors.deepPurple)
+                                          .withOpacity(0.3),
+                                      spreadRadius: 1,
+                                      blurRadius: 6,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                            child: ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 20, vertical: 16),
-                              leading: Stack(
-                                children: [
-                                  Container(
+                                child: CircleAvatar(
+                                  backgroundColor: isActiveSinger
+                                      ? Colors.amber.withOpacity(0.8)
+                                      : Colors.deepPurple.withOpacity(0.8),
+                                  radius: 24,
+                                  child: ClipOval(
+                                    child: Image.asset(
+                                      'lib/assets/avatar${(widget.joinedParticipants.firstWhere(
+                                            (p) => p['uid'] == participant.userId,
+                                            orElse: () => {'avatarIndex': 0},
+                                          )['avatarIndex'] + 1)}.png',
+                                      fit: BoxFit.cover,
+                                      width: 48,
+                                      height: 48,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (isActiveSinger)
+                                Positioned(
+                                  top: 0,
+                                  right: 0,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(4),
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
+                                      color: Colors.red,
+                                      border: Border.all(
+                                        color: Colors.white,
+                                        width: 1.5,
+                                      ),
                                       boxShadow: [
                                         BoxShadow(
-                                          color: (isActiveSinger
-                                                  ? Colors.amber
-                                                  : Colors.deepPurple)
-                                              .withOpacity(0.3),
-                                          spreadRadius: 1,
-                                          blurRadius: 6,
+                                          color: Colors.black.withOpacity(0.2),
+                                          blurRadius: 4,
                                           offset: const Offset(0, 2),
                                         ),
                                       ],
                                     ),
-                                    child: CircleAvatar(
-                                      backgroundColor: isActiveSinger
-                                          ? Colors.amber.withOpacity(0.8)
-                                          : Colors.deepPurple.withOpacity(0.8),
-                                      radius: 24,
-                                      child: ClipOval(
-                                        child: Image.asset(
-                                          'lib/assets/avatar${(widget.joinedParticipants.firstWhere(
-                                                (p) =>
-                                                    p['uid'] ==
-                                                    participant.userId,
-                                                orElse: () =>
-                                                    {'avatarIndex': 0},
-                                              )['avatarIndex'] + 1)}.png',
-                                          fit: BoxFit.cover,
-                                          width: 48,
-                                          height: 48,
-                                        ),
+                                    child: Text(
+                                      currentRandomLetter,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
                                       ),
                                     ),
                                   ),
-                                  if (isActiveSinger)
-                                    Positioned(
-                                      top: 0,
-                                      right: 0,
-                                      child: Container(
-                                        padding: const EdgeInsets.all(4),
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: Colors.red,
-                                          border: Border.all(
-                                            color: Colors.white,
-                                            width: 1.5,
-                                          ),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color:
-                                                  Colors.black.withOpacity(0.2),
-                                              blurRadius: 4,
-                                              offset: const Offset(0, 2),
-                                            ),
-                                          ],
-                                        ),
-                                        child: Text(
-                                          currentRandomLetter,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 12,
-                                          ),
-                                        ),
+                                ),
+                              if (isSpeaking)
+                                Positioned(
+                                  bottom: 0,
+                                  right: 0,
+                                  child: Container(
+                                    width: 12,
+                                    height: 12,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: Colors.greenAccent,
+                                      border: Border.all(
+                                        color: Colors.white,
+                                        width: 1,
                                       ),
                                     ),
-                                  if (isSpeaking)
-                                    Positioned(
-                                      bottom: 0,
-                                      right: 0,
-                                      child: Container(
-                                        width: 12,
-                                        height: 12,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: Colors.greenAccent,
-                                          border: Border.all(
-                                            color: Colors.white,
-                                            width: 1,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                          title: Row(
+                            children: [
+                              Text(
+                                participant.name.isNotEmpty
+                                    ? participant.name
+                                    : "User ${participant.userId.substring(0, 4)}",
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
                               ),
-                              title: Row(
-                                children: [
-                                  Text(
-                                    participant.name.isNotEmpty
-                                        ? participant.name
-                                        : "User ${participant.userId.substring(0, 4)}",
-                                    style: const TextStyle(
+                              if (isLocalUser)
+                                Container(
+                                  margin: const EdgeInsets.only(left: 8),
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.deepPurple.withOpacity(0.5),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Text(
+                                    "You",
+                                    style: TextStyle(
                                       color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 16,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
-                                  if (isLocalUser)
-                                    Container(
-                                      margin: const EdgeInsets.only(left: 8),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color:
-                                            Colors.deepPurple.withOpacity(0.5),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: const Text(
-                                        "You",
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              subtitle: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                                ),
+                            ],
+                          ),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const SizedBox(height: 6),
+                              Row(
                                 children: [
-                                  const SizedBox(height: 6),
-                                  Row(
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 8, vertical: 4),
-                                        decoration: BoxDecoration(
-                                          color: isSpeaking
-                                              ? Colors.greenAccent
-                                                  .withOpacity(0.2)
-                                              : Colors.white.withOpacity(0.05),
-                                          borderRadius:
-                                              BorderRadius.circular(12),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: isSpeaking
+                                          ? Colors.greenAccent.withOpacity(0.2)
+                                          : Colors.white.withOpacity(0.05),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          isSpeaking ? Icons.graphic_eq : Icons.volume_mute,
+                                          color: isSpeaking ? Colors.greenAccent : Colors.white70,
+                                          size: 14,
                                         ),
-                                        child: Row(
-                                          children: [
-                                            Icon(
-                                              isSpeaking
-                                                  ? Icons.graphic_eq
-                                                  : Icons.volume_mute,
-                                              color: isSpeaking
-                                                  ? Colors.greenAccent
-                                                  : Colors.white70,
-                                              size: 14,
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              isSpeaking
-                                                  ? "Speaking"
-                                                  : "Silent",
-                                              style: TextStyle(
-                                                color: isSpeaking
-                                                    ? Colors.greenAccent
-                                                    : Colors.white70,
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      if (isGameStarted) ...[
-                                        const SizedBox(width: 12),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 8, vertical: 4),
-                                          decoration: BoxDecoration(
-                                            color:
-                                                Colors.amber.withOpacity(0.2),
-                                            borderRadius:
-                                                BorderRadius.circular(12),
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              const Icon(
-                                                Icons.emoji_events,
-                                                color: Colors.amber,
-                                                size: 14,
-                                              ),
-                                              const SizedBox(width: 4),
-                                              Text(
-                                                "$playerScore pts",
-                                                style: const TextStyle(
-                                                  color: Colors.amber,
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: 12,
-                                                ),
-                                              ),
-                                            ],
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          isSpeaking ? "Speaking" : "Silent",
+                                          style: TextStyle(
+                                            color: isSpeaking ? Colors.greenAccent : Colors.white70,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w500,
                                           ),
                                         ),
-                                      ]
-                                    ],
+                                      ],
+                                    ),
                                   ),
-                                  if (isActiveSinger)
+                                  if (isGameStarted)
                                     Container(
-                                      margin: const EdgeInsets.only(top: 8),
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8, vertical: 4),
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                       decoration: BoxDecoration(
                                         color: Colors.amber.withOpacity(0.2),
                                         borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(
-                                          color: Colors.amber.withOpacity(0.3),
-                                          width: 1,
-                                        ),
                                       ),
-                                      child: const Row(
-                                        mainAxisSize: MainAxisSize.min,
+                                      child: Row(
                                         children: [
-                                          Icon(
-                                            Icons.music_note,
+                                          const Icon(
+                                            Icons.emoji_events,
                                             color: Colors.amber,
                                             size: 14,
                                           ),
-                                          SizedBox(width: 4),
+                                          const SizedBox(width: 4),
                                           Text(
-                                            "Currently singing",
-                                            style: TextStyle(
+                                            "$playerScore pts",
+                                            style: const TextStyle(
                                               color: Colors.amber,
-                                              fontStyle: FontStyle.italic,
-                                              fontWeight: FontWeight.w500,
+                                              fontWeight: FontWeight.bold,
                                               fontSize: 12,
                                             ),
                                           ),
@@ -3115,127 +2443,155 @@ void _showWaitingParticipants() async {
                                     ),
                                 ],
                               ),
-                              trailing: Container(
-                                width: 40,
-                                height: 40,
-                                decoration: BoxDecoration(
-                                  color: isAudioEnabled
-                                      ? Colors.deepPurple.withOpacity(0.2)
-                                      : Colors.red.withOpacity(0.2),
-                                  shape: BoxShape.circle,
+                              if (isActiveSinger)
+                                Container(
+                                  margin: const EdgeInsets.only(top: 8),
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.amber.withOpacity(0.2),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: Colors.amber.withOpacity(0.3),
+                                      width: 1,
+                                    ),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.music_note,
+                                        color: Colors.amber,
+                                        size: 14,
+                                      ),
+                                      SizedBox(width: 4),
+                                      Text(
+                                        "Currently singing",
+                                        style: TextStyle(
+                                          color: Colors.amber,
+                                          fontStyle: FontStyle.italic,
+                                          fontWeight: FontWeight.w500,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                child: Icon(
-                                  isAudioEnabled ? Icons.mic : Icons.mic_off,
-                                  color: isAudioEnabled
-                                      ? Colors.white
-                                      : Colors.red.shade300,
-                                  size: 20,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-              ),
-
-              // Bottom call controls
-
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Color(0xFF2C1A4C), Color(0xFF1A0E2A)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    InkWell(
-                      onTap: _toggleMicrophone,
-                      borderRadius: BorderRadius.circular(50),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(14),
+                            ],
+                          ),
+                          trailing: Container(
+                            width: 40,
+                            height: 40,
                             decoration: BoxDecoration(
-                              color: isMicMuted ? Colors.red : Colors.green,
+                              color: isAudioEnabled
+                                  ? Colors.deepPurple.withOpacity(0.2)
+                                  : Colors.red.withOpacity(0.2),
                               shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.3),
-                                  blurRadius: 6,
-                                  spreadRadius: 2,
-                                ),
-                              ],
                             ),
                             child: Icon(
-                              isMicMuted ? Icons.mic_off : Icons.mic,
-                              color: Colors.white,
-                              size: 30,
+                              isAudioEnabled ? Icons.mic : Icons.mic_off,
+                              color: isAudioEnabled ? Colors.white : Colors.red.shade300,
+                              size: 20,
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            isMicMuted ? "Unmute" : "Mute",
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w500,
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF2C1A4C), Color(0xFF1A0E2A)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                InkWell(
+                  onTap: _toggleMicrophone,
+                  borderRadius: BorderRadius.circular(50),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: isMicMuted ? Colors.red : Colors.green,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.3),
+                              blurRadius: 6,
+                              spreadRadius: 2,
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
+                        child: Icon(
+                          isMicMuted ? Icons.mic_off : Icons.mic,
+                          color: Colors.white,
+                          size: 30,
+                        ),
                       ),
-                    ),
-                    InkWell(
-                      onTap: () {
-                        _leaveRoom();
-                        Navigator.of(context).pop();
-                      },
-                      borderRadius: BorderRadius.circular(50),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: Colors.redAccent,
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.3),
-                                  blurRadius: 6,
-                                  spreadRadius: 2,
-                                ),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.call_end,
-                              color: Colors.white,
-                              size: 30,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            "Leave",
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
+                      const SizedBox(height: 8),
+                      Text(
+                        isMicMuted ? "Unmute" : "Mute",
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              )
-            ],
-          );
-        },
+                InkWell(
+                  onTap: () {
+                    _leaveRoom();
+                    Navigator.of(context).pop();
+                  },
+                  borderRadius: BorderRadius.circular(50),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.redAccent,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.3),
+                              blurRadius: 6,
+                              spreadRadius: 2,
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.call_end,
+                          color: Colors.white,
+                          size: 30,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        "Leave",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

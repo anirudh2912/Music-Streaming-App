@@ -13,6 +13,9 @@ class SongAnnouncer {
   bool isAnnouncing = false;
   bool isInitialized = false;
   bool _wasPlaying = false;
+  
+  // Callback for when announcement is complete
+  final Function()? onAnnouncementComplete;
 
   final Map<String, String> songArtists = {
     'Millionaire': 'Yo Yo Honey Singh',
@@ -27,8 +30,10 @@ class SongAnnouncer {
     'Iluminati': 'Nimo'
   };
 
-  SongAnnouncer({MusicPlayerProvider? musicPlayerProvider}) 
-    : _musicPlayerProvider = musicPlayerProvider {
+  SongAnnouncer({
+    MusicPlayerProvider? musicPlayerProvider,
+    this.onAnnouncementComplete,
+  }) : _musicPlayerProvider = musicPlayerProvider {
     _initTts();
   }
 
@@ -58,10 +63,13 @@ class SongAnnouncer {
         ),
       );
 
-      // Pause music if it's playing
+      // Pause any currently playing music
       _wasPlaying = _musicPlayerProvider?.isPlaying ?? false;
       if (_wasPlaying) {
+        debugPrint('Pausing music for announcement');
         await _musicPlayerProvider?.pauseSong();
+        // Add a small delay to ensure the music has time to pause
+        await Future.delayed(const Duration(milliseconds: 300));
       }
 
       String artistName = songArtists[songName] ?? 'WebSoniX';
@@ -76,20 +84,18 @@ class SongAnnouncer {
         isAnnouncing = false;
         print("TTS announcement completed");
         
-        // Resume music if it was playing
-        if (_wasPlaying) {
-          _musicPlayerProvider?.resumeSong();
-        }
+        // Notify that announcement is complete
+        onAnnouncementComplete?.call();
+        
+        // Don't resume previous song here - let the calling code handle playback of new song
       });
 
       flutterTts.setErrorHandler((error) {
         print("TTS Error: $error");
         hasError = true;
         isAnnouncing = false;
-        // Still try to resume music if it was playing, even if TTS failed
-        if (_wasPlaying) {
-          _musicPlayerProvider?.resumeSong();
-        }
+        // Notify that announcement is complete even if it failed
+        onAnnouncementComplete?.call();
       });
 
       await flutterTts.speak(announcement);
@@ -104,10 +110,8 @@ class SongAnnouncer {
       if (timeoutCounter >= 300) {
         print("TTS announcement timed out");
         await flutterTts.stop();
-        // Ensure we resume music if it was playing
-        if (_wasPlaying) {
-          _musicPlayerProvider?.resumeSong();
-        }
+        // Notify that announcement is complete (timed out)
+        onAnnouncementComplete?.call();
       }
 
       isAnnouncing = false;
@@ -115,10 +119,8 @@ class SongAnnouncer {
     } catch (e) {
       print("TTS Error: $e");
       isAnnouncing = false;
-      // Ensure we resume music if it was playing, even on error
-      if (_wasPlaying) {
-        _musicPlayerProvider?.resumeSong();
-      }
+      // Notify that announcement is complete (error case)
+      onAnnouncementComplete?.call();
       return false;
     }
   }

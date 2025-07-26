@@ -27,6 +27,7 @@ class _SuperfanOrderConfirmationScreenState
     with SingleTickerProviderStateMixin {
   bool _showCongrats = false;
   bool _isProcessing = false;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   @override
   void initState() {
@@ -38,73 +39,172 @@ class _SuperfanOrderConfirmationScreenState
     });
   }
 
-  Future<void> _saveSuperFanRelationship() async {
-    setState(() {
-      _isProcessing = true;
-    });
+Future<void> _saveSuperFanRelationship() async {
+  setState(() {
+    _isProcessing = true;
+  });
 
+  try {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      throw Exception('User not logged in');
+    }
+
+    print('[SUPERFAN][DEBUG] Saving superfan relationship for user: ${user.uid}');
+    
+    final artistId = widget.artistData['id'] ?? widget.artistData['username'] ?? widget.artistId;
+    final artistUsername = widget.artistData['username'] ?? '';
+    
+    // Add partition key header for the user's document
+    final headers = <String, String>{
+      'x-ms-documentdb-partitionkey': '["${user.uid}"]'
+    };
+    
+    // Try to get existing superfan document
+    Map<String, dynamic>? existingDoc;
     try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) {
-        throw Exception('User not logged in');
-      }
-      final cosmos = CosmosRestService();
-      final userDocs = await cosmos.find('users', {'_id': user.uid});
-      if (userDocs.isNotEmpty) {
-        await cosmos.updateOne(
-          'users',
-          user.uid,
-          {
-            r'$addToSet': {'superfans': widget.artistData['id']},
-            r'$set': {'lastUpdated': DateTime.now().toIso8601String()}
-          },
+      existingDoc = await _cosmosService.findOne('superfans', user.uid, extraHeaders: headers);
+      print('[SUPERFAN][DEBUG] Document found: ${existingDoc != null}');
+    } catch (e) {
+      print('[SUPERFAN][DEBUG] Document not found (expected for new users): $e');
+      existingDoc = null;
+    }
+    
+    if (existingDoc != null && !existingDoc.containsKey('error') && !existingDoc.containsKey('code')) {
+      // EXISTING USER - UPDATE DOCUMENT
+      print('[SUPERFAN][DEBUG] 🔄 UPDATING existing superfan document for user: ${user.uid}');
+      
+      final currentArtistIds = List<String>.from(existingDoc['artistIds'] ?? []);
+      final currentArtistDetails = Map<String, dynamic>.from(existingDoc['artistDetails'] ?? {});
+      
+      // Add artist if not already present
+      if (!currentArtistIds.contains(artistId)) {
+        currentArtistIds.add(artistId);
+        currentArtistDetails[artistId] = {
+          'artistId': artistId?.toString() ?? '',
+          'artistUsername': artistUsername?.toString() ?? '',
+          'artistName': widget.artistName?.toString() ?? '',
+          'artistImage': widget.artistImage?.toString() ?? '',
+          'joinedAt': DateTime.now().toUtc().toIso8601String(),
+          'subscriptionType': 'premium',
+          'isActive': true,
+        };
+        
+        // Create clean update data without any system fields
+        final updateData = <String, dynamic>{
+          'artistIds': currentArtistIds,
+          'artistDetails': currentArtistDetails,
+          'lastUpdated': DateTime.now().toUtc().toIso8601String(),
+        };
+        
+        // Remove any potential error fields
+        updateData.removeWhere((key, value) => 
+          key.startsWith('_') || 
+          key == 'error' || 
+          key == 'code' || 
+          key == 'message' ||
+          value == null
         );
+        
+        await _cosmosService.updateOne('superfans', user.uid, updateData, extraHeaders: headers);
+        
+        print('[SUPERFAN][DEBUG] ✅ Successfully UPDATED existing document - added artist: $artistId');
       } else {
-        await cosmos.insertOne('users', {
-          '_id': user.uid,
-          'superfans': [widget.artistData['id']],
-          'createdAt': DateTime.now().toIso8601String(),
-          'lastUpdated': DateTime.now().toIso8601String(),
-        });
+        print('[SUPERFAN][DEBUG] ⚠️ User is already a superfan of artist: $artistId');
       }
-      if (mounted) {
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(
-            builder: (context) => ArtistDetails(
-              artistName: widget.artistName,
-              artistImage: widget.artistImage,
-              artistData: widget.artistData,
-            ),
+    } else {
+      // NEW USER - CREATE NEW DOCUMENT
+      print('[SUPERFAN][DEBUG] 🆕 CREATING new superfan document for first-time user: ${user.uid}');
+      
+      // Clean document structure without any system or error fields
+      final superfanData = <String, dynamic>{
+        'id': user.uid.toString(),
+        'userId': user.uid.toString(),
+        'userEmail': (user.email ?? '').toString(),
+        'userName': (user.displayName ?? 'Anonymous').toString(),
+        'artistIds': [artistId?.toString() ?? ''],
+        'artistDetails': <String, dynamic>{
+          (artistId?.toString() ?? ''): <String, dynamic>{
+            'artistId': artistId?.toString() ?? '',
+            'artistUsername': artistUsername?.toString() ?? '',
+            'artistName': widget.artistName?.toString() ?? '',
+            'artistImage': widget.artistImage?.toString() ?? '',
+            'joinedAt': DateTime.now().toUtc().toIso8601String(),
+            'subscriptionType': 'premium',
+            'isActive': true,
+          }
+        },
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
+        'lastUpdated': DateTime.now().toUtc().toIso8601String(),
+      };
+
+      // Remove any null or empty values and system fields
+      superfanData.removeWhere((key, value) => 
+        value == null || 
+        value == '' ||
+        key.startsWith('_') ||
+        key == 'error' ||
+        key == 'code' ||
+        key == 'message'
+      );
+      
+      await _cosmosService.insertOne('superfans', superfanData, extraHeaders: headers);
+      
+      print('[SUPERFAN][DEBUG] ✅ Successfully CREATED new document for first-time superfan');
+    }
+
+    print('[SUPERFAN][DEBUG] ✅ Superfan relationship saved successfully');
+
+    if (mounted) {
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          builder: (context) => ArtistDetails(
+            artistName: widget.artistName,
+            artistImage: widget.artistImage,
+            artistData: widget.artistData,
           ),
-          (route) => false,
-        );
-        Future.delayed(const Duration(milliseconds: 500), () {
+        ),
+        (route) => false,
+      );
+      
+      Future.delayed(const Duration(milliseconds: 500), () {
+        if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Enjoy the superfans community'),
+              content: Text('🎉 Welcome to ${widget.artistName}\'s superfan community!'),
               backgroundColor: Colors.purple,
+              duration: Duration(seconds: 3),
             ),
           );
-        });
-      }
-    } catch (e) {
-      print('Error saving SuperFan relationship: $e');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isProcessing = false;
-        });
-      }
+        }
+      });
+    }
+  } catch (e) {
+    print('[SUPERFAN][ERROR] Error saving SuperFan relationship: $e');
+    print('[SUPERFAN][ERROR] Full error details: ${e.toString()}');
+    
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error becoming superfan: Please try again'),
+          backgroundColor: Colors.red,
+          duration: Duration(seconds: 4),
+        ),
+      );
+      
+      setState(() {
+        _isProcessing = false;
+      });
+      return;
+    }
+  } finally {
+    if (mounted) {
+      setState(() {
+        _isProcessing = false;
+      });
     }
   }
+}
 
   @override
   Widget build(BuildContext context) {

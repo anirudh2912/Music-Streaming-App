@@ -11,36 +11,13 @@ class UpcomingTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<List<Map<String, dynamic>>>(
-      future: (() async {
-        final cosmos = CosmosRestService();
-        final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-        final db = dotenv.env['COSMOSDB_DATABASE'];
-        final collection =
-            dotenv.env['COSMOSDB_LIVE_ROOMS_COLLECTION'] ?? 'live_rooms';
-        final url =
-            'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
-        final now =
-            DateTime.now().subtract(Duration(minutes: 1)).toIso8601String();
-        final body = {
-          "query":
-              "SELECT * FROM c WHERE c.isLive = false AND c.scheduledFor > @now",
-          "parameters": [
-            {"name": "@now", "value": now}
-          ]
-        };
-        final result =
-            await cosmos.queryCosmos(url: url, method: 'POST', body: body);
-        final lives =
-            (result['Documents'] ?? result['documents'] ?? []) as List;
-        lives.sort((a, b) => (DateTime.parse(a['scheduledFor']))
-            .compareTo(DateTime.parse(b['scheduledFor'])));
-        return lives.cast<Map<String, dynamic>>();
-      })(),
+      future: _fetchUpcomingLives(),
       builder: (context, snapshot) {
         String? liveId;
         if (snapshot.hasData && snapshot.data!.isNotEmpty) {
-          liveId = snapshot.data!.first['_id'].toString();
+          liveId = snapshot.data!.first['id']?.toString();
         }
+        
         return SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Column(
@@ -60,8 +37,7 @@ class UpcomingTab extends StatelessWidget {
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 2),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                           decoration: BoxDecoration(
                             color: Colors.red,
                             borderRadius: BorderRadius.circular(6),
@@ -87,6 +63,7 @@ class UpcomingTab extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 18),
+              
               // Artist Info
               const Text('35 min ago',
                   style: TextStyle(color: Colors.black54, fontSize: 13)),
@@ -95,8 +72,7 @@ class UpcomingTab extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text('Artist Name',
-                      style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
                   const SizedBox(height: 10),
                   Row(
                     children: [
@@ -106,8 +82,7 @@ class UpcomingTab extends StatelessWidget {
                             if (liveId != null) {
                               Navigator.of(context).push(
                                 MaterialPageRoute(
-                                  builder: (context) =>
-                                      WaitingScreen(liveId: liveId!),
+                                  builder: (context) => WaitingScreen(liveId: liveId!),
                                 ),
                               );
                             } else {
@@ -166,13 +141,13 @@ class UpcomingTab extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 18),
+              
               // Top Question (Upcoming Live Q/A)
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text('Upcoming Live Q/A',
-                      style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
                   GestureDetector(
                     onTap: () {
                       if (liveId != null) {
@@ -189,43 +164,20 @@ class UpcomingTab extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               FutureBuilder<List<Map<String, dynamic>>>(
-                future: (() async {
-                  final cosmos = CosmosRestService();
-                  final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-                  final db = dotenv.env['COSMOSDB_DATABASE'];
-                  final collection =
-                      dotenv.env['COSMOSDB_UPCOMING_QA_COLLECTION'] ??
-                          'upcoming_live_qa_questions';
-                  final url =
-                      'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
-                  final body = {
-                    "query": "SELECT * FROM c WHERE c.liveId = @liveId",
-                    "parameters": [
-                      {"name": "@liveId", "value": liveId ?? 'default'}
-                    ]
-                  };
-                  final result = await cosmos.queryCosmos(
-                      url: url, method: 'POST', body: body);
-                  final questions = (result['Documents'] ??
-                      result['documents'] ??
-                      []) as List;
-                  questions.sort((a, b) => (DateTime.parse(a['timestamp']))
-                      .compareTo(DateTime.parse(b['timestamp'])));
-                  return questions.cast<Map<String, dynamic>>();
-                })(),
+                future: _fetchQuestionsForLive(liveId ?? 'default'),
                 builder: (context, snapshot) {
                   if (!snapshot.hasData)
                     return const Center(child: CircularProgressIndicator());
                   final questions = snapshot.data!;
                   if (questions.isEmpty) return const Text('No questions yet.');
+                  
                   // Sort by likes
                   questions.sort((a, b) {
-                    final aLikes =
-                        (a['likes'] as Map<String, dynamic>?)?.length ?? 0;
-                    final bLikes =
-                        (b['likes'] as Map<String, dynamic>?)?.length ?? 0;
+                    final aLikes = (a['likes'] as Map<String, dynamic>?)?.length ?? 0;
+                    final bLikes = (b['likes'] as Map<String, dynamic>?)?.length ?? 0;
                     return bLikes.compareTo(aLikes);
                   });
+                  
                   // Only show top 2
                   final topQuestions = questions.take(2).toList();
                   return Column(
@@ -236,36 +188,10 @@ class UpcomingTab extends StatelessWidget {
                 },
               ),
               const SizedBox(height: 18),
+              
               // Show Cards (dynamic from CosmosDB)
               FutureBuilder<List<Map<String, dynamic>>>(
-                future: (() async {
-                  final cosmos = CosmosRestService();
-                  final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-                  final db = dotenv.env['COSMOSDB_DATABASE'];
-                  final collection =
-                      dotenv.env['COSMOSDB_LIVE_ROOMS_COLLECTION'] ??
-                          'live_rooms';
-                  final url =
-                      'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
-                  final now = DateTime.now()
-                      .subtract(Duration(minutes: 1))
-                      .toIso8601String();
-                  final body = {
-                    "query":
-                        "SELECT * FROM c WHERE c.isLive = false AND c.scheduledFor > @now",
-                    "parameters": [
-                      {"name": "@now", "value": now}
-                    ]
-                  };
-                  final result = await cosmos.queryCosmos(
-                      url: url, method: 'POST', body: body);
-                  final lives = (result['Documents'] ??
-                      result['documents'] ??
-                      []) as List;
-                  lives.sort((a, b) => (DateTime.parse(a['scheduledFor']))
-                      .compareTo(DateTime.parse(b['scheduledFor'])));
-                  return lives.cast<Map<String, dynamic>>();
-                })(),
+                future: _fetchUpcomingLives(),
                 builder: (context, snapshot) {
                   if (!snapshot.hasData)
                     return const Center(child: CircularProgressIndicator());
@@ -284,12 +210,79 @@ class UpcomingTab extends StatelessWidget {
       },
     );
   }
+
+  // Helper method to fetch upcoming lives
+  Future<List<Map<String, dynamic>>> _fetchUpcomingLives() async {
+    try {
+      print('[UPCOMING][DEBUG] Fetching upcoming lives');
+      
+      final cosmos = CosmosRestService();
+      final allLives = await cosmos.find('live_rooms');
+      
+      final now = DateTime.now().subtract(Duration(minutes: 1));
+      
+      // Filter and sort upcoming lives
+      final upcomingLives = allLives.where((live) {
+        final isLive = live['isLive'] == true;
+        final scheduledForString = live['scheduledFor']?.toString();
+        
+        if (scheduledForString == null) return false;
+        
+        try {
+          final scheduledFor = DateTime.parse(scheduledForString);
+          return !isLive && scheduledFor.isAfter(now);
+        } catch (e) {
+          return false;
+        }
+      }).toList();
+      
+      // Sort by scheduled time
+      upcomingLives.sort((a, b) {
+        final aTime = DateTime.parse(a['scheduledFor']);
+        final bTime = DateTime.parse(b['scheduledFor']);
+        return aTime.compareTo(bTime);
+      });
+      
+      print('[UPCOMING][DEBUG] Found ${upcomingLives.length} upcoming lives');
+      return upcomingLives;
+    } catch (e) {
+      print('[UPCOMING][ERROR] Error fetching upcoming lives: $e');
+      return [];
+    }
+  }
+
+  // Helper method to fetch questions for a live
+  Future<List<Map<String, dynamic>>> _fetchQuestionsForLive(String liveId) async {
+    try {
+      print('[UPCOMING][DEBUG] Fetching questions for live: $liveId');
+      
+      final cosmos = CosmosRestService();
+      final allQuestions = await cosmos.find('upcoming_live_qa_questions');
+      
+      // Filter questions by liveId
+      final liveQuestions = allQuestions.where((q) => q['liveId'] == liveId).toList();
+      
+      // Sort by timestamp
+      liveQuestions.sort((a, b) {
+        final aTime = DateTime.tryParse(a['timestamp'] ?? '') ?? DateTime(1970);
+        final bTime = DateTime.tryParse(b['timestamp'] ?? '') ?? DateTime(1970);
+        return aTime.compareTo(bTime);
+      });
+      
+      print('[UPCOMING][DEBUG] Found ${liveQuestions.length} questions for live $liveId');
+      return liveQuestions;
+    } catch (e) {
+      print('[UPCOMING][ERROR] Error fetching questions: $e');
+      return [];
+    }
+  }
 }
 
 class _TimeColumn extends StatelessWidget {
   final String label;
   final String value;
   const _TimeColumn({required this.label, required this.value});
+  
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -311,61 +304,21 @@ class _TimeColumn extends StatelessWidget {
   }
 }
 
-class _QuestionItem extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const CircleAvatar(radius: 22, backgroundColor: Colors.grey),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  "What's your approach to designing for accessibility?",
-                  style: const TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w500),
-                  maxLines: null,
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Text('2hr ago',
-                        style: TextStyle(color: Colors.black38, fontSize: 13)),
-                    const Spacer(),
-                    Row(
-                      children: const [
-                        Icon(Icons.favorite, color: Colors.black26, size: 14),
-                        SizedBox(width: 2),
-                        Text('480 likes',
-                            style:
-                                TextStyle(color: Colors.black38, fontSize: 13)),
-                      ],
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class ScheduledLiveCard extends StatelessWidget {
   final Map<String, dynamic> live;
   const ScheduledLiveCard({required this.live});
 
   @override
   Widget build(BuildContext context) {
-    final scheduledFor = (live['scheduledFor'] as DateTime);
+    final scheduledForString = live['scheduledFor']?.toString();
+    if (scheduledForString == null) {
+      return SizedBox.shrink();
+    }
+    
+    final scheduledFor = DateTime.parse(scheduledForString);
     final now = DateTime.now();
     final diff = scheduledFor.difference(now);
+    
     String timeLabel;
     if (diff.inDays > 0) {
       timeLabel = "${diff.inDays} days later";
@@ -376,9 +329,11 @@ class ScheduledLiveCard extends StatelessWidget {
     } else {
       timeLabel = "Starting soon";
     }
+    
     final artistName = live['hostName'] ?? 'Artist';
     final eventTitle = live['title'] ?? 'Live Show';
-    final liveId = live['_id'];
+    final liveId = live['id']?.toString() ?? live['_id']?.toString() ?? '';
+    
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(12),
@@ -404,48 +359,40 @@ class ScheduledLiveCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(timeLabel,
-                    style:
-                        const TextStyle(color: Colors.black54, fontSize: 15)),
+                    style: const TextStyle(color: Colors.black54, fontSize: 15)),
                 const SizedBox(height: 4),
                 Text(artistName,
                     style: const TextStyle(
                         fontWeight: FontWeight.bold, fontSize: 18)),
                 const SizedBox(height: 4),
                 Text(eventTitle,
-                    style:
-                        const TextStyle(color: Colors.black54, fontSize: 15)),
+                    style: const TextStyle(color: Colors.black54, fontSize: 15)),
                 const SizedBox(height: 12),
                 Row(
                   children: [
                     Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 0, vertical: 0),
-                        alignment: Alignment.centerLeft,
-                        child: ElevatedButton(
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (context) =>
-                                    WaitingScreen(liveId: liveId),
-                              ),
-                            );
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.grey[700],
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(24),
+                      child: ElevatedButton(
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (context) => WaitingScreen(liveId: liveId),
                             ),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 28, vertical: 8),
-                            elevation: 0,
+                          );
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.grey[700],
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(24),
                           ),
-                          child: const Text('Join',
-                              style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16)),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 28, vertical: 8),
+                          elevation: 0,
                         ),
+                        child: const Text('Join',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16)),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -522,55 +469,7 @@ void showAddArtistCardQuestionDialog(BuildContext context, String liveId) {
             onPressed: () async {
               final user = FirebaseAuth.instance.currentUser;
               if (user != null && controller.text.trim().isNotEmpty) {
-                final cosmos = CosmosRestService();
-                final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-                final db = dotenv.env['COSMOSDB_DATABASE'];
-                final collection =
-                    dotenv.env['COSMOSDB_UPCOMING_QA_COLLECTION'] ??
-                        'upcoming_live_qa_questions';
-                final url =
-                    'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
-                final body = {
-                  "query": "SELECT * FROM c WHERE c.liveId = @liveId",
-                  "parameters": [
-                    {"name": "@liveId", "value": liveId}
-                  ]
-                };
-                final result = await cosmos.queryCosmos(
-                    url: url, method: 'POST', body: body);
-                final existingQuestions =
-                    (result['Documents'] ?? result['documents'] ?? []) as List;
-                final existingQuestion = existingQuestions.firstWhere(
-                    (q) =>
-                        (q['text'] as String).trim() == controller.text.trim(),
-                    orElse: () => null);
-
-                if (existingQuestion == null) {
-                  final newQuestion = {
-                  'text': controller.text.trim(),
-                  'userId': user.uid,
-                  'userName': user.displayName ?? 'User',
-                    'timestamp': DateTime.now().toIso8601String(),
-                  'likes': {},
-                  'liveId': liveId,
-                  };
-                  final insertUrl =
-                      'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
-                  final insertBody = {
-                    "query":
-                        "INSERT INTO c (text, userId, userName, timestamp, likes, liveId) VALUES (@text, @userId, @userName, @timestamp, @likes, @liveId)",
-                    "parameters": [
-                      {"name": "@text", "value": newQuestion['text']},
-                      {"name": "@userId", "value": newQuestion['userId']},
-                      {"name": "@userName", "value": newQuestion['userName']},
-                      {"name": "@timestamp", "value": newQuestion['timestamp']},
-                      {"name": "@likes", "value": newQuestion['likes']},
-                      {"name": "@liveId", "value": newQuestion['liveId']}
-                    ]
-                  };
-                  await cosmos.queryCosmos(
-                      url: insertUrl, method: 'POST', body: insertBody);
-                }
+                await _addQuestion(liveId, controller.text.trim(), user);
               }
               Navigator.pop(context);
             },
@@ -582,6 +481,48 @@ void showAddArtistCardQuestionDialog(BuildContext context, String liveId) {
   );
 }
 
+Future<void> _addQuestion(String liveId, String questionText, User user) async {
+  try {
+    print('[QUESTION][DEBUG] Adding question for live: $liveId');
+    
+    final cosmos = CosmosRestService();
+    
+    // Check if question already exists
+    final existingQuestions = await cosmos.find('upcoming_live_qa_questions');
+    final duplicateQuestion = existingQuestions.any((q) =>
+        q['text']?.toString().trim().toLowerCase() == questionText.toLowerCase() &&
+        q['liveId'] == liveId);
+    
+    if (duplicateQuestion) {
+      print('[QUESTION][DEBUG] Question already exists, skipping');
+      return;
+    }
+    
+    final questionId = '${user.uid}_${liveId}_${DateTime.now().millisecondsSinceEpoch}';
+    
+    final newQuestion = {
+      'id': questionId,
+      'text': questionText,
+      'userId': user.uid,
+      'userName': user.displayName ?? 'User',
+      'timestamp': DateTime.now().toIso8601String(),
+      'likes': <String, dynamic>{},
+      'liveId': liveId,
+    };
+    
+    // Add partition key header
+    final headers = <String, String>{
+      'x-ms-documentdb-partitionkey': '["$questionId"]'
+    };
+    
+    await cosmos.insertOne('upcoming_live_qa_questions', newQuestion, extraHeaders: headers);
+    
+    print('[QUESTION][DEBUG] ✅ Question added successfully');
+  } catch (e) {
+    print('[QUESTION][ERROR] Error adding question: $e');
+  }
+}
+
 void showAllArtistCardQuestionsDialog(BuildContext context, String liveId) {
   showDialog(
     context: context,
@@ -589,9 +530,9 @@ void showAllArtistCardQuestionsDialog(BuildContext context, String liveId) {
       return Dialog(
         child: Container(
           width: double.maxFinite,
+          height: MediaQuery.of(context).size.height * 0.7,
           padding: const EdgeInsets.all(16),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text('All Questions',
@@ -599,137 +540,19 @@ void showAllArtistCardQuestionsDialog(BuildContext context, String liveId) {
               const SizedBox(height: 12),
               Expanded(
                 child: FutureBuilder<List<Map<String, dynamic>>>(
-                  future: (() async {
-                    final cosmos = CosmosRestService();
-                    final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-                    final db = dotenv.env['COSMOSDB_DATABASE'];
-                    final collection =
-                        dotenv.env['COSMOSDB_UPCOMING_QA_COLLECTION'] ??
-                            'upcoming_live_qa_questions';
-                    final url =
-                        'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
-                    final body = {
-                      "query": "SELECT * FROM c WHERE c.liveId = @liveId",
-                      "parameters": [
-                        {"name": "@liveId", "value": liveId}
-                      ]
-                    };
-                    final result = await cosmos.queryCosmos(
-                        url: url, method: 'POST', body: body);
-                    final questions = (result['Documents'] ??
-                        result['documents'] ??
-                        []) as List;
-                    questions.sort((a, b) => (DateTime.parse(a['timestamp']))
-                        .compareTo(DateTime.parse(b['timestamp'])));
-                    return questions.cast<Map<String, dynamic>>();
-                  })(),
+                  future: _fetchAndSortQuestions(liveId),
                   builder: (context, snapshot) {
                     if (!snapshot.hasData)
                       return const Center(child: CircularProgressIndicator());
                     final questions = snapshot.data!;
                     if (questions.isEmpty)
                       return const Text('No questions yet.');
-                    questions.sort((a, b) {
-                      final aLikes =
-                          (a['likes'] as Map<String, dynamic>?)?.length ?? 0;
-                      final bLikes =
-                          (b['likes'] as Map<String, dynamic>?)?.length ?? 0;
-                      return bLikes.compareTo(aLikes);
-                    });
+                    
                     return ListView.builder(
-                      shrinkWrap: true,
                       itemCount: questions.length,
                       itemBuilder: (context, index) {
                         final question = questions[index];
-                        final user = FirebaseAuth.instance.currentUser;
-                        final likes =
-                            Map<String, dynamic>.from(question['likes'] ?? {});
-                        final hasLiked =
-                            user != null && likes.containsKey(user.uid);
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const CircleAvatar(
-                              radius: 18, backgroundColor: Colors.grey),
-                          title: Text(question['text'] ?? '',
-                              style: const TextStyle(
-                                  fontSize: 15, fontWeight: FontWeight.w500)),
-                          subtitle: Text(
-                              '${question['userName'] ?? ''} • ${formatTime(question['timestamp'])}'),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              GestureDetector(
-                                onTap: user == null
-                                    ? null
-                                    : () async {
-                                        final cosmos = CosmosRestService();
-                                        final baseUrl =
-                                            dotenv.env['COSMOSDB_BASE_URL'];
-                                        final db =
-                                            dotenv.env['COSMOSDB_DATABASE'];
-                                        final collection = dotenv.env[
-                                                'COSMOSDB_UPCOMING_QA_COLLECTION'] ??
-                                            'upcoming_live_qa_questions';
-                                        final url =
-                                            'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
-                                        final body = {
-                                          "query":
-                                              "SELECT * FROM c WHERE c.liveId = @liveId",
-                                          "parameters": [
-                                            {"name": "@liveId", "value": liveId}
-                                          ]
-                                        };
-                                        final result = await cosmos.queryCosmos(
-                                            url: url,
-                                            method: 'POST',
-                                            body: body);
-                                        final existingQuestions =
-                                            (result['Documents'] ??
-                                                result['documents'] ??
-                                                []) as List;
-                                        final existingQuestion =
-                                            existingQuestions.firstWhere(
-                                                (q) =>
-                                                    (q['text'] as String)
-                                                            .trim() ==
-                                                        question['text'] &&
-                                                    (q['userId'] as String) ==
-                                                        user.uid,
-                                                orElse: () => null);
-
-                                        if (existingQuestion != null) {
-                                          likes.remove(user.uid);
-                                        } else {
-                                          likes[user.uid] = true;
-                                        }
-                                        final updateUrl =
-                                            'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
-                                        final updateBody = {
-                                          "query":
-                                              "UPDATE c SET likes = @likes WHERE _id = @id",
-                                          "parameters": [
-                                            {"name": "@likes", "value": likes},
-                                            {
-                                              "name": "@id",
-                                              "value": question['_id']
-                                            }
-                                          ]
-                                        };
-                                        await cosmos.queryCosmos(
-                                            url: updateUrl,
-                                            method: 'POST',
-                                            body: updateBody);
-                                      },
-                                child: Icon(Icons.favorite,
-                                    color: hasLiked ? Colors.pink : Colors.grey,
-                                    size: 20),
-                              ),
-                              const SizedBox(width: 4),
-                              Text('${likes.length}',
-                                  style: const TextStyle(fontSize: 14)),
-                            ],
-                          ),
-                        );
+                        return QuestionListTile(question: question, liveId: liveId);
                       },
                     );
                   },
@@ -743,161 +566,254 @@ void showAllArtistCardQuestionsDialog(BuildContext context, String liveId) {
   );
 }
 
-class UpcomingQuestionTile extends StatelessWidget {
-  final Map<String, dynamic> question;
-  const UpcomingQuestionTile({required this.question});
+Future<List<Map<String, dynamic>>> _fetchAndSortQuestions(String liveId) async {
+  try {
+    final cosmos = CosmosRestService();
+    final allQuestions = await cosmos.find('upcoming_live_qa_questions');
+    
+    // Filter by liveId
+    final liveQuestions = allQuestions.where((q) => q['liveId'] == liveId).toList();
+    
+    // Sort by likes (most liked first)
+    liveQuestions.sort((a, b) {
+      final aLikes = (a['likes'] as Map<String, dynamic>?)?.length ?? 0;
+      final bLikes = (b['likes'] as Map<String, dynamic>?)?.length ?? 0;
+      return bLikes.compareTo(aLikes);
+    });
+    
+    return liveQuestions;
+  } catch (e) {
+    print('[QUESTIONS][ERROR] Error fetching questions: $e');
+    return [];
+  }
+}
 
+class QuestionListTile extends StatefulWidget {
+  final Map<String, dynamic> question;
+  final String liveId;
+  
+  const QuestionListTile({required this.question, required this.liveId});
+  
+  @override
+  _QuestionListTileState createState() => _QuestionListTileState();
+}
+
+class _QuestionListTileState extends State<QuestionListTile> {
+  late Map<String, dynamic> _likes;
+  bool _isUpdating = false;
+  
+  @override
+  void initState() {
+    super.initState();
+    _likes = Map<String, dynamic>.from(widget.question['likes'] ?? {});
+  }
+  
+  Future<void> _toggleLike() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || _isUpdating) return;
+    
+    setState(() {
+      _isUpdating = true;
+    });
+    
+    try {
+      final questionId = widget.question['id'];
+      
+      // Toggle like locally first for immediate UI feedback
+      setState(() {
+        if (_likes.containsKey(user.uid)) {
+          _likes.remove(user.uid);
+        } else {
+          _likes[user.uid] = true;
+        }
+      });
+      
+      // Update in database
+      final cosmos = CosmosRestService();
+      final headers = <String, String>{
+        'x-ms-documentdb-partitionkey': '["$questionId"]'
+      };
+      
+      await cosmos.updateOne('upcoming_live_qa_questions', questionId, {
+        'likes': _likes,
+      }, extraHeaders: headers);
+      
+      print('[LIKE][DEBUG] ✅ Like toggled successfully');
+    } catch (e) {
+      print('[LIKE][ERROR] Error toggling like: $e');
+      
+      // Revert the local change if database update failed
+      setState(() {
+        if (_likes.containsKey(user.uid)) {
+          _likes.remove(user.uid);
+        } else {
+          _likes[user.uid] = true;
+        }
+      });
+    } finally {
+      setState(() {
+        _isUpdating = false;
+      });
+    }
+  }
+  
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
-    final likes = Map<String, dynamic>.from(question['likes'] ?? {});
-    final hasLiked = user != null && likes.containsKey(user.uid);
+    final hasLiked = user != null && _likes.containsKey(user.uid);
+    
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: const CircleAvatar(radius: 18, backgroundColor: Colors.grey),
-      title: Text(question['text'] ?? '',
+      title: Text(widget.question['text'] ?? '',
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
       subtitle: Text(
-          '${question['userName'] ?? ''} • ${formatTime(question['timestamp'])}'),
+          '${widget.question['userName'] ?? ''} • ${formatTime(widget.question['timestamp'])}'),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           GestureDetector(
-            onTap: user == null
-                ? null
-                : () async {
-                    final cosmos = CosmosRestService();
-                    final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-                    final db = dotenv.env['COSMOSDB_DATABASE'];
-                    final collection =
-                        dotenv.env['COSMOSDB_UPCOMING_QA_COLLECTION'] ??
-                            'upcoming_live_qa_questions';
-                    final url =
-                        'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
-                    final body = {
-                      "query": "SELECT * FROM c WHERE c.liveId = @liveId",
-                      "parameters": [
-                        {"name": "@liveId", "value": question['liveId']}
-                      ]
-                    };
-                    final result = await cosmos.queryCosmos(
-                        url: url, method: 'POST', body: body);
-                    final existingQuestions = (result['Documents'] ??
-                        result['documents'] ??
-                        []) as List;
-                    final existingQuestion = existingQuestions.firstWhere(
-                        (q) =>
-                            (q['text'] as String).trim() == question['text'] &&
-                            (q['userId'] as String) == user.uid,
-                        orElse: () => null);
-
-                    if (existingQuestion != null) {
-                      likes.remove(user.uid);
-                    } else {
-                      likes[user.uid] = true;
-                    }
-                    final updateUrl =
-                        'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
-                    final updateBody = {
-                      "query": "UPDATE c SET likes = @likes WHERE _id = @id",
-                      "parameters": [
-                        {"name": "@likes", "value": likes},
-                        {"name": "@id", "value": question['_id']}
-                      ]
-                    };
-                    await cosmos.queryCosmos(
-                        url: updateUrl, method: 'POST', body: updateBody);
-                  },
-            child: Icon(Icons.favorite,
-                color: hasLiked ? Colors.pink : Colors.grey, size: 20),
+            onTap: _isUpdating ? null : _toggleLike,
+            child: Icon(
+              Icons.favorite,
+              color: hasLiked ? Colors.pink : Colors.grey,
+              size: 20,
+            ),
           ),
           const SizedBox(width: 4),
-          Text('${likes.length}', style: const TextStyle(fontSize: 14)),
+          Text('${_likes.length}', style: const TextStyle(fontSize: 14)),
         ],
       ),
     );
   }
 }
 
-void showAllUpcomingQuestionsDialog(BuildContext context) {
-  showDialog(
-    context: context,
-    builder: (context) {
-      return Dialog(
-        child: Container(
-          width: double.maxFinite,
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('All Questions',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-              const SizedBox(height: 12),
-              Expanded(
-                child: FutureBuilder<List<Map<String, dynamic>>>(
-                  future: () async {
-                    final cosmos = CosmosRestService();
-                    final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-                    final db = dotenv.env['COSMOSDB_DATABASE'];
-                    final collection =
-                        dotenv.env['COSMOSDB_UPCOMING_QA_COLLECTION'] ??
-                            'upcoming_live_qa_questions';
-                    final url =
-                        'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
-                    final body = {
-                      "query": "SELECT * FROM c WHERE c.liveId = @liveId",
-                      "parameters": [
-                        {"name": "@liveId", "value": 'default'}
-                      ]
-                    };
-                    final result = await cosmos.queryCosmos(
-                        url: url, method: 'POST', body: body);
-                    final questions = (result['Documents'] ??
-                        result['documents'] ??
-                        []) as List;
-                    questions.sort((a, b) => (DateTime.parse(a['timestamp']))
-                        .compareTo(DateTime.parse(b['timestamp'])));
-                    return questions.cast<Map<String, dynamic>>();
-                  }(),
-                  builder: (context, snapshot) {
-                    if (!snapshot.hasData)
-                      return const Center(child: CircularProgressIndicator());
-                    final questions = snapshot.data!;
-                    if (questions.isEmpty)
-                      return const Text('No questions yet.');
-                    questions.sort((a, b) {
-                      final aLikes =
-                          (a['likes'] as Map<String, dynamic>?)?.length ?? 0;
-                      final bLikes =
-                          (b['likes'] as Map<String, dynamic>?)?.length ?? 0;
-                      return bLikes.compareTo(aLikes);
-                    });
-                    return ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: questions.length,
-                      itemBuilder: (context, index) {
-                        return UpcomingQuestionTile(question: questions[index]);
-                      },
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
+class UpcomingQuestionTile extends StatefulWidget {
+  final Map<String, dynamic> question;
+  
+  const UpcomingQuestionTile({required this.question});
+  
+  @override
+  _UpcomingQuestionTileState createState() => _UpcomingQuestionTileState();
 }
 
-String formatTime(DateTime? ts) {
-  if (ts == null) return '';
-  final dt = ts;
-  final now = DateTime.now();
-  final diff = now.difference(dt);
-  if (diff.inMinutes < 1) return 'now';
-  if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-  if (diff.inHours < 24) return '${diff.inHours}h ago';
-  return '${dt.month}/${dt.day}/${dt.year}';
+class _UpcomingQuestionTileState extends State<UpcomingQuestionTile> {
+  late Map<String, dynamic> _likes;
+  bool _isUpdating = false;
+  
+  @override
+  void initState() {
+    super.initState();
+    _likes = Map<String, dynamic>.from(widget.question['likes'] ?? {});
+  }
+  
+  Future<void> _toggleLike() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || _isUpdating) return;
+    
+    setState(() {
+      _isUpdating = true;
+    });
+    
+    try {
+      final questionId = widget.question['id'];
+      
+      // Toggle like locally first
+      setState(() {
+        if (_likes.containsKey(user.uid)) {
+          _likes.remove(user.uid);
+        } else {
+          _likes[user.uid] = true;
+        }
+      });
+      
+      // Update in database
+      final cosmos = CosmosRestService();
+      final headers = <String, String>{
+        'x-ms-documentdb-partitionkey': '["$questionId"]'
+      };
+      
+      await cosmos.updateOne('upcoming_live_qa_questions', questionId, {
+        'likes': _likes,
+      }, extraHeaders: headers);
+      
+    } catch (e) {
+      print('[LIKE][ERROR] Error toggling like: $e');
+      
+      // Revert if failed
+      setState(() {
+        if (_likes.containsKey(user.uid)) {
+          _likes.remove(user.uid);
+        } else {
+          _likes[user.uid] = true;
+        }
+      });
+    } finally {
+      setState(() {
+        _isUpdating = false;
+      });
+    }
+  }
+  
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    final hasLiked = user != null && _likes.containsKey(user.uid);
+    
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const CircleAvatar(radius: 18, backgroundColor: Colors.grey),
+      title: Text(widget.question['text'] ?? '',
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+      subtitle: Text(
+          '${widget.question['userName'] ?? ''} • ${formatTime(widget.question['timestamp'])}'),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          GestureDetector(
+            onTap: _isUpdating ? null : _toggleLike,
+            child: Icon(
+              Icons.favorite,
+              color: hasLiked ? Colors.pink : Colors.grey,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 4),
+          Text('${_likes.length}', style: const TextStyle(fontSize: 14)),
+        ],
+      ),
+    );
+  }
+}
+
+// Helper function to format time
+String formatTime(dynamic timeInput) {
+  if (timeInput == null) return '';
+  
+  DateTime timestamp;
+  
+  try {
+    if (timeInput is String) {
+      timestamp = DateTime.parse(timeInput);
+    } else if (timeInput is DateTime) {
+      timestamp = timeInput;
+    } else {
+      return '';
+    }
+    
+    final now = DateTime.now();
+    final difference = now.difference(timestamp);
+    
+    if (difference.inMinutes < 1) {
+      return 'now';
+    } else if (difference.inMinutes < 60) {
+      return '${difference.inMinutes}m ago';
+    } else if (difference.inHours < 24) {
+      return '${difference.inHours}h ago';
+    } else {
+      return '${difference.inDays}d ago';
+    }
+  } catch (e) {
+    return '';
+  }
 }

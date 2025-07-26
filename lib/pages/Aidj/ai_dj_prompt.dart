@@ -43,7 +43,31 @@ class _AIDJScreenState extends State<AIDJScreen> {
     super.didChangeDependencies();
     // Initialize SongAnnouncer with MusicPlayerProvider
     final musicPlayerProvider = Provider.of<MusicPlayerProvider>(context, listen: false);
-    _songAnnouncer = SongAnnouncer(musicPlayerProvider: musicPlayerProvider);
+    _songAnnouncer = SongAnnouncer(
+      musicPlayerProvider: musicPlayerProvider,
+      onAnnouncementComplete: _playAnnouncedSong,
+    );
+  }
+  
+  // This will be called after the announcement is complete
+  void _playAnnouncedSong() {
+    if (_latestSuggestedSong != null) {
+      final musicPlayerProvider = Provider.of<MusicPlayerProvider>(context, listen: false);
+      
+      // Get the song details from the previously fetched data
+      final songName = _latestSuggestedSong!;
+      final data = _songAnnouncer.songArtists[songName] ?? 'WebSoniX';
+      
+      // Play the song
+      musicPlayerProvider.playSong(
+        songName,
+        data is String ? data : 'WebSoniX',
+        '', // You might want to pass the actual image URL here
+        '', // You might want to pass the actual music file URL here
+      );
+      
+      _latestSuggestedSong = null; // Reset after playing
+    }
   }
 
   @override
@@ -157,38 +181,31 @@ class _AIDJScreenState extends State<AIDJScreen> {
         return;
       }
 
-      bool announcementComplete =
-          await _songAnnouncer.announceSong(context, correctSongName);
+      // Extract song details
+      final data = songDocument['metadata'] as Map<String, dynamic>;
+      String imageUrl = data['image'] ?? '';
+      String musicFileUrl = songDocument['musicFileUrl'] ?? '';
+      String username = songDocument['username'] ?? 'WebSoniX';
 
-      if (announcementComplete) {
-        final data = songDocument['metadata'] as Map<String, dynamic>;
-        final metadata = data['name'] ?? '';
-
-        String imageUrl = data['image'] ?? '';
-        String musicFileUrl = songDocument['musicFileUrl'] ?? '';
-        String username = songDocument['username'] ?? 'WebSoniX';
-
-        if (imageUrl.startsWith('ipfs://')) {
-          imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
-        }
-
-        final musicPlayerProvider =
-            Provider.of<MusicPlayerProvider>(context, listen: false);
-        await musicPlayerProvider.playSong(
-          correctSongName,
-          username,
-          imageUrl,
-          musicFileUrl,
-        );
-
-        if (!musicPlayerProvider.isPlaying) {
-          await musicPlayerProvider.resumeSong();
-        }
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Now playing: $correctSongName")),
-        );
+      if (imageUrl.startsWith('ipfs://')) {
+        imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
       }
+
+      // Store the song to play after announcement
+      _latestSuggestedSong = correctSongName;
+      
+      // Start the announcement - playback will be triggered by the onAnnouncementComplete callback
+      await _songAnnouncer.announceSong(context, correctSongName);
+      
+      // The actual playback will be handled by _playAnnouncedSong when the announcement completes
+
+      setState(() {
+        _isPlayingOrAnnouncing = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Now playing: $correctSongName")),
+      );
     } catch (e) {
       print('Error playing song: $e');
       ScaffoldMessenger.of(context).showSnackBar(

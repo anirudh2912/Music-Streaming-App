@@ -18,11 +18,71 @@ class _AskMeAnythingScreenState extends State<AskMeAnythingScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final List<String> tabs = ['Upcoming', 'Past'];
+  final CosmosRestService _cosmosService = CosmosRestService();
+  bool _isLoading = true;
+  String? _error;
+  List<Map<String, dynamic>> _upcomingEvents = [];
+  List<Map<String, dynamic>> _pastEvents = [];
+  final _refreshKey = GlobalKey<RefreshIndicatorState>();
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: tabs.length, vsync: this);
+    _loadEvents();
+  }
+
+  Future<void> _loadEvents() async {
+    if (!mounted) return;
+    
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      // Fetch all events for the artist
+      final allEvents = await _cosmosService.find('events', {
+        'artistId': widget.artistId,
+      });
+      
+      // Filter and sort events based on time
+      final now = DateTime.now().toUtc().toIso8601String();
+      
+      // Filter for upcoming events (endTime > now) and sort by startTime
+      final upcomingResults = allEvents
+          .where((event) {
+            final endTime = event['endTime'] as String?;
+            return endTime != null && endTime.compareTo(now) > 0;
+          })
+          .toList()
+        ..sort((a, b) => (a['startTime'] as String?)?.compareTo(b['startTime'] as String? ?? '') ?? 0);
+      
+      // Filter for past events (endTime <= now) and sort by endTime in descending order
+      final pastResults = allEvents
+          .where((event) {
+            final endTime = event['endTime'] as String?;
+            return endTime != null && endTime.compareTo(now) <= 0;
+          })
+          .toList()
+        ..sort((a, b) => (b['endTime'] as String?)?.compareTo(a['endTime'] as String? ?? '') ?? 0);
+
+      if (mounted) {
+        setState(() {
+          _upcomingEvents = List<Map<String, dynamic>>.from(upcomingResults);
+          _pastEvents = List<Map<String, dynamic>>.from(pastResults);
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      print('[AskMeAnything] Error loading events: $e');
+      if (mounted) {
+        setState(() {
+          _error = 'Failed to load events. Please try again.';
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -82,14 +142,44 @@ class _AskMeAnythingScreenState extends State<AskMeAnythingScreen>
                 isScrollable: false,
               ),
             ),
-            // TabBarView
+            // Main Content
             Expanded(
-              child: TabBarView(
-                controller: _tabController,
-                children: [
-                  UpcomingTab(),
-                  _PastTab(),
-                ],
+              child: RefreshIndicator(
+                key: _refreshKey,
+                onRefresh: _loadEvents,
+                child: _isLoading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _error != null
+                        ? Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(_error!,
+                                    style: const TextStyle(color: Colors.red)),
+                                TextButton(
+                                  onPressed: _loadEvents,
+                                  child: const Text('Retry'),
+                                ),
+                              ],
+                            ),
+                          )
+                        : TabBarView(
+                            controller: _tabController,
+                            children: [
+                              // Upcoming Tab
+                              _UpcomingTab(
+                                events: _upcomingEvents,
+                                onRefresh: _loadEvents,
+                                artistId: widget.artistId,
+                              ),
+                              // Past Tab
+                              _PastTab(
+                                events: _pastEvents,
+                                onRefresh: _loadEvents,
+                                artistId: widget.artistId,
+                              ),
+                            ],
+                          ),
               ),
             ),
           ],
@@ -197,46 +287,92 @@ class _NavBarItem extends StatelessWidget {
 
 // Upcoming Tab UI
 class _UpcomingTab extends StatelessWidget {
+  final List<Map<String, dynamic>> events;
+  final VoidCallback onRefresh;
+  final String artistId;
+
+  const _UpcomingTab({
+    Key? key,
+    required this.events,
+    required this.onRefresh,
+    required this.artistId,
+  }) : super(key: key);
   @override
   Widget build(BuildContext context) {
+    if (events.isEmpty) {
+      return const Center(
+        child: Text('No upcoming events scheduled'),
+      );
+    }
+
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Column(
-        children: List.generate(
-            6,
-            (index) => _ArtistCard(
-                  daysLabel: '12 days later',
-                  artistName: 'Artist Name',
-                  eventName: 'Live Show',
-                  buttonText: 'Join',
-                  buttonColor: Colors.black,
-                  eventId: 'mockEventId$index', // Unique eventId per card
-                  onPressed: () {},
-                  showQA: true,
-                )),
+        children: events.map((event) {
+          final startTime = DateTime.parse(event['startTime'] ?? DateTime.now().toIso8601String());
+          final now = DateTime.now();
+          final difference = startTime.difference(now);
+          final daysLeft = difference.inDays;
+          
+          return _ArtistCard(
+            daysLabel: daysLeft > 0 ? '$daysLeft days left' : 'Starting soon',
+            artistName: event['artistName'] ?? 'Artist',
+            eventName: event['title'] ?? 'Live Event',
+            buttonText: 'Join',
+            buttonColor: Colors.black,
+            eventId: event['id'] ?? '',
+            onPressed: () {
+              // Handle join event
+            },
+            showQA: true,
+          );
+        }).toList(),
       ),
     );
   }
 }
 
 class _PastTab extends StatelessWidget {
+  final List<Map<String, dynamic>> events;
+  final VoidCallback onRefresh;
+  final String artistId;
+
+  const _PastTab({
+    Key? key,
+    required this.events,
+    required this.onRefresh,
+    required this.artistId,
+  }) : super(key: key);
   @override
   Widget build(BuildContext context) {
+    if (events.isEmpty) {
+      return const Center(
+        child: Text('No past events available'),
+      );
+    }
+
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Column(
-        children: List.generate(
-            6,
-            (index) => _ArtistCard(
-                  daysLabel: '12 days later',
-                  artistName: 'Artist Name',
-                  eventName: 'Live Show',
-                  buttonText: 'Play',
-                  buttonColor: Colors.black,
-                  eventId: 'mockEventIdPast$index',
-                  onPressed: () {},
-                  showQA: false,
-                )),
+        children: events.map((event) {
+          final endTime = DateTime.parse(event['endTime'] ?? DateTime.now().toIso8601String());
+          final now = DateTime.now();
+          final difference = now.difference(endTime);
+          final daysAgo = difference.inDays;
+          
+          return _ArtistCard(
+            daysLabel: daysAgo > 0 ? '$daysAgo days ago' : 'Recently',
+            artistName: event['artistName'] ?? 'Artist',
+            eventName: event['title'] ?? 'Past Event',
+            buttonText: 'View',
+            buttonColor: Colors.grey[700]!,
+            eventId: event['id'] ?? '',
+            onPressed: () {
+              // Handle view past event
+            },
+            showQA: false,
+          );
+        }).toList(),
       ),
     );
   }

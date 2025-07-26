@@ -217,6 +217,7 @@ class _IconLabel extends StatelessWidget {
   final IconData icon;
   final String label;
   const _IconLabel({required this.icon, required this.label});
+  
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -232,6 +233,7 @@ class _IconLabel extends StatelessWidget {
 class PollCard extends StatefulWidget {
   final String? liveId;
   const PollCard({Key? key, this.liveId}) : super(key: key);
+  
   @override
   State<PollCard> createState() => _PollCardState();
 }
@@ -244,11 +246,12 @@ class _PollCardState extends State<PollCard> {
   Map<String, int> voteCounts = {};
   int totalVotes = 0;
   bool allowMultiple = false;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   @override
   void initState() {
     super.initState();
-    print('[PollCard] liveId received: \\${widget.liveId}');
+    print('[PollCard] liveId received: ${widget.liveId}');
     fetchPoll();
   }
 
@@ -261,16 +264,22 @@ class _PollCardState extends State<PollCard> {
       });
       return;
     }
-    final doc = await getLiveRoomRest(liveId);
-    if (doc != null && doc['poll'] != null) {
-      pollData = doc['poll'];
-      print('[PollCard] pollData fetched: \\${pollData}');
-      allowMultiple = pollData?['allowMultipleAnswers'] ?? false;
-      await fetchUserVote(liveId);
-      await fetchVoteCounts(liveId);
-    } else {
-      print('[PollCard] No poll data found for liveId: \\${liveId}');
+    
+    try {
+      final doc = await getLiveRoomRest(liveId);
+      if (doc != null && doc['poll'] != null) {
+        pollData = doc['poll'];
+        print('[PollCard] pollData fetched: $pollData');
+        allowMultiple = pollData?['allowMultipleAnswers'] ?? false;
+        await fetchUserVote(liveId);
+        await fetchVoteCounts(liveId);
+      } else {
+        print('[PollCard] No poll data found for liveId: $liveId');
+      }
+    } catch (e) {
+      print('[PollCard] Error fetching poll: $e');
     }
+    
     setState(() {
       loading = false;
     });
@@ -279,23 +288,33 @@ class _PollCardState extends State<PollCard> {
   Future<void> fetchUserVote(String liveId) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
-    final voteDoc = await getUserVoteRest(liveId, user.uid);
-    if (voteDoc != null) {
-      selectedOptions = List.from(voteDoc['selectedOptions'] ?? []);
-      hasVoted = true;
+    
+    try {
+      final voteDoc = await getUserVoteRest(liveId, user.uid);
+      if (voteDoc != null) {
+        selectedOptions = List.from(voteDoc['selectedOptions'] ?? []);
+        hasVoted = true;
+      }
+    } catch (e) {
+      print('[PollCard] Error fetching user vote: $e');
     }
   }
 
   Future<void> fetchVoteCounts(String liveId) async {
-    final votesSnap = await getPollVotesRest(liveId);
-    voteCounts = {};
-    totalVotes = 0;
-    for (var doc in votesSnap) {
-      final opts = List.from(doc['selectedOptions'] ?? []);
-      for (var opt in opts) {
-        voteCounts[opt] = (voteCounts[opt] ?? 0) + 1;
-        totalVotes++;
+    try {
+      final votesSnap = await getPollVotesRest(liveId);
+      voteCounts = {};
+      totalVotes = 0;
+      
+      for (var doc in votesSnap) {
+        final opts = List.from(doc['selectedOptions'] ?? []);
+        for (var opt in opts) {
+          voteCounts[opt] = (voteCounts[opt] ?? 0) + 1;
+          totalVotes++;
+        }
       }
+    } catch (e) {
+      print('[PollCard] Error fetching vote counts: $e');
     }
   }
 
@@ -303,11 +322,19 @@ class _PollCardState extends State<PollCard> {
     final user = FirebaseAuth.instance.currentUser;
     final liveId = widget.liveId;
     if (user == null || liveId == null) return;
-    await submitVoteRest(liveId, user.uid, selectedOptions);
-    await fetchVoteCounts(liveId);
-    setState(() {
-      hasVoted = true;
-    });
+    
+    try {
+      await submitVoteRest(liveId, user.uid, selectedOptions);
+      await fetchVoteCounts(liveId);
+      setState(() {
+        hasVoted = true;
+      });
+    } catch (e) {
+      print('[PollCard] Error submitting vote: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error submitting vote: $e')),
+      );
+    }
   }
 
   @override
@@ -321,8 +348,10 @@ class _PollCardState extends State<PollCard> {
       print('[PollCard] Widget build: pollData is null');
       return const SizedBox();
     }
+    
     final question = pollData?['question'] ?? '';
     final options = List<String>.from(pollData?['options'] ?? []);
+    
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -340,6 +369,7 @@ class _PollCardState extends State<PollCard> {
           final percent = totalVotes > 0
               ? (votes / totalVotes * 100).toStringAsFixed(1)
               : '0';
+          
           return GestureDetector(
             onTap: hasVoted
                 ? null
@@ -420,65 +450,94 @@ class _PollCardState extends State<PollCard> {
   }
 }
 
-// Replace CosmosDbService.getLiveRoom(liveId)
+// Fixed Cosmos DB integration methods
 Future<Map<String, dynamic>?> getLiveRoomRest(String liveId) async {
-  final cosmos = CosmosRestService();
-  final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-  final db = dotenv.env['COSMOSDB_DATABASE'];
-  final collection =
-      dotenv.env['COSMOSDB_LIVE_ROOMS_COLLECTION'] ?? 'live_rooms';
-  final url =
-      'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs/$liveId';
-  final result = await cosmos.queryCosmos(url: url, method: 'GET');
-  return result['Document'] ?? result['document'];
+  try {
+    print('[POLL][DEBUG] Fetching live room: $liveId');
+    
+    final cosmos = CosmosRestService();
+    
+    // Add partition key header
+    final headers = <String, String>{
+      'x-ms-documentdb-partitionkey': '["$liveId"]'
+    };
+    
+    final result = await cosmos.findOne('live_rooms', liveId, extraHeaders: headers);
+    
+    print('[POLL][DEBUG] Live room data: ${result?.keys.toList()}');
+    return result;
+  } catch (e) {
+    print('[POLL][ERROR] Error fetching live room: $e');
+    return null;
+  }
 }
 
-// Replace CosmosDbService.getUserVote(liveId, userId)
-Future<Map<String, dynamic>?> getUserVoteRest(
-    String liveId, String userId) async {
-  final room = await getLiveRoomRest(liveId);
-  if (room == null) return null;
-  final pollVotes = room['poll_votes'] as List<dynamic>? ?? [];
-  return pollVotes.cast<Map<String, dynamic>?>().firstWhere(
-        (vote) => vote?['userId'] == userId,
-        orElse: () => null,
-      );
+Future<Map<String, dynamic>?> getUserVoteRest(String liveId, String userId) async {
+  try {
+    final room = await getLiveRoomRest(liveId);
+    if (room == null) return null;
+    
+    final pollVotes = room['poll_votes'] as List<dynamic>? ?? [];
+    return pollVotes.cast<Map<String, dynamic>?>().firstWhere(
+      (vote) => vote?['userId'] == userId,
+      orElse: () => null,
+    );
+  } catch (e) {
+    print('[POLL][ERROR] Error fetching user vote: $e');
+    return null;
+  }
 }
 
-// Replace CosmosDbService.getPollVotes(liveId)
 Future<List<Map<String, dynamic>>> getPollVotesRest(String liveId) async {
-  final room = await getLiveRoomRest(liveId);
-  if (room == null) return [];
-  final pollVotes = room['poll_votes'] as List<dynamic>? ?? [];
-  return pollVotes.cast<Map<String, dynamic>>();
+  try {
+    final room = await getLiveRoomRest(liveId);
+    if (room == null) return [];
+    
+    final pollVotes = room['poll_votes'] as List<dynamic>? ?? [];
+    return pollVotes.cast<Map<String, dynamic>>();
+  } catch (e) {
+    print('[POLL][ERROR] Error fetching poll votes: $e');
+    return [];
+  }
 }
 
-// Replace CosmosDbService.submitVote(liveId, userId, selectedOptions)
-Future<void> submitVoteRest(
-    String liveId, String userId, List selectedOptions) async {
-  final cosmos = CosmosRestService();
-  final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
-  final db = dotenv.env['COSMOSDB_DATABASE'];
-  final collection =
-      dotenv.env['COSMOSDB_LIVE_ROOMS_COLLECTION'] ?? 'live_rooms';
-  final url =
-      'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs/$liveId';
-  final room = await getLiveRoomRest(liveId);
-  if (room == null) return;
-  List<dynamic> pollVotes = room['poll_votes'] as List<dynamic>? ?? [];
-  pollVotes = pollVotes.where((vote) => vote['userId'] != userId).toList();
-  pollVotes.add({
-    'userId': userId,
-    'selectedOptions': selectedOptions,
-    'timestamp': DateTime.now().toUtc().toIso8601String(),
-  });
-  await cosmos.queryCosmos(
-    url: url,
-    method: 'PUT',
-    body: {
-      'id': liveId,
-      ...room,
+Future<void> submitVoteRest(String liveId, String userId, List selectedOptions) async {
+  try {
+    print('[POLL][DEBUG] Submitting vote for user: $userId, liveId: $liveId');
+    
+    final cosmos = CosmosRestService();
+    
+    // Add partition key header
+    final headers = <String, String>{
+      'x-ms-documentdb-partitionkey': '["$liveId"]'
+    };
+    
+    final room = await cosmos.findOne('live_rooms', liveId, extraHeaders: headers);
+    if (room == null) {
+      print('[POLL][ERROR] Room not found: $liveId');
+      return;
+    }
+    
+    List<dynamic> pollVotes = List.from(room['poll_votes'] as List<dynamic>? ?? []);
+    
+    // Remove any existing vote from this user
+    pollVotes = pollVotes.where((vote) => vote['userId'] != userId).toList();
+    
+    // Add new vote
+    pollVotes.add({
+      'userId': userId,
+      'selectedOptions': selectedOptions,
+      'timestamp': DateTime.now().toUtc().toIso8601String(),
+    });
+    
+    // Update the room document
+    await cosmos.updateOne('live_rooms', liveId, {
       'poll_votes': pollVotes,
-    },
-  );
+    }, extraHeaders: headers);
+    
+    print('[POLL][DEBUG] ✅ Vote submitted successfully');
+  } catch (e) {
+    print('[POLL][ERROR] Error submitting vote: $e');
+    throw e;
+  }
 }

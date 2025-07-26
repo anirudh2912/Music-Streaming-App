@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/login/musictype.dart';
 import 'package:websonix/services/cosmos_rest_service.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class ProfileScreen extends StatefulWidget {
   final String email;
   final String profileImage;
-  final String userId; // Add userId parameter
+  final String userId;
 
   const ProfileScreen({
     super.key,
     required this.email,
     required this.profileImage,
-    required this.userId, // Add userId parameter
+    required this.userId,
   });
 
   @override
@@ -22,6 +23,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? username;
   DateTime? dob;
   String? selectedGender;
+  String? selectedAgeRange;
+  bool hasCompletedProfile = false;
+  bool isLoading = true;
+
+  // Text controllers for better form handling
+  final TextEditingController usernameController = TextEditingController();
+
+  // Define age ranges for the dropdown
+  final List<String> ageRanges = [
+    'Under 13',
+    '13-17',
+    '18-24',
+    '25-34',
+    '35-44',
+    '45-54',
+    '55-64',
+    '65+',
+  ];
+
+  // Helper method to calculate age range from date of birth
+  String _calculateAgeRange(DateTime birthDate) {
+    final now = DateTime.now();
+    final age = now.year - birthDate.year - 
+        ((now.month < birthDate.month || 
+         (now.month == birthDate.month && now.day < birthDate.day)) ? 1 : 0);
+    
+    if (age < 13) return 'Under 13';
+    if (age <= 17) return '13-17';
+    if (age <= 24) return '18-24';
+    if (age <= 34) return '25-34';
+    if (age <= 44) return '35-44';
+    if (age <= 54) return '45-54';
+    if (age <= 64) return '55-64';
+    return '65+';
+  }
+
+  // Check if user has completed profile setup
+  bool _isProfileComplete(Map<String, dynamic> user) {
+    // Profile is complete if user has username, gender, and ageRange
+    return user['username'] != null && 
+           user['gender'] != null && 
+           user['ageRange'] != null;
+  }
 
   Future<void> _saveProfile() async {
     if (username == null || username!.isEmpty) {
@@ -31,23 +75,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
 
-    if (dob == null) {
+    if (selectedAgeRange == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Please select your date of birth")),
+        SnackBar(content: Text("Please select your age range")),
       );
       return;
     }
 
-    // Age validation - check if user is at least 13 years old
-    final DateTime now = DateTime.now();
-    final int age = now.year -
-        dob!.year -
-        ((now.month > dob!.month ||
-                (now.month == dob!.month && now.day >= dob!.day))
-            ? 0
-            : 1);
-
-    if (age < 13) {
+    // Block users under 13
+    if (selectedAgeRange == 'Under 13') {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text("You must be 13 years or older to use this app"),
@@ -66,16 +102,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     try {
-      // Save to database using userId instead of email as document ID
-      final cosmosBaseUrl = 'https://websonixsql.documents.azure.com:443/';
-      final cosmos = CosmosRestService(baseUrl: cosmosBaseUrl);
-      await cosmos.updateOne('users', widget.userId, {
-        'username': username,
-        'dob': dob?.toIso8601String(),
-        'gender': selectedGender,
-      }, extraHeaders: {
+      // Let CosmosRestService handle URL normalization - just pass the base value
+      final cosmos = CosmosRestService();
+
+      print('[DEBUG] Attempting to save profile...');
+      print('[DEBUG] userId: \x1b[32m${widget.userId}\x1b[0m');
+      print('[DEBUG] hasCompletedProfile: $hasCompletedProfile');
+
+      // Use $set operator to only update specific fields
+      final updateData = {
+        r'$set': {
+          'username': username,
+          'ageRange': selectedAgeRange,
+          'gender': selectedGender,
+          'updatedAt': DateTime.now().toIso8601String(),
+        }
+      };
+      
+      print('[DEBUG] Updating user profile with data: $updateData');
+      
+      await cosmos.updateOne('users', widget.userId, updateData, extraHeaders: {
         'x-ms-documentdb-partitionkey': '["${widget.userId}"]'
       });
+
+      print('[DEBUG] Profile save successful.');
+      
       // After saving, go to next page
       Navigator.pushReplacement(
         context,
@@ -87,70 +138,169 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       );
     } catch (e) {
-      print(e);
+      print('[DEBUG] Profile save failed: $e');
+      
+      // Additional debugging - let's see what the current document looks like
+      try {
+        final cosmos = CosmosRestService();
+        final currentDoc = await cosmos.findOne('users', widget.userId, extraHeaders: {
+          'x-ms-documentdb-partitionkey': '["${widget.userId}"]'
+        });
+        print('[DEBUG] Current document after error: $currentDoc');
+        
+        // Check if the fields were actually updated despite the error
+        if (currentDoc != null && 
+            currentDoc['username'] == username &&
+            currentDoc['gender'] == selectedGender &&
+            currentDoc['ageRange'] == selectedAgeRange) {
+          print('[DEBUG] Update actually succeeded, continuing to next page');
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => MusictypePage(
+                email: widget.email,
+                userId: widget.userId,
+              ),
+            ),
+          );
+          return;
+        }
+      } catch (debugError) {
+        print('[DEBUG] Debug check failed: $debugError');
+      }
+      
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("Profile save failed: $e")),
       );
     }
   }
 
-  Future<void> _selectDate(BuildContext context) async {
-    final DateTime? picked = await showDatePicker(
-      context: context,
-      initialDate: dob ?? DateTime.now(),
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2100),
-    );
-    if (picked != null && picked != dob) {
+  @override
+  void initState() {
+    super.initState();
+    _fetchProfileData();
+  }
+
+  @override
+  void dispose() {
+    usernameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _fetchProfileData() async {
+    try {
       setState(() {
-        dob = picked;
+        isLoading = true;
+      });
+
+      // Let CosmosRestService handle URL normalization
+      final cosmos = CosmosRestService();
+      
+      print('[DEBUG] Fetching user profile for id: \'${widget.userId}\'');
+      
+      // Try to get the user by ID
+      final user = await cosmos.findOne('users', widget.userId, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${widget.userId}"]'
+      });
+      
+      print('[DEBUG] Fetched user data: ${user.toString()}');
+      
+      if (user != null && !user.containsKey('code')) {
+        // User exists in database, check if profile is complete
+        final profileComplete = _isProfileComplete(user);
+        
+        setState(() {
+          hasCompletedProfile = profileComplete;
+          
+          if (profileComplete) {
+            // Profile is complete, pre-populate form for editing
+            username = user['username'] ?? user['name'] ?? '';
+            usernameController.text = username ?? '';
+            selectedGender = user['gender'];
+            
+            // Handle age range
+            if (user['ageRange'] != null) {
+              selectedAgeRange = user['ageRange'];
+            } else if (user['dob'] != null) {
+              try {
+                String dobString = user['dob'].toString();
+                if (dobString.contains('\$date')) {
+                  final dateMap = user['dob'] as Map<String, dynamic>;
+                  dobString = dateMap['\$date'];
+                }
+                dob = DateTime.parse(dobString);
+                selectedAgeRange = _calculateAgeRange(dob!);
+              } catch (e) {
+                print('[DEBUG] Error parsing dob: $e');
+                selectedAgeRange = null;
+              }
+            }
+          } else {
+            // Profile is incomplete, show form with pre-filled name if available
+            username = user['name'] ?? '';
+            usernameController.text = username ?? '';
+            selectedGender = null;
+            selectedAgeRange = null;
+          }
+          
+          isLoading = false;
+        });
+        
+        print('[DEBUG] Profile complete: $profileComplete');
+        print('[DEBUG] Username: $username');
+        print('[DEBUG] Gender: $selectedGender');
+        print('[DEBUG] Age Range: $selectedAgeRange');
+      } else {
+        // User doesn't exist - this shouldn't happen in your flow
+        setState(() {
+          hasCompletedProfile = false;
+          isLoading = false;
+        });
+        print('[DEBUG] User not found in database');
+      }
+    } catch (e) {
+      print('[DEBUG] Error fetching profile data: $e');
+      setState(() {
+        hasCompletedProfile = false;
+        isLoading = false;
       });
     }
   }
 
   @override
-  void initState() {
-    super.initState();
-    // Fetch existing profile data if available
-    _fetchProfileData();
-  }
-
-  Future<void> _fetchProfileData() async {
-    try {
-      final cosmos = CosmosRestService(); // Use .env config
-      print(
-          '[DEBUG] Fetching user profile for id: \'${widget.userId}\' from users collection');
-      final users = await cosmos.find('users', {'id': widget.userId});
-      print('[DEBUG] Query result for user: ' + users.toString());
-      final user = users.isNotEmpty ? users.first : null;
-      if (user != null) {
-        setState(() {
-          username = user['username'] ?? '';
-          if (user['dob'] != null && user['dob'].toString().isNotEmpty) {
-            dob = DateTime.parse(user['dob']);
-          }
-          selectedGender = user['gender'];
-        });
-      }
-    } catch (e) {
-      print('[DEBUG] Error fetching profile data: $e');
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
+    if (isLoading) {
+      return Scaffold(
+        backgroundColor: Color(0xFF1E102A),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CircularProgressIndicator(
+                color: Colors.white,
+              ),
+              SizedBox(height: 20),
+              Text(
+                'Loading profile...',
+                style: TextStyle(color: Colors.white, fontSize: 16),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
+      backgroundColor: Color(0xFF1E102A),
       body: SingleChildScrollView(
         child: Padding(
           padding: EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                height: 102,
-              ),
+              SizedBox(height: 102),
               Text(
-                "Enter your Profile",
+                hasCompletedProfile ? "Update your Profile" : "Complete your Profile",
                 style: TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 26.49,
@@ -161,9 +311,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       fontWeight: FontWeight.w600,
                       fontSize: 26.49,
                       color: Colors.white)),
-              SizedBox(
-                height: 25,
+              SizedBox(height: 25),
+              
+              // Show current status
+              Container(
+                padding: EdgeInsets.all(12),
+                margin: EdgeInsets.only(bottom: 20),
+                decoration: BoxDecoration(
+                  color: hasCompletedProfile ? Colors.green.withOpacity(0.2) : Colors.orange.withOpacity(0.2),
+                  border: Border.all(
+                    color: hasCompletedProfile ? Colors.green : Colors.orange,
+                  ),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      hasCompletedProfile ? Icons.check_circle : Icons.info,
+                      color: hasCompletedProfile ? Colors.green : Colors.orange,
+                    ),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        hasCompletedProfile 
+                          ? 'Profile completed. You can update your details below.'
+                          : 'Please complete your profile to continue.',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              
               Text(
                 'Username',
                 style: TextStyle(
@@ -171,11 +353,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     fontSize: 18,
                     color: Colors.white),
               ),
-              SizedBox(
-                height: 12,
-              ),
+              SizedBox(height: 12),
               TextFormField(
-                initialValue: username,
+                controller: usernameController,
                 style: TextStyle(color: Colors.white),
                 decoration: InputDecoration(
                     focusedBorder: OutlineInputBorder(
@@ -195,41 +375,56 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                         borderRadius: BorderRadius.circular(22))),
                 onChanged: (value) {
-                  username = value;
+                  setState(() {
+                    username = value;
+                  });
                 },
               ),
-              SizedBox(
-                height: 25,
-              ),
+              SizedBox(height: 25),
               Text(
-                'DOB',
+                'Please select age range',
                 style: TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 18,
                     color: Colors.white),
               ),
-              SizedBox(
-                height: 8,
-              ),
-              GestureDetector(
-                onTap: () => _selectDate(context),
-                child: Container(
-                  padding: EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Colors.white),
+              SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                value: selectedAgeRange,
+                decoration: InputDecoration(
+                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                  filled: true,
+                  fillColor: Colors.transparent,
+                  enabledBorder: OutlineInputBorder(
+                    borderSide: BorderSide(color: Colors.white),
                     borderRadius: BorderRadius.circular(22),
                   ),
-                  child: Text(
-                    dob == null
-                        ? 'Select Date of Birth'
-                        : dob!.toLocal().toString().split(' ')[0],
-                    style: TextStyle(color: Colors.white),
+                  focusedBorder: OutlineInputBorder(
+                    borderSide: BorderSide(color: Colors.white, width: 2),
+                    borderRadius: BorderRadius.circular(22),
                   ),
+                  hintText: 'Select Age Range',
+                  hintStyle: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 18,
+                      color: Color(0xFF858585)),
                 ),
+                dropdownColor: Color(0xFF1E102A),
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 18),
+                items: ageRanges.map((range) {
+                  return DropdownMenuItem<String>(
+                    value: range,
+                    child: Text(range, style: TextStyle(color: Colors.white)),
+                  );
+                }).toList(),
+                onChanged: (value) {
+                  setState(() {
+                    selectedAgeRange = value;
+                  });
+                },
+                menuMaxHeight: 5 * 48.0,
               ),
-              SizedBox(
-                height: 25,
-              ),
+              SizedBox(height: 25),
               Text("Gender",
                   style: TextStyle(
                       fontSize: 18,
@@ -257,8 +452,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       },
                     ),
                   ),
-
-                  // Female Radio Button
                   Expanded(
                     child: RadioListTile<String>(
                       activeColor: Color(0xFFE817BB),
@@ -280,13 +473,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ],
               ),
-              SizedBox(
-                height: 81,
-              ),
+              SizedBox(height: 81),
               Align(
                 alignment: Alignment.centerRight,
                 child: SizedBox(
-                  width: 97,
+                  width: 120,
                   height: 47,
                   child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
@@ -294,7 +485,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           backgroundColor: Colors.white),
                       onPressed: _saveProfile,
                       child: Text(
-                        'Done',
+                        hasCompletedProfile ? 'Update' : 'Complete',
                         style: TextStyle(
                             color: Colors.black,
                             fontSize: 18,
