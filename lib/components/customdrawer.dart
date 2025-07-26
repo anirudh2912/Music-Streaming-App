@@ -11,6 +11,7 @@ import 'package:websonix/pages/reward/superfan.dart';
 import 'package:websonix/pages/setttings/settings_page.dart';
 import 'package:websonix/pages/Recent.dart';
 import 'package:websonix/pages/reward/becomesuperfan.dart';
+import 'package:websonix/pages/found_a_voice_page.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import 'package:provider/provider.dart';
 import 'package:websonix/providers/user_provider.dart';
@@ -257,6 +258,20 @@ class _CustomdrawerState extends State<Customdrawer> {
                     context,
                     MaterialPageRoute(
                       builder: (context) => NewReleasesScreen(),
+                    ));
+              },
+            ),
+            ListTile(
+              title: const Text("Found a Voice?",
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 25,
+                      fontWeight: FontWeight.w700)),
+              onTap: () {
+                Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const FoundAVoicePage(),
                     ));
               },
             ),

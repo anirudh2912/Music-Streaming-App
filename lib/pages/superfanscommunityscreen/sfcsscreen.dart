@@ -887,6 +887,8 @@ class _PostCardState extends State<_PostCard> {
   VideoPlayerController? _videoController;
   bool _isVideoInitialized = false;
   bool _showVideo = false;
+  bool _isVideoExpanded = false;
+  double? _videoNaturalHeight;
   bool _showEmojiPicker = false;
   OverlayEntry? _emojiOverlay;
   Map<String, dynamic> reactions = {};
@@ -924,12 +926,52 @@ class _PostCardState extends State<_PostCard> {
     return [];
   }
 
+  // Helper method to calculate video height
+  double _getVideoHeight() {
+    if (!_isVideoExpanded) {
+      return 400.0; // Default collapsed height
+    }
+    if (_videoNaturalHeight != null) {
+      return _videoNaturalHeight!;
+    }
+    if (_videoController != null && _isVideoInitialized) {
+      final screenWidth = MediaQuery.of(context).size.width - 24; // Account for padding
+      final aspectRatio = _videoController!.value.aspectRatio;
+      _videoNaturalHeight = screenWidth / aspectRatio;
+      return _videoNaturalHeight!;
+    }
+    return 400.0; // Fallback
+  }
+
+  // Helper method to toggle video expansion
+  void _toggleVideoExpansion() {
+    setState(() {
+      _isVideoExpanded = !_isVideoExpanded;
+    });
+  }
+
   @override
   void initState() {
     super.initState();
     cosmosRestService = CosmosRestService();
     _fetchReactions();
     _fetchComments();
+    
+    // Initialize video controller immediately for video posts
+    if (widget.postData['mediaUrls'] != null && 
+        widget.postData['mediaUrls'].isNotEmpty &&
+        widget.postData['mediaTypes'] != null &&
+        widget.postData['mediaTypes'].isNotEmpty &&
+        widget.postData['mediaTypes'][0] == 'video') {
+      _videoController = VideoPlayerController.network(widget.postData['mediaUrls'][0]);
+      _videoController!.initialize().then((_) {
+        if (mounted) {
+          setState(() {
+            _isVideoInitialized = true;
+          });
+        }
+      });
+    }
   }
 
   @override
@@ -1319,11 +1361,11 @@ Widget build(BuildContext context) {
                   mediaUrls[0],
                   fit: BoxFit.cover,
                   width: double.infinity,
-                  height: 300,
+                  height: 400,
                   errorBuilder: (context, error, stackTrace) {
                     return Container(
                       width: double.infinity,
-                      height: 300,
+                      height: 400,
                       color: Colors.red[100],
                       child: const Center(
                         child: Text('Failed to load image',
@@ -1335,7 +1377,7 @@ Widget build(BuildContext context) {
                     if (loadingProgress == null) return child;
                     return Container(
                       width: double.infinity,
-                      height: 300,
+                      height: 400,
                       color: Colors.grey[200],
                       child: Center(
                         child: CircularProgressIndicator(
@@ -1350,70 +1392,104 @@ Widget build(BuildContext context) {
                 ),
               )
             else if (mediaTypes[0] == 'video')
-              GestureDetector(
-                onTap: () async {
-                  if (!_isVideoInitialized) {
-                    _videoController =
-                        VideoPlayerController.network(mediaUrls[0]);
-                    await _videoController!.initialize();
-                    setState(() {
-                      _isVideoInitialized = true;
-                      _showVideo = true;
-                    });
-                    _videoController!.play();
-                  } else {
-                    setState(() {
-                      _showVideo = !_showVideo;
-                      _showVideo
-                          ? _videoController!.play()
-                          : _videoController!.pause();
-                    });
-                  }
-                },
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Container(
-                        width: double.infinity,
-                        height: 300,
-                        color: Colors.black12,
-                        child: _showVideo &&
-                                _isVideoInitialized &&
-                                _videoController != null
-                            ? AspectRatio(
-                                aspectRatio:
-                                    _videoController!.value.aspectRatio,
-                                child: VideoPlayer(_videoController!),
-                              )
-                            : Container(
-                                width: double.infinity,
-                                height: 300,
-                                color: Colors.black26,
-                                child: Center(
-                                  child: Column(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.center,
-                                    children: [
-                                      Icon(Icons.videocam,
-                                          color: Colors.white, size: 48),
-                                      SizedBox(height: 8),
-                                      Text('Tap to play video',
-                                          style: TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 14)),
-                                    ],
-                                  ),
+              Column(
+                children: [
+                  GestureDetector(
+                    onTap: () async {
+                      if (!_isVideoInitialized) return;
+                      
+                      setState(() {
+                        _showVideo = !_showVideo;
+                        if (_showVideo) {
+                          _videoController!.play();
+                        } else {
+                          _videoController!.pause();
+                        }
+                      });
+                    },
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          AnimatedContainer(
+                            duration: Duration(milliseconds: 300),
+                            curve: Curves.easeInOut,
+                            width: double.infinity,
+                            height: _getVideoHeight(),
+                            color: Colors.black12,
+                            child: _showVideo && _isVideoInitialized && _videoController != null
+                                ? _isVideoExpanded
+                                    ? VideoPlayer(_videoController!)
+                                    : AspectRatio(
+                                        aspectRatio: _videoController!.value.aspectRatio,
+                                        child: VideoPlayer(_videoController!),
+                                      )
+                                : _isVideoInitialized && _videoController != null
+                                    ? AspectRatio(
+                                        aspectRatio: _videoController!.value.aspectRatio,
+                                        child: VideoPlayer(_videoController!),
+                                      )
+                                    : Container(
+                                        width: double.infinity,
+                                        height: _getVideoHeight(),
+                                        color: Colors.black26,
+                                        child: Center(
+                                          child: CircularProgressIndicator(color: Colors.white),
+                                        ),
+                                      ),
+                          ),
+                          if (!_showVideo || !_isVideoInitialized)
+                            Container(
+                              decoration: BoxDecoration(
+                                color: Colors.black.withOpacity(0.3),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                Icons.play_circle_fill,
+                                color: Colors.white,
+                                size: 64,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  // Expand/Collapse button
+                  if (_isVideoInitialized)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8.0),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          GestureDetector(
+                            onTap: _toggleVideoExpansion,
+                            child: Container(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.2),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: Colors.white.withOpacity(0.3),
+                                  width: 1,
                                 ),
                               ),
+                                                         child: Icon(
+                             _isVideoExpanded
+                                 ? Icons.keyboard_arrow_up
+                                 : Icons.keyboard_arrow_down,
+                             color: Colors.white,
+                             size: 24,
+                           ),
+                            ),
+                          ),
+                        ],
                       ),
-                      if (!_showVideo || !_isVideoInitialized)
-                        Icon(Icons.play_circle_fill,
-                            color: Colors.white, size: 48),
-                    ],
-                  ),
-                ),
+                    ),
+                ],
               )
             else
               Container(
@@ -1476,7 +1552,8 @@ Widget build(BuildContext context) {
                           .toList(),
                     ),
                   ),
-                  if (!widget.superFanMode)
+                  // Show comments button for everyone regardless of post visibility
+                  if (true)
                     IconButton(
                       icon: Icon(Icons.mode_comment_outlined,
                           color: Colors.white70),
@@ -1490,7 +1567,8 @@ Widget build(BuildContext context) {
                 ],
               ),
             ],
-            if (!widget.superFanMode && _showComments)
+            // Show comments section for everyone regardless of post visibility
+            if (_showComments)
               Container(
                 margin: const EdgeInsets.only(top: 8),
                 padding: const EdgeInsets.all(12),
@@ -2156,6 +2234,7 @@ class SfcsBottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    print('[SFCS] Building SfcsBottomNavBar for artistId: $artistId');
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -2236,31 +2315,25 @@ Future<bool> _isSuperFan(String userId, String artistId,
   try {
     print('[SFCS][DEBUG] Checking superfan status for user: $userId, artist: $artistId');
     
-    // First try to find the superfan document for this user
-    final superfanDoc = await cosmosRestService.findOne('superfans', userId, extraHeaders: {
+    // First try to find the user document using the user ID as partition key
+    final userDoc = await cosmosRestService.findOne('users', userId, extraHeaders: {
       'x-ms-documentdb-partitionkey': '["$userId"]'
     });
     
-    if (superfanDoc == null) {
-      print('[SFCS] No superfan document found for user: $userId');
+    if (userDoc == null) {
+      print('[SFCS] User not found: $userId');
       return false;
     }
     
-    // Check if artistIds array exists and contains the artistId
-    final artistIds = (superfanDoc['artistIds'] as List<dynamic>? ?? []).cast<String>();
-    
-    // Also check if the artist is in the artistDetails map
-    final artistDetails = superfanDoc['artistDetails'] as Map<String, dynamic>? ?? {};
-    final hasArtistInDetails = artistDetails.containsKey(artistId);
-    
-    final isSuperfan = artistIds.contains(artistId) || hasArtistInDetails;
+    // Check if superfans array exists and contains the artistId
+    final superfans = (userDoc['superfans'] as List<dynamic>? ?? []).cast<String>();
+    final isSuperfan = superfans.contains(artistId);
     
     print('''[SFCS] Superfan check - 
           User: $userId, 
           Artist: $artistId, 
           Is Superfan: $isSuperfan,
-          Artist IDs: $artistIds,
-          Has in details: $hasArtistInDetails''');
+          Superfans array: $superfans''');
     
     return isSuperfan;
   } catch (e) {
@@ -2307,6 +2380,7 @@ Widget build(BuildContext context) {
       }
 
       // If superfan, show the SfcsContent
+      print('[SFCS] User is a superfan, showing SfcsContent with bottom navigation');
       return Scaffold(
         backgroundColor: Colors.white,
         body: SfcsContent(

@@ -427,7 +427,7 @@ class _ArtistDetailsState extends State<ArtistDetails> {
       iconData = null;
     } else if (isSuperFan) {
       backgroundColor = Color(0xFF443E4E);
-      buttonText = "Already a Superfan ✓";
+      buttonText = "Superfan Community";
       iconData = Icons.favorite;
     } else {
       backgroundColor = Colors.transparent; // Will use gradient
@@ -436,7 +436,10 @@ class _ArtistDetailsState extends State<ArtistDetails> {
     }
     
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      padding: EdgeInsets.symmetric(
+        horizontal: isSuperFan ? 16 : 20, 
+        vertical: isSuperFan ? 8 : 10
+      ),
       decoration: BoxDecoration(
         color: (isLoading || isSuperFan) ? backgroundColor : null,
         gradient: (!isLoading && !isSuperFan)
@@ -464,14 +467,14 @@ class _ArtistDetailsState extends State<ArtistDetails> {
             ),
             SizedBox(width: 8),
           ] else if (iconData != null) ...[
-            Icon(iconData, color: Colors.white, size: 18),
+            Icon(iconData, color: Colors.white, size: isSuperFan ? 16 : 18),
             SizedBox(width: 6),
           ],
           Text(
             buttonText,
             style: TextStyle(
               color: Colors.white,
-              fontSize: 15,
+              fontSize: isSuperFan ? 13 : 15,
               fontWeight: FontWeight.bold,
             ),
             textAlign: TextAlign.center,

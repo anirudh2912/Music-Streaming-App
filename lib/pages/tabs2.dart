@@ -77,7 +77,7 @@ class _TabsScreenState extends State<TabsScreen> {
       // Query all preferences
       final sql = "SELECT * FROM c";
       final url =
-          "https://${CosmosRestService().baseUrl}/dbs/musicAppDB/colls/preferences/docs";
+          "${CosmosRestService().baseUrl}/dbs/musicAppDB/colls/preferences/docs";
       final result = await CosmosRestService().queryCosmos(
         url: url,
         method: 'POST',
@@ -112,7 +112,7 @@ class _TabsScreenState extends State<TabsScreen> {
           try {
             final userSql = "SELECT * FROM c WHERE c.uid = @uid";
             final userUrl =
-                "https://${CosmosRestService().baseUrl}/dbs/musicAppDB/colls/users/docs";
+                "${CosmosRestService().baseUrl}/dbs/musicAppDB/colls/users/docs";
             final userResult = await CosmosRestService().queryCosmos(
               url: userUrl,
               method: 'POST',
