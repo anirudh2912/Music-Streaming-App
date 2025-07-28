@@ -292,11 +292,17 @@ class _ArtistDetailsState extends State<ArtistDetails> {
                       if (selectedIndex == 2)
                         isLoading
                             ? Center(child: CircularProgressIndicator())
-                            : SfcsContent(
-                                artistId: widget.artistData['id'] ?? widget.artistData['username'],
-                                artistName: widget.artistData['name'] ?? widget.artistData['username'],
-                                artistImage: widget.artistData['image'] ?? widget.artistData['profileImage'] ?? '',
-                                superFanMode: isSuperFan,
+                            : Scaffold(
+                                backgroundColor: Colors.white,
+                                body: SfcsContent(
+                                  artistId: widget.artistData['id'] ?? widget.artistData['username'],
+                                  artistName: widget.artistData['name'] ?? widget.artistData['username'],
+                                  artistImage: widget.artistData['image'] ?? widget.artistData['profileImage'] ?? '',
+                                  superFanMode: isSuperFan,
+                                ),
+                                bottomNavigationBar: SfcsBottomNavBar(
+                                  artistId: widget.artistData['id'] ?? widget.artistData['username'],
+                                ),
                               ),
                     ],
                   ),

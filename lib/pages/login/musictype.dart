@@ -16,9 +16,14 @@ class MusictypePage extends StatefulWidget {
   State<MusictypePage> createState() => _MusictypePageState();
 }
 
-class _MusictypePageState extends State<MusictypePage> {
+class _MusictypePageState extends State<MusictypePage> with TickerProviderStateMixin {
   List<int> selectedGenres = [];
   bool isLoading = true;
+  bool isSaving = false;
+  bool prefExists = false;
+  Map<String, dynamic>? existingPrefsDoc;
+  late AnimationController _buttonAnimationController;
+  late Animation<double> _buttonScaleAnimation;
 
   final List<String> genres = [
     "Pop",
@@ -38,7 +43,24 @@ class _MusictypePageState extends State<MusictypePage> {
   @override
   void initState() {
     super.initState();
+    _buttonAnimationController = AnimationController(
+      duration: const Duration(milliseconds: 200),
+      vsync: this,
+    );
+    _buttonScaleAnimation = Tween<double>(
+      begin: 1.0,
+      end: 0.95,
+    ).animate(CurvedAnimation(
+      parent: _buttonAnimationController,
+      curve: Curves.easeInOut,
+    ));
     _loadExistingPreferences();
+  }
+
+  @override
+  void dispose() {
+    _buttonAnimationController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadExistingPreferences() async {
@@ -58,31 +80,50 @@ class _MusictypePageState extends State<MusictypePage> {
 
       print('[MUSICTYPE] Preferences document: $prefsDoc');
 
-      // Load existing selected genres if they exist
-      if (prefsDoc != null && prefsDoc['selectedGenres'] != null) {
-        final List<dynamic> savedGenres = prefsDoc['selectedGenres'];
-        selectedGenres = savedGenres
-            .map((genre) => genres.indexOf(genre.toString()))
-            .where((index) => index != -1)
-            .toList();
-        print('[MUSICTYPE] Loaded ${selectedGenres.length} existing genres');
+      // Document exists if we get a valid response without error codes
+      if (prefsDoc != null &&
+          !prefsDoc.containsKey('code') &&
+          !prefsDoc.containsKey('message') &&
+          prefsDoc.containsKey('id')) {
+        prefExists = true;
+        existingPrefsDoc = prefsDoc;
+        
+        // Load existing selected genres if they exist
+        if (prefsDoc['selectedGenres'] != null) {
+          final List<dynamic> savedGenres = prefsDoc['selectedGenres'];
+          selectedGenres = savedGenres
+              .map((genre) => genres.indexOf(genre.toString()))
+              .where((index) => index != -1)
+              .toList();
+          print('[MUSICTYPE] Loaded ${selectedGenres.length} existing genres');
+        }
+        print('[MUSICTYPE] Existing document has artists: ${prefsDoc['selectedArtists']?.length ?? 0}');
       } else {
-        print('[MUSICTYPE] No existing genres found');
+        prefExists = false;
+        existingPrefsDoc = null;
+        print('[MUSICTYPE] No existing preferences found');
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
       print('[MUSICTYPE] Error loading preferences: $e');
+      print('[MUSICTYPE] Stack trace: $stackTrace');
     } finally {
-      setState(() => isLoading = false);
+      if (mounted) {
+        setState(() => isLoading = false);
+      }
     }
   }
 
   Future<void> _savePreferences() async {
     if (selectedGenres.length < 5) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Please select at least 5 music types")),
+      _showSnackBar(
+        "Please select at least 5 music types",
+        isError: true,
       );
       return;
     }
+
+    setState(() => isSaving = true);
+    _buttonAnimationController.forward();
 
     final selectedGenreNames = selectedGenres.map((index) => genres[index]).toList();
     final documentId = widget.userId;
@@ -91,61 +132,175 @@ class _MusictypePageState extends State<MusictypePage> {
     try {
       final cosmos = CosmosRestService();
 
-      print('[MUSICTYPE] Updating preferences for id: $documentId');
+      print('[MUSICTYPE] Saving preferences for id: $documentId');
       print('[MUSICTYPE] Selected genres: $selectedGenreNames');
+      print('[MUSICTYPE] prefExists: $prefExists');
+      print('[MUSICTYPE] Will use: ${prefExists ? "UPDATE" : "INSERT"}');
 
-      // Since document already exists, always use updateOne with $set
-      await cosmos.updateOne(
-        'preferences',
-        documentId,
-        {
-          r'$set': {
-            'selectedGenres': selectedGenreNames,
-            'updatedAt': now,
-          }
-        },
-        extraHeaders: {
-          'x-ms-documentdb-partitionkey': '["$documentId"]'
-        },
+      if (prefExists && existingPrefsDoc != null) {
+        // Document exists - UPDATE it with preserved data
+        print('[MUSICTYPE] Updating existing preferences document');
+        
+        final updateData = {
+          'selectedGenres': selectedGenreNames,
+          'updatedAt': now,
+          // Preserve existing fields
+          'selectedArtists': existingPrefsDoc!['selectedArtists'] ?? [],
+          'email': existingPrefsDoc!['email'] ?? widget.email,
+          'userId': existingPrefsDoc!['userId'] ?? widget.userId,
+          'createdAt': existingPrefsDoc!['createdAt'] ?? now,
+        };
+        
+        await cosmos.updateOne(
+          'preferences',
+          documentId,
+          updateData,
+          extraHeaders: {
+            'x-ms-documentdb-partitionkey': '["$documentId"]'
+          },
+        );
+        print('[MUSICTYPE] UPDATE completed successfully');
+      } else {
+        // Document doesn't exist - CREATE it
+        print('[MUSICTYPE] Creating new preferences document');
+        
+        // Try to get any existing data one more time to be safe
+        Map<String, dynamic>? fallbackDoc;
+        try {
+          fallbackDoc = await cosmos.findOne(
+            'preferences',
+            documentId,
+            extraHeaders: {'x-ms-documentdb-partitionkey': '["$documentId"]'}
+          );
+          print('[MUSICTYPE] Fallback check found: ${fallbackDoc != null}');
+        } catch (e) {
+          print('[MUSICTYPE] Fallback check failed (expected): $e');
+        }
+        
+        final preferencesData = {
+          'id': documentId,
+          'userId': widget.userId,
+          'email': widget.email,
+          'selectedGenres': selectedGenreNames,
+          'selectedArtists': fallbackDoc?['selectedArtists'] ?? 
+                            existingPrefsDoc?['selectedArtists'] ?? 
+                            [], // Preserve existing artists from any source
+          'createdAt': now,
+          'updatedAt': now,
+        };
+
+        print('[MUSICTYPE] Creating document with data: $preferencesData');
+
+        await cosmos.insertOne(
+          'preferences',
+          preferencesData,
+          extraHeaders: {
+            'x-ms-documentdb-partitionkey': '["$documentId"]'
+          },
+        );
+        print('[MUSICTYPE] INSERT completed successfully');
+      }
+
+      // Show success message
+      _showSnackBar(
+        prefExists ? 'Music preferences updated!' : 'Music preferences saved!',
+        isError: false,
       );
 
-      print('[MUSICTYPE] Music preferences updated successfully');
-
-      // Navigate to SingerPage
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => SingerPage(
-            email: widget.email,
-            userId: widget.userId,
+      // Navigate to SingerPage after a brief delay
+      await Future.delayed(const Duration(milliseconds: 500));
+      
+      if (mounted) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => SingerPage(
+              email: widget.email,
+              userId: widget.userId,
+            ),
           ),
-        ),
-      );
-    } catch (e) {
+        );
+      }
+
+    } catch (e, stackTrace) {
       print('[MUSICTYPE] Save failed: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Failed to save music preferences. Please try again."),
-          backgroundColor: Colors.red,
-        ),
+      print('[MUSICTYPE] Stack trace: $stackTrace');
+      
+      _showSnackBar(
+        "Failed to save music preferences. Please try again.",
+        isError: true,
       );
+    } finally {
+      if (mounted) {
+        setState(() => isSaving = false);
+        _buttonAnimationController.reverse();
+      }
     }
+  }
+
+  void _showSnackBar(String message, {required bool isError}) {
+    if (!mounted) return;
+    
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Icon(
+              isError ? Icons.error_outline : Icons.check_circle_outline,
+              color: Colors.white,
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: isError 
+            ? const Color(0xFFD32F2F)
+            : const Color(0xFF388E3C),
+        duration: Duration(seconds: isError ? 3 : 2),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+        margin: const EdgeInsets.all(16),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     if (isLoading) {
       return Scaffold(
-        backgroundColor: Color(0xFF1E102A),
+        backgroundColor: const Color(0xFF1E102A),
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              CircularProgressIndicator(color: Colors.white),
-              SizedBox(height: 20),
+              Container(
+                width: 60,
+                height: 60,
+                child: CircularProgressIndicator(
+                  color: const Color(0xFFE817BB),
+                  strokeWidth: 3,
+                ),
+              ),
+              const SizedBox(height: 24),
               Text(
-                'Loading music preferences...',
-                style: TextStyle(color: Colors.white, fontSize: 16),
+                'Loading your music preferences...',
+                style: TextStyle(
+                  color: Colors.white.withOpacity(0.8),
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ],
           ),
@@ -155,7 +310,7 @@ class _MusictypePageState extends State<MusictypePage> {
 
     return Scaffold(
       body: Container(
-        decoration: BoxDecoration(
+        decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
@@ -165,105 +320,298 @@ class _MusictypePageState extends State<MusictypePage> {
             ],
           ),
         ),
-        child: SingleChildScrollView(
-        child: Padding(
-          padding: EdgeInsets.all(16),
+        child: SafeArea(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(height: 45),
-              Text(
-                "Choose at least 5 Music Types",
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 26,
-                    fontWeight: FontWeight.w600),
-              ),
-              SizedBox(height: 10),
-              Text(
-                "${selectedGenres.length} selected (need at least 5)",
-                style: TextStyle(color: Colors.white70, fontSize: 14),
-              ),
-              SizedBox(height: 20),
-              GridView.builder(
-                itemCount: genres.length,
-                shrinkWrap: true,
-                physics: NeverScrollableScrollPhysics(),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: 2,
-                ),
-                itemBuilder: (BuildContext context, int index) {
-                  final bool isSelected = selectedGenres.contains(index);
-
-                  return GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        if (isSelected) {
-                          selectedGenres.remove(index);
-                        } else {
-                          selectedGenres.add(index);
-                        }
-                      });
-                    },
-                    child: Container(
-                      padding: EdgeInsets.all(8),
-                      alignment: Alignment.centerLeft,
+              // Header Section
+              Container(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 20),
+                    Text(
+                      "Choose at least 5 Music Types",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 28,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: -0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    
+                    // Status indicator
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                       decoration: BoxDecoration(
-                        image: DecorationImage(
-                          image: AssetImage("lib/assets/hindi music.png"),
-                          fit: BoxFit.cover,
-                          colorFilter: isSelected
-                              ? ColorFilter.mode(Colors.black.withOpacity(0.5),
-                                  BlendMode.darken)
-                              : null,
+                        color: prefExists 
+                            ? const Color(0xFF1976D2).withOpacity(0.2) 
+                            : const Color(0xFF388E3C).withOpacity(0.2),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: prefExists 
+                              ? const Color(0xFF1976D2).withOpacity(0.5)
+                              : const Color(0xFF388E3C).withOpacity(0.5),
+                          width: 1,
                         ),
-                        borderRadius: BorderRadius.circular(12),
-                        border: isSelected
-                            ? Border.all(color: Color(0xFFE817BB), width: 2)
-                            : null,
                       ),
-                      child: Text(
-                        genres[index],
-                        style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: isSelected ? Color(0xFFE817BB) : Colors.white),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            prefExists ? Icons.edit : Icons.add_circle,
+                            color: prefExists ? const Color(0xFF1976D2) : const Color(0xFF388E3C),
+                            size: 16,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            prefExists ? 'Updating music preferences' : 'Setting up music preferences',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  );
-                },
+                    
+                    const SizedBox(height: 16),
+                    
+                    // Selection counter
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: selectedGenres.length >= 5 
+                                ? const Color(0xFFE817BB).withOpacity(0.2)
+                                : Colors.grey.withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(15),
+                          ),
+                          child: Text(
+                            "${selectedGenres.length}/5+ selected",
+                            style: TextStyle(
+                              color: selectedGenres.length >= 5 
+                                  ? const Color(0xFFE817BB)
+                                  : Colors.white70,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          "Select at least 5 music types",
+                          style: TextStyle(
+                            color: Colors.white.withOpacity(0.7),
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-              SizedBox(height: 20),
-              Center(
-                child: ElevatedButton(
-                  onPressed: selectedGenres.length >= 5 ? _savePreferences : null,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: selectedGenres.length >= 5
-                        ? Color(0xFFEC8136)
-                        : Colors.grey,
-                    padding: EdgeInsets.symmetric(horizontal: 40, vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(30),
+              
+              // Genres Grid
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: GridView.builder(
+                    itemCount: genres.length,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: 16,
+                      crossAxisSpacing: 16,
+                      childAspectRatio: 2.2,
                     ),
+                    itemBuilder: (BuildContext context, int index) {
+                      final bool isSelected = selectedGenres.contains(index);
+
+                      return GestureDetector(
+                        onTap: () {
+                          setState(() {
+                            if (isSelected) {
+                              selectedGenres.remove(index);
+                            } else {
+                              selectedGenres.add(index);
+                            }
+                          });
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            border: isSelected
+                                ? Border.all(color: const Color(0xFFE817BB), width: 2)
+                                : Border.all(
+                                    color: Colors.white.withOpacity(0.1),
+                                    width: 1,
+                                  ),
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: isSelected
+                                  ? [
+                                      const Color(0xFFE817BB).withOpacity(0.3),
+                                      const Color(0xFFFF6B9D).withOpacity(0.2),
+                                    ]
+                                  : [
+                                      Colors.white.withOpacity(0.05),
+                                      Colors.white.withOpacity(0.02),
+                                    ],
+                            ),
+                            boxShadow: isSelected
+                                ? [
+                                    BoxShadow(
+                                      color: const Color(0xFFE817BB).withOpacity(0.3),
+                                      blurRadius: 10,
+                                      spreadRadius: 1,
+                                    )
+                                  ]
+                                : [
+                                    BoxShadow(
+                                      color: Colors.black.withOpacity(0.2),
+                                      blurRadius: 4,
+                                      spreadRadius: 0,
+                                    )
+                                  ],
+                            image: DecorationImage(
+                              image: const AssetImage("lib/assets/hindi music.png"),
+                              fit: BoxFit.cover,
+                              colorFilter: ColorFilter.mode(
+                                isSelected 
+                                    ? Colors.black.withOpacity(0.6)
+                                    : Colors.black.withOpacity(0.3),
+                                BlendMode.darken,
+                              ),
+                            ),
+                          ),
+                          child: Stack(
+                            children: [
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  genres[index],
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: isSelected 
+                                        ? const Color(0xFFE817BB) 
+                                        : Colors.white,
+                                    shadows: [
+                                      Shadow(
+                                        color: Colors.black.withOpacity(0.8),
+                                        blurRadius: 4,
+                                        offset: const Offset(1, 1),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              if (isSelected)
+                                Align(
+                                  alignment: Alignment.topRight,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFE817BB),
+                                      shape: BoxShape.circle,
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withOpacity(0.3),
+                                          blurRadius: 4,
+                                          spreadRadius: 1,
+                                        ),
+                                      ],
+                                    ),
+                                    child: const Icon(
+                                      Icons.check,
+                                      color: Colors.white,
+                                      size: 16,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                  child: Text(
-                    selectedGenres.length >= 5
-                        ? "Continue to Artists"
-                        : "Select ${5 - selectedGenres.length} more",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                ),
+              ),
+              
+              // Bottom Button Section
+              Container(
+                padding: const EdgeInsets.all(24),
+                child: AnimatedBuilder(
+                  animation: _buttonScaleAnimation,
+                  builder: (context, child) {
+                    return Transform.scale(
+                      scale: _buttonScaleAnimation.value,
+                      child: Container(
+                        width: double.infinity,
+                        height: 56,
+                        child: ElevatedButton(
+                          onPressed: (selectedGenres.length >= 5 && !isSaving) 
+                              ? _savePreferences 
+                              : null,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: selectedGenres.length >= 5
+                                ? const Color(0xFFE817BB)
+                                : Colors.grey.withOpacity(0.3),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(28),
+                            ),
+                            elevation: selectedGenres.length >= 5 ? 8 : 0,
+                            shadowColor: const Color(0xFFE817BB).withOpacity(0.3),
+                          ),
+                          child: isSaving
+                              ? Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        color: Colors.white,
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      "Saving...",
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : Text(
+                                  selectedGenres.length >= 5
+                                      ? "Continue to Artists"
+                                      : "Select ${5 - selectedGenres.length} more",
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
             ],
           ),
-        ),
         ),
       ),
     );

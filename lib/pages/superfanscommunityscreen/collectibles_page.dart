@@ -189,7 +189,12 @@ await _cosmosService.updateOne(
           icon: const Icon(Icons.arrow_back, color: Colors.black),
           onPressed: () => Navigator.of(context).pushReplacement(
             MaterialPageRoute(
-                builder: (context) => SfcsContent(artistId: widget.artistId)),
+              builder: (context) => Scaffold(
+                backgroundColor: Colors.white,
+                body: SfcsContent(artistId: widget.artistId),
+                bottomNavigationBar: SfcsBottomNavBar(artistId: widget.artistId ?? ''),
+              ),
+            ),
           ),
         ),
         title: const Text('Collectibles',

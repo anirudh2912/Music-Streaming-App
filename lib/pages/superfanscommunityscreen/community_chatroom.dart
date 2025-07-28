@@ -466,7 +466,13 @@ class _CommunityChatRoomState extends State<CommunityChatRoom> {
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.black),
           onPressed: () => Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (context) => SfcsContent()),
+            MaterialPageRoute(
+              builder: (context) => Scaffold(
+                backgroundColor: Colors.white,
+                body: SfcsContent(),
+                bottomNavigationBar: SfcsBottomNavBar(artistId: widget.artistId ?? ''),
+              ),
+            ),
           ),
         ),
         title: const Text('Chat Room',

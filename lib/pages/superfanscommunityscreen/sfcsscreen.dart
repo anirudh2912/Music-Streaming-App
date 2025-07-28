@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:websonix/services/cosmos_rest_service.dart'; // Adjust path as needed
+import 'package:websonix/services/cosmos_rest_service.dart'; 
 import 'package:uuid/uuid.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'ask_me_anything_screen.dart';
@@ -12,6 +12,8 @@ import 'package:intl/intl.dart';
 import 'package:video_player/video_player.dart';
 import 'dart:math' as math;
 import '../buy_superfan/superfandescription.dart';
+import 'comment_cache_service.dart';
+import 'community_chat_list_item.dart';
 
 class SfcsContent extends StatefulWidget {
   final String? artistId;
@@ -369,11 +371,37 @@ Future<List<dynamic>> _fetchPosts() async {
 
 @override
 Widget build(BuildContext context) {
-  return SafeArea(
+  return Container(
+    color: Colors.black,
     child: SingleChildScrollView(
-      padding: const EdgeInsets.only(top: 16),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Community Chat Section
+          if (widget.artistId != null)
+            Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Community Chat',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18.0,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8.0),
+                  CommunityChatList(
+                    artistId: widget.artistId!,
+                    artistName: artistName,
+                    artistImage: artistImage,
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 16),
           if (widget.superFanMode)
             Container(
               width: double.infinity,
@@ -1199,25 +1227,174 @@ Future<void> _fetchReactions() async {
     );
   }
 
-  Future<List<dynamic>> _fetchComments() async {
-    if (widget.postData['id'] == null) return [];
-    
-    final url = '${cosmosRestService.baseUrl}/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/comments/docs';
-    final body = {
-      'query': 'SELECT * FROM c WHERE c.postId = @postId AND c.parentId IS NULL ORDER BY c.timestamp ASC',
-      'parameters': [
-        {'name': '@postId', 'value': widget.postData['id']}
-      ]
-    };
-    
-    try {
-      final result = await cosmosRestService.queryCosmos(url: url, method: 'POST', body: body);
-      return result['Documents'] as List<dynamic>? ?? [];
-    } catch (e) {
-      print('Error fetching comments: $e');
+Future<List<Map<String, dynamic>>> _fetchComments() async {
+  try {
+    final postId = widget.postData['id'];
+    if (postId == null) return [];
+
+    print('[COMMENTS][DEBUG] Fetching comments for post: $postId');
+
+    // Get the post containing all comments
+    final post = await cosmosRestService.findOne('posts', postId, extraHeaders: {
+      'x-ms-documentdb-partitionkey': '["$postId"]'
+    });
+
+    if (post == null) {
+      print('[COMMENTS][DEBUG] Post not found: $postId');
       return [];
     }
+
+    // Extract comments from the post's nested comments object
+    final commentsMap = Map<String, dynamic>.from(post['comments'] ?? {});
+    print('[COMMENTS][DEBUG] Found ${commentsMap.length} total comments in post');
+
+    // Convert the comments map to a list and filter out replies (parentId != null)
+    final topLevelComments = <Map<String, dynamic>>[];
+    
+    commentsMap.forEach((commentId, commentData) {
+      final comment = Map<String, dynamic>.from(commentData);
+      
+      // Only include top-level comments (replies are handled by _RepliesList)
+      if (comment['parentId'] == null) {
+        topLevelComments.add(comment);
+      }
+    });
+
+    // Sort by timestamp (newest first for main comments)
+    topLevelComments.sort((a, b) {
+      final aTime = DateTime.tryParse(a['timestamp'] ?? '') ?? DateTime(1970);
+      final bTime = DateTime.tryParse(b['timestamp'] ?? '') ?? DateTime(1970);
+      return bTime.compareTo(aTime); // Newest first
+    });
+
+    print('[COMMENTS][DEBUG] Extracted ${topLevelComments.length} top-level comments');
+    return topLevelComments;
+    
+  } catch (e) {
+    print('[COMMENTS][ERROR] Error fetching comments: $e');
+    return [];
   }
+}
+
+List<Map<String, dynamic>> _extractCommentsFromMap(Map<String, dynamic> commentsMap) {
+  final comments = <Map<String, dynamic>>[];
+  
+  // Convert the comments map to a list and filter out replies (parentId != null)
+  commentsMap.forEach((commentId, commentData) {
+    final comment = Map<String, dynamic>.from(commentData);
+    
+    // Only include top-level comments (replies are handled by _RepliesList)
+    if (comment['parentId'] == null) {
+      comments.add(comment);
+    }
+  });
+
+  // Sort by timestamp (newest first for main comments)
+  comments.sort((a, b) {
+    final aTime = DateTime.tryParse(a['timestamp'] ?? '') ?? DateTime(1970);
+    final bTime = DateTime.tryParse(b['timestamp'] ?? '') ?? DateTime(1970);
+    return bTime.compareTo(aTime);
+  });
+
+  print('[COMMENTS][DEBUG] Extracted ${comments.length} top-level comments');
+  return comments;
+}
+
+Future<void> _deleteComment(String postId, String commentId) async {
+  try {
+    print('[COMMENT][DEBUG] Deleting comment: $commentId from post: $postId');
+    
+    final post = await cosmosRestService.findOne('posts', postId, extraHeaders: {
+      'x-ms-documentdb-partitionkey': '["$postId"]'
+    });
+
+    if (post == null) {
+      throw Exception('Post not found: $postId');
+    }
+
+    final currentComments = Map<String, dynamic>.from(post['comments'] ?? {});
+    print('[COMMENT][DEBUG] Current comments before delete: ${currentComments.keys.toList()}');
+    
+    // Find the comment to delete by checking both key and internal ID
+    String? keyToDelete;
+    currentComments.forEach((key, commentData) {
+      final comment = Map<String, dynamic>.from(commentData);
+      // Check if either the key matches OR the internal ID matches
+      if (key == commentId || comment['id'] == commentId) {
+        keyToDelete = key;
+        print('[COMMENT][DEBUG] Found comment to delete with key: $key');
+      }
+    });
+    
+    if (keyToDelete == null) {
+      print('[COMMENT][ERROR] Comment not found: $commentId');
+      throw Exception('Comment not found: $commentId');
+    }
+    
+    // Remove the comment using the correct key
+    final removedComment = currentComments.remove(keyToDelete);
+    print('[COMMENT][DEBUG] Removed comment: $removedComment');
+    
+    // Also remove any replies to this comment (check both key and internal ID)
+    final commentsToRemove = <String>[];
+    currentComments.forEach((key, commentData) {
+      final comment = Map<String, dynamic>.from(commentData);
+      // Check if parentId matches either the key or the internal ID
+      if (comment['parentId'] == commentId || comment['parentId'] == keyToDelete) {
+        commentsToRemove.add(key);
+        print('[COMMENT][DEBUG] Found reply to remove: $key');
+      }
+    });
+    
+    // Remove the replies
+    for (final key in commentsToRemove) {
+      currentComments.remove(key);
+      print('[COMMENT][DEBUG] Removed reply: $key');
+    }
+    
+    // Update comment count
+    final commentCount = currentComments.length;
+    print('[COMMENT][DEBUG] New comment count: $commentCount');
+    
+    await cosmosRestService.updateOne('posts', postId, {
+      'comments': currentComments,
+      'commentCount': commentCount,
+      'lastCommentAt': currentComments.isNotEmpty 
+          ? DateTime.now().toUtc().toIso8601String() 
+          : null,
+    }, extraHeaders: {
+      'x-ms-documentdb-partitionkey': '["$postId"]'
+    });
+
+    // Update cache
+    await CommentCacheService.cachePostComments(postId, currentComments);
+    
+    print('[COMMENT][DEBUG] ✅ Comment deleted successfully');
+    print('[COMMENT][DEBUG] Remaining comments: ${currentComments.keys.toList()}');
+    
+    // Refresh the UI
+    if (mounted) {
+      setState(() {});
+    }
+    
+  } catch (e, stackTrace) {
+    print('[COMMENT][ERROR] Error deleting comment: $e');
+    print('[COMMENT][ERROR] Stack trace: $stackTrace');
+    
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error deleting comment. Please try again.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+}
+
+
+
+
 
 @override
 Widget build(BuildContext context) {
@@ -1777,23 +1954,35 @@ Widget build(BuildContext context) {
                                                     },
                                                     tooltip: 'Edit',
                                                   ),
-                                                  IconButton(
-                                                    icon: Icon(Icons.delete,
-                                                        color: Colors.red[300],
-                                                        size: 18),
-                                                    onPressed: () async {
-                                                      await cosmosRestService
-                                                          .deleteOne('comments',
-                                                              commentId,
-                                                              extraHeaders: {
-                                                            'x-ms-documentdb-partitionkey':
-                                                                '["$commentId"]'
-                                                          });
-                                                      setState(
-                                                          () {}); // Refresh UI
-                                                    },
-                                                    tooltip: 'Delete',
-                                                  ),
+IconButton(
+  icon: Icon(Icons.delete, color: Colors.red[300], size: 18),
+  onPressed: () async {
+    // Show confirmation dialog
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Delete Comment'),
+        content: Text('Are you sure you want to delete this comment?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text('Delete', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    
+    if (shouldDelete == true) {
+      await _deleteComment(postId, commentId);
+      setState(() {}); // Refresh UI
+    }
+  },
+  tooltip: 'Delete',
+),
                                                 ],
                                               ],
                                             ),
@@ -1926,78 +2115,297 @@ class _CommentInputState extends State<_CommentInput> {
     super.dispose();
   }
 
-  Future<void> _sendComment() async {
-    if (_controller.text.trim().isEmpty) return;
+Future<void> _sendComment() async {
+  if (_controller.text.trim().isEmpty) return;
+  setState(() {
+    _isSending = true;
+  });
+  
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) {
     setState(() {
-      _isSending = true;
+      _isSending = false;
     });
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
-    final users =
-        await widget.cosmosRestService.find('users', {'uid': user.uid});
-    final userDoc = users.isNotEmpty ? users.first : null;
-    final userData = userDoc ?? {};
-    String username = userData['name']?.trim().isNotEmpty == true
-        ? userData['name']
-        : userData['username']?.trim().isNotEmpty == true
-            ? userData['username']
-            : user.displayName?.trim().isNotEmpty == true
-                ? user.displayName!
-                : 'User';
+    return;
+  }
+  
+  try {
+    // Get user data from superfans collection or fallback to users collection
+    Map<String, dynamic>? userData;
+    String username = 'User';
+    String userImage = '';
+    
+    try {
+      final headers = <String, String>{
+        'x-ms-documentdb-partitionkey': '["${user.uid}"]'
+      };
+      userData = await widget.cosmosRestService.findOne('superfans', user.uid, extraHeaders: headers);
+      
+      if (userData != null) {
+        username = userData['userName'] ?? userData['name'] ?? user.displayName ?? 'User';
+        userImage = userData['userImage'] ?? userData['artistImage'] ?? '';
+      }
+    } catch (e) {
+      print('[COMMENT][DEBUG] No superfan document found, trying users collection: $e');
+      
+      try {
+        final users = await widget.cosmosRestService.find('users', {'uid': user.uid});
+        userData = users.isNotEmpty ? users.first : null;
+        
+        if (userData != null) {
+          username = userData['name'] ?? userData['username'] ?? user.displayName ?? 'User';
+          userImage = userData['profileImage'] ?? '';
+        }
+      } catch (e2) {
+        print('[COMMENT][DEBUG] No user document found, using Firebase Auth data: $e2');
+        username = user.displayName ?? user.email?.split('@').first ?? 'User';
+      }
+    }
+    
+    // Create comment data
+    final commentId = _uuid.v4();
+    final now = DateTime.now().toUtc().toIso8601String();
+    
     final commentData = {
-      'id': _uuid.v4(),
+      'id': commentId,
       'userId': user.uid,
       'username': username,
-      'userImage': userData['profileImage'] ?? '',
+      'userImage': userImage,
       'text': _controller.text.trim(),
-      'timestamp': DateTime.now().toIso8601String(),
-      'likes': [],
-      'parentId': widget.replyToCommentId,
-      'postId': widget.postId,
+      'timestamp': now,
+      'likes': <String>[], // Empty array for likes
+      'parentId': widget.replyToCommentId, // For nested replies
       'edited': false,
     };
+    
     if (widget.editingCommentId != null) {
-      await widget.cosmosRestService
-          .updateOne('comments', widget.editingCommentId!, {
-        r'$set': {'text': _controller.text.trim(), 'edited': true}
-      });
+      // Update existing comment in post
+      await _updateCommentInPost(widget.editingCommentId!, commentData);
       if (widget.onCancelEdit != null) widget.onCancelEdit!();
     } else {
-      await widget.cosmosRestService.insertOne('comments', commentData);
+      // Add new comment to post
+      await _addCommentToPost(widget.postId, commentId, commentData);
       if (widget.onSend != null) widget.onSend!();
     }
+    
     _controller.clear();
+    
+    // Show success feedback
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(widget.editingCommentId != null ? 'Comment updated!' : 'Comment posted!'),
+        backgroundColor: Colors.green,
+        duration: Duration(seconds: 2),
+      ),
+    );
+    
+  } catch (e) {
+    print('[COMMENT][ERROR] Error sending comment: $e');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Error ${widget.editingCommentId != null ? 'updating' : 'posting'} comment. Please try again.'),
+        backgroundColor: Colors.red,
+        duration: Duration(seconds: 3),
+      ),
+    );
+  } finally {
     setState(() {
       _isSending = false;
     });
   }
+}
 
-  @override
-  Widget build(BuildContext context) {
-    return Row(
+Future<void> _addCommentToPost(String postId, String commentId, Map<String, dynamic> commentData) async {
+  try {
+    // First add to local cache for immediate UI update
+    await CommentCacheService.addCommentToCache(postId, commentId, commentData);
+    
+    print('[COMMENT][DEBUG] Adding comment to post: $postId');
+    
+    // Then save to server
+    final post = await widget.cosmosRestService.findOne('posts', postId, extraHeaders: {
+      'x-ms-documentdb-partitionkey': '["$postId"]'
+    });
+    
+    if (post == null) {
+      throw Exception('Post not found: $postId');
+    }
+    
+    final currentComments = Map<String, dynamic>.from(post['comments'] ?? {});
+    
+    // IMPORTANT: Use the same ID for both key and internal ID
+    commentData['id'] = commentId; // Ensure internal ID matches the key
+    currentComments[commentId] = commentData; // Use commentId as key
+    
+    print('[COMMENT][DEBUG] Adding comment with ID: $commentId');
+    
+    await widget.cosmosRestService.updateOne('posts', postId, {
+      'comments': currentComments,
+      'commentCount': currentComments.length,
+      'lastCommentAt': DateTime.now().toUtc().toIso8601String(),
+    }, extraHeaders: {
+      'x-ms-documentdb-partitionkey': '["$postId"]'
+    });
+    
+    // Update cache with server response
+    await CommentCacheService.cachePostComments(postId, currentComments);
+    
+    print('[COMMENT][DEBUG] ✅ Comment added successfully');
+  } catch (e) {
+    // Remove from cache if server update failed
+    await CommentCacheService.removeCommentFromCache(postId, commentId);
+    print('[COMMENT][ERROR] Error adding comment to post: $e');
+    throw e;
+  }
+}
+
+
+
+Future<void> _updateCommentInPost(String commentId, Map<String, dynamic> commentData) async {
+  try {
+    print('[COMMENT][DEBUG] Updating comment in post: ${widget.postId}');
+    
+    // Get the post that contains this comment
+    final post = await widget.cosmosRestService.findOne('posts', widget.postId, extraHeaders: {
+      'x-ms-documentdb-partitionkey': '["${widget.postId}"]'
+    });
+    
+    if (post == null) {
+      throw Exception('Post not found: ${widget.postId}');
+    }
+    
+    // Update the specific comment in the comments object
+    final currentComments = Map<String, dynamic>.from(post['comments'] ?? {});
+    
+    if (currentComments.containsKey(commentId)) {
+      // Update existing comment but preserve the original timestamp
+      final existingComment = Map<String, dynamic>.from(currentComments[commentId]);
+      
+      // Preserve original data but update text and edit status
+      commentData['timestamp'] = existingComment['timestamp']; // Keep original timestamp
+      commentData['likes'] = existingComment['likes'] ?? <String>[]; // Preserve likes
+      commentData['edited'] = true; // Mark as edited
+      commentData['lastModified'] = DateTime.now().toUtc().toIso8601String();
+      
+      currentComments[commentId] = commentData;
+      
+      // Update the post
+      await widget.cosmosRestService.updateOne('posts', widget.postId, {
+        'comments': currentComments,
+        'lastCommentAt': DateTime.now().toUtc().toIso8601String(),
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${widget.postId}"]'
+      });
+      
+      print('[COMMENT][DEBUG] ✅ Comment updated successfully');
+    } else {
+      throw Exception('Comment not found: $commentId');
+    }
+  } catch (e) {
+    print('[COMMENT][ERROR] Error updating comment in post: $e');
+    throw e;
+  }
+}
+
+// Add this method to handle comment likes
+Future<void> _toggleCommentLike(String commentId, String userId, bool isLiked) async {
+  try {
+    final postId = widget.postId;
+    if (postId == null) return;
+
+    final post = await  widget.cosmosRestService.findOne('posts', postId, extraHeaders: {
+      'x-ms-documentdb-partitionkey': '["$postId"]'
+    });
+
+    if (post == null) return;
+
+    final currentComments = Map<String, dynamic>.from(post['comments'] ?? {});
+    
+    if (currentComments.containsKey(commentId)) {
+      final comment = Map<String, dynamic>.from(currentComments[commentId]);
+      final likes = List<String>.from(comment['likes'] ?? []);
+      
+      if (isLiked) {
+        likes.remove(userId); // Unlike
+      } else {
+        likes.add(userId); // Like
+      }
+      
+      comment['likes'] = likes;
+      currentComments[commentId] = comment;
+      
+      await widget.cosmosRestService.updateOne('posts', postId, {
+        'comments': currentComments,
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["$postId"]'
+      });
+
+      // Update cache
+      await CommentCacheService.cachePostComments(postId, currentComments);
+    }
+  } catch (e) {
+    print('[COMMENTS][ERROR] Error toggling comment like: $e');
+  }
+}
+
+
+
+@override
+Widget build(BuildContext context) {
+  // Add debugging
+  final canSend = !_isSending && _controller.text.trim().isNotEmpty;
+  print('[COMMENT][DEBUG] Can send: $canSend, isSending: $_isSending, text length: ${_controller.text.trim().length}');
+
+  return Container(
+    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: Color(0xFF1A0F2E),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Row(
       children: [
+        // Reply/Edit indicator
         if (widget.replyToCommentId != null)
-          Padding(
-            padding: const EdgeInsets.only(right: 8.0),
-            child: Text('Replying to ${widget.replyToCommentUsername ?? ''}',
-                style: TextStyle(color: Colors.white70, fontSize: 12)),
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: Colors.blue.withOpacity(0.2),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              'Replying to ${widget.replyToCommentUsername ?? 'comment'}',
+              style: TextStyle(color: Colors.blue, fontSize: 11),
+            ),
           ),
         if (widget.editingCommentId != null)
-          Padding(
-            padding: const EdgeInsets.only(right: 8.0),
-            child: Text('Editing',
-                style: TextStyle(color: Colors.amber, fontSize: 12)),
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: Colors.amber.withOpacity(0.2),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              'Editing comment',
+              style: TextStyle(color: Colors.amber, fontSize: 11),
+            ),
           ),
+        if (widget.replyToCommentId != null || widget.editingCommentId != null)
+          SizedBox(width: 8),
+        
+        // Text field with listener
         Expanded(
           child: TextField(
             controller: _controller,
+            onChanged: (text) {
+              setState(() {}); // Rebuild to update send button state
+            },
             decoration: InputDecoration(
               hintText: widget.editingCommentId != null
-                  ? 'Edit comment...'
+                  ? 'Edit your comment...'
                   : widget.replyToCommentId != null
                       ? 'Write a reply...'
                       : 'Add a comment...',
-              hintStyle: TextStyle(color: Colors.white54),
+              hintStyle: TextStyle(color: Colors.white54, fontSize: 14),
               filled: true,
               fillColor: Color(0xFF251440),
               border: OutlineInputBorder(
@@ -2006,30 +2414,58 @@ class _CommentInputState extends State<_CommentInput> {
               ),
               contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             ),
-            style: TextStyle(color: Colors.white),
+            style: TextStyle(color: Colors.white, fontSize: 14),
             minLines: 1,
             maxLines: 3,
+            textCapitalization: TextCapitalization.sentences,
           ),
         ),
-        IconButton(
-          icon: _isSending
-              ? CircularProgressIndicator()
-              : Icon(Icons.send, color: Colors.white),
-          onPressed: _isSending ? null : _sendComment,
+        
+        SizedBox(width: 8),
+        
+        // Send button with better logic
+        Container(
+          width: 36,
+          height: 36,
+          child: _isSending
+              ? CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.purple),
+                )
+              : IconButton(
+                  icon: Icon(
+                    widget.editingCommentId != null ? Icons.check : Icons.send,
+                    color: canSend ? Colors.purple : Colors.white54,
+                    size: 20,
+                  ),
+                  onPressed: canSend ? () {
+                    print('[COMMENT][DEBUG] Send button pressed');
+                    _sendComment();
+                  } : null,
+                  splashRadius: 18,
+                ),
         ),
-        if ((widget.replyToCommentId != null ||
-                widget.editingCommentId != null) &&
+        
+        // Cancel button for edit/reply
+        if ((widget.replyToCommentId != null || widget.editingCommentId != null) &&
             widget.onCancelEdit != null)
-          IconButton(
-            icon: Icon(Icons.close, color: Colors.white54),
-            onPressed: widget.onCancelEdit,
+          Container(
+            width: 36,
+            height: 36,
+            child: IconButton(
+              icon: Icon(Icons.close, color: Colors.white54, size: 18),
+              onPressed: widget.onCancelEdit,
+              splashRadius: 18,
+            ),
           ),
       ],
-    );
-  }
+    ),
+  );
 }
 
-class _RepliesList extends StatelessWidget {
+}
+
+class _RepliesList extends StatefulWidget {
   final String postId;
   final String parentCommentId;
   final void Function(String replyId, String username) onReply;
@@ -2044,181 +2480,353 @@ class _RepliesList extends StatelessWidget {
     required this.cosmosRestService,
   });
 
-  Future<List<dynamic>> _fetchReplies() async {
-    final url =
-        '${cosmosRestService.baseUrl}/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/comments/docs';
-    final body = {
-      'query':
-          'SELECT * FROM c WHERE c.postId = @postId AND c.parentId = @parentId ORDER BY c.timestamp ASC',
-      'parameters': [
-        {'name': '@postId', 'value': postId},
-        {'name': '@parentId', 'value': parentCommentId}
-      ]
-    };
-    final result = await cosmosRestService.queryCosmos(
-        url: url, method: 'POST', body: body);
-    return result['Documents'] as List<dynamic>? ?? [];
+  @override
+  _RepliesListState createState() => _RepliesListState();
+}
+
+class _RepliesListState extends State<_RepliesList> {
+  Future<List<Map<String, dynamic>>> _fetchReplies() async {
+    try {
+      // Get the post containing all comments
+      final post = await widget.cosmosRestService.findOne('posts', widget.postId, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${widget.postId}"]'
+      });
+      
+      if (post == null) return [];
+      
+      // Extract comments from the post
+      final allComments = Map<String, dynamic>.from(post['comments'] ?? {});
+      
+      // Filter replies for this parent comment
+      final replies = <Map<String, dynamic>>[];
+      
+      allComments.forEach((commentId, commentData) {
+        final comment = Map<String, dynamic>.from(commentData);
+        if (comment['parentId'] == widget.parentCommentId) {
+          replies.add(comment);
+        }
+      });
+      
+      // Sort by timestamp (oldest first for replies)
+      replies.sort((a, b) {
+        final aTime = DateTime.tryParse(a['timestamp'] ?? '') ?? DateTime(1970);
+        final bTime = DateTime.tryParse(b['timestamp'] ?? '') ?? DateTime(1970);
+        return aTime.compareTo(bTime);
+      });
+      
+      return replies;
+    } catch (e) {
+      print('[REPLIES][ERROR] Error fetching replies: $e');
+      return [];
+    }
+  }
+
+  Future<void> _toggleReplyLike(String replyId, String userId, bool isLiked) async {
+    try {
+      final post = await widget.cosmosRestService.findOne('posts', widget.postId, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${widget.postId}"]'
+      });
+      
+      if (post == null) return;
+      
+      final currentComments = Map<String, dynamic>.from(post['comments'] ?? {});
+      
+      if (currentComments.containsKey(replyId)) {
+        final reply = Map<String, dynamic>.from(currentComments[replyId]);
+        final likes = List<String>.from(reply['likes'] ?? []);
+        
+        if (isLiked) {
+          likes.remove(userId); // Unlike
+        } else {
+          likes.add(userId); // Like
+        }
+        
+        reply['likes'] = likes;
+        currentComments[replyId] = reply;
+        
+        await widget.cosmosRestService.updateOne('posts', widget.postId, {
+          'comments': currentComments,
+        }, extraHeaders: {
+          'x-ms-documentdb-partitionkey': '["${widget.postId}"]'
+        });
+
+        // Update cache
+        await CommentCacheService.cachePostComments(widget.postId, currentComments);
+
+        setState(() {}); // Refresh UI
+      }
+    } catch (e) {
+      print('[REPLIES][ERROR] Error toggling reply like: $e');
+    }
+  }
+
+  Future<void> _deleteReply(String replyId) async {
+    try {
+      final post = await widget.cosmosRestService.findOne('posts', widget.postId, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${widget.postId}"]'
+      });
+      
+      if (post == null) return;
+      
+      final currentComments = Map<String, dynamic>.from(post['comments'] ?? {});
+      
+      // Remove the reply
+      currentComments.remove(replyId);
+      
+      // Update comment count
+      final commentCount = currentComments.length;
+      
+      await widget.cosmosRestService.updateOne('posts', widget.postId, {
+        'comments': currentComments,
+        'commentCount': commentCount,
+      }, extraHeaders: {
+        'x-ms-documentdb-partitionkey': '["${widget.postId}"]'
+      });
+
+      // Update cache
+      await CommentCacheService.cachePostComments(widget.postId, currentComments);
+
+      setState(() {}); // Refresh UI
+    } catch (e) {
+      print('[REPLIES][ERROR] Error deleting reply: $e');
+    }
   }
 
   String _formatCommentTime(String? timestamp) {
     if (timestamp == null) return '';
-    final dt = DateTime.parse(timestamp);
-    final now = DateTime.now();
-    final diff = now.difference(dt);
-    if (diff.inMinutes < 1) return 'now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    return '${dt.month}/${dt.day}/${dt.year}';
+    try {
+      final dt = DateTime.parse(timestamp);
+      final now = DateTime.now();
+      final diff = now.difference(dt);
+      if (diff.inMinutes < 1) return 'now';
+      if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+      if (diff.inHours < 24) return '${diff.inHours}h ago';
+      return '${dt.month}/${dt.day}/${dt.year}';
+    } catch (e) {
+      return '';
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<dynamic>>(
+    return FutureBuilder<List<Map<String, dynamic>>>(
       future: _fetchReplies(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(left: 32.0, top: 4),
+            child: SizedBox(
+              height: 20,
+              width: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          );
         }
+        
         final replies = snapshot.data ?? [];
         if (replies.isEmpty) return SizedBox.shrink();
+        
         return Padding(
           padding: const EdgeInsets.only(left: 32.0, top: 4),
           child: Column(
-            children: replies.map((data) {
-              final replyId = data['id'];
+            children: replies.map((reply) {
+              final replyId = reply['id'];
               final user = FirebaseAuth.instance.currentUser;
-              final isOwn = user != null && data['userId'] == user.uid;
-              final likes = List<String>.from(data['likes'] ?? []);
+              final isOwn = user != null && reply['userId'] == user.uid;
+              final likes = List<String>.from(reply['likes'] ?? []);
               final isLiked = user != null && likes.contains(user.uid);
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      CircleAvatar(
-                        radius: 14,
-                        backgroundImage:
-                            data['userImage'] != null && data['userImage'] != ''
-                                ? NetworkImage(data['userImage'])
-                                : null,
-                        backgroundColor: Colors.white24,
-                        child:
-                            data['userImage'] == null || data['userImage'] == ''
-                                ? Icon(Icons.person, color: Colors.white)
-                                : null,
-                      ),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Text(data['username'] ?? 'User',
-                                    style: TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13)),
-                                SizedBox(width: 8),
-                                Text(_formatCommentTime(data['timestamp']),
-                                    style: TextStyle(
-                                        color: Colors.white54, fontSize: 10)),
-                              ],
-                            ),
-                            Text(data['text'] ?? '',
-                                style: TextStyle(
-                                    color: Colors.white, fontSize: 13)),
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Wrap(
-                                spacing: 4,
-                                crossAxisAlignment: WrapCrossAlignment.center,
+              
+              return Container(
+                margin: EdgeInsets.only(bottom: 8),
+                padding: EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Color(0xFF1A0F2E),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.white10),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        CircleAvatar(
+                          radius: 12,
+                          backgroundImage: reply['userImage'] != null && 
+                                         reply['userImage'].toString().isNotEmpty
+                              ? NetworkImage(reply['userImage'])
+                              : null,
+                          backgroundColor: Colors.white24,
+                          child: reply['userImage'] == null || 
+                                 reply['userImage'].toString().isEmpty
+                              ? Icon(Icons.person, color: Colors.white, size: 14)
+                              : null,
+                        ),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
                                 children: [
-                                  IconButton(
-                                    icon: Icon(
-                                        isLiked
-                                            ? Icons.favorite
-                                            : Icons.favorite_border,
-                                        color: isLiked
-                                            ? Colors.pink
-                                            : Colors.white54,
-                                        size: 18),
-                                    onPressed: user == null
-                                        ? null
-                                        : () async {
-                                            if (isLiked) {
-                                              await cosmosRestService.updateOne(
-                                                  'comments', replyId, {
-                                                r'$pull': {'likes': user.uid}
-                                              });
-                                            } else {
-                                              await cosmosRestService.updateOne(
-                                                  'comments', replyId, {
-                                                r'$push': {'likes': user.uid}
-                                              });
-                                            }
-                                          },
-                                    tooltip: isLiked ? 'Unlike' : 'Like',
-                                    constraints: BoxConstraints(),
-                                    padding: EdgeInsets.zero,
-                                  ),
-                                  Text('${likes.length}',
-                                      style: TextStyle(
-                                          color: Colors.white70, fontSize: 12)),
-                                  TextButton(
-                                    onPressed: user == null
-                                        ? null
-                                        : () {
-                                            onReply(replyId,
-                                                data['username'] ?? 'User');
-                                          },
-                                    child: Text('Reply',
-                                        style: TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 12),
-                                        overflow: TextOverflow.ellipsis,
-                                        softWrap: false),
-                                    style: TextButton.styleFrom(
-                                        minimumSize: Size(0, 0),
-                                        padding: EdgeInsets.symmetric(
-                                            horizontal: 4)),
-                                  ),
-                                  if (isOwn) ...[
-                                    IconButton(
-                                      icon: Icon(Icons.edit,
-                                          color: Colors.white54, size: 16),
-                                      onPressed: () {
-                                        onEdit(replyId, data['text'] ?? '');
-                                      },
-                                      tooltip: 'Edit',
-                                      constraints: BoxConstraints(),
-                                      padding: EdgeInsets.zero,
+                                  Text(
+                                    reply['username'] ?? 'User',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
                                     ),
-                                    IconButton(
-                                      icon: Icon(Icons.delete,
-                                          color: Colors.red[300], size: 16),
-                                      onPressed: () async {
-                                        await cosmosRestService.deleteOne(
-                                            'comments', replyId, extraHeaders: {
-                                          'x-ms-documentdb-partitionkey':
-                                              '["$replyId"]'
-                                        });
-                                      },
-                                      tooltip: 'Delete',
-                                      constraints: BoxConstraints(),
-                                      padding: EdgeInsets.zero,
+                                  ),
+                                  SizedBox(width: 6),
+                                  Text(
+                                    _formatCommentTime(reply['timestamp']),
+                                    style: TextStyle(
+                                      color: Colors.white54,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                  if (reply['edited'] == true) ...[
+                                    SizedBox(width: 4),
+                                    Text(
+                                      '(edited)',
+                                      style: TextStyle(
+                                        color: Colors.white38,
+                                        fontSize: 9,
+                                        fontStyle: FontStyle.italic,
+                                      ),
                                     ),
                                   ],
                                 ],
                               ),
-                            ),
-                          ],
+                              SizedBox(height: 2),
+                              Text(
+                                reply['text'] ?? '',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  // Like button
+                                  InkWell(
+                                    onTap: user == null ? null : () {
+                                      _toggleReplyLike(replyId, user.uid, isLiked);
+                                    },
+                                    child: Container(
+                                      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          IconButton(
+                                            icon: Icon(
+                                              isLiked ? Icons.favorite : Icons.favorite_border,
+                                              color: isLiked ? Colors.pink : Colors.white54,
+                                              size: 18,
+                                            ),
+                                            onPressed: user == null ? null : () async {
+                                              await _toggleReplyLike(replyId, user.uid, isLiked);
+                                              setState(() {}); // Refresh UI
+                                            },
+                                            tooltip: isLiked ? 'Unlike' : 'Like',
+                                            constraints: BoxConstraints(),
+                                            padding: EdgeInsets.zero,
+                                          ),
+                                          if (likes.length > 0) ...[
+                                            SizedBox(width: 2),
+                                            Text(
+                                              '${likes.length}',
+                                              style: TextStyle(
+                                                color: Colors.white70,
+                                                fontSize: 10,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  
+                                  // Reply button
+                                  InkWell(
+                                    onTap: user == null ? null : () {
+                                      widget.onReply(replyId, reply['username'] ?? 'User');
+                                    },
+                                    child: Container(
+                                      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      child: Text(
+                                        'Reply',
+                                        style: TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 10,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  
+                                  // Edit/Delete for own comments
+                                  if (isOwn) ...[
+                                    InkWell(
+                                      onTap: () {
+                                        widget.onEdit(replyId, reply['text'] ?? '');
+                                      },
+                                      child: Container(
+                                        padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        child: Text(
+                                          'Edit',
+                                          style: TextStyle(
+                                            color: Colors.white54,
+                                            fontSize: 10,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    InkWell(
+                                      onTap: () async {
+                                        final shouldDelete = await showDialog<bool>(
+                                          context: context,
+                                          builder: (context) => AlertDialog(
+                                            title: Text('Delete Reply'),
+                                            content: Text('Are you sure you want to delete this reply?'),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () => Navigator.pop(context, false),
+                                                child: Text('Cancel'),
+                                              ),
+                                              TextButton(
+                                                onPressed: () => Navigator.pop(context, true),
+                                                child: Text('Delete', style: TextStyle(color: Colors.red)),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                        
+                                        if (shouldDelete == true) {
+                                          await _deleteReply(replyId);
+                                        }
+                                      },
+                                      child: Container(
+                                        padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        child: Text(
+                                          'Delete',
+                                          style: TextStyle(
+                                            color: Colors.red[300],
+                                            fontSize: 10,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               );
             }).toList(),
           ),
@@ -2227,6 +2835,7 @@ class _RepliesList extends StatelessWidget {
     );
   }
 }
+
 
 class SfcsBottomNavBar extends StatelessWidget {
   final String artistId;

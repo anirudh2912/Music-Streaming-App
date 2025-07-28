@@ -17,21 +17,42 @@ class SingerPage extends StatefulWidget {
   State<SingerPage> createState() => _SingerPageState();
 }
 
-class _SingerPageState extends State<SingerPage> {
+class _SingerPageState extends State<SingerPage> with TickerProviderStateMixin {
   List<int> selectedArtists = [];
   bool isLoading = true;
   bool prefExists = false;
+  Map<String, dynamic>? existingPrefsDoc;
+  bool isSaving = false;
+  late AnimationController _buttonAnimationController;
+  late Animation<double> _buttonScaleAnimation;
 
   final List<String> artists = [
-    "Artist 1","Artist 2","Artist 3","Artist 4","Artist 5",
-    "Artist 6","Artist 7","Artist 8","Artist 9","Artist 10",
-    "Artist 11","Artist 12","Artist 13","Artist 14","See More",
+    "Artist 1", "Artist 2", "Artist 3", "Artist 4", "Artist 5",
+    "Artist 6", "Artist 7", "Artist 8", "Artist 9", "Artist 10",
+    "Artist 11", "Artist 12", "Artist 13", "Artist 14", "See More",
   ];
 
   @override
   void initState() {
     super.initState();
+    _buttonAnimationController = AnimationController(
+      duration: const Duration(milliseconds: 200),
+      vsync: this,
+    );
+    _buttonScaleAnimation = Tween<double>(
+      begin: 1.0,
+      end: 0.95,
+    ).animate(CurvedAnimation(
+      parent: _buttonAnimationController,
+      curve: Curves.easeInOut,
+    ));
     _fetchPreferences();
+  }
+
+  @override
+  void dispose() {
+    _buttonAnimationController.dispose();
+    super.dispose();
   }
 
   Future<void> _fetchPreferences() async {
@@ -57,6 +78,8 @@ class _SingerPageState extends State<SingerPage> {
           !prefsDoc.containsKey('message') &&
           prefsDoc.containsKey('id')) {
         prefExists = true;
+        existingPrefsDoc = prefsDoc; // Store the entire document
+        
         final List<dynamic>? saved = prefsDoc['selectedArtists'];
         if (saved != null) {
           selectedArtists = saved
@@ -66,25 +89,35 @@ class _SingerPageState extends State<SingerPage> {
               .toList();
         }
         print('[PREFERENCES] Found existing preferences with ${selectedArtists.length} artists');
+        print('[PREFERENCES] Existing document has genres: ${prefsDoc['selectedGenres']?.length ?? 0}');
       } else {
         prefExists = false;
+        existingPrefsDoc = null;
         print('[PREFERENCES] No existing preferences - will create new document');
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
       print('[PREFERENCES] Error fetching preferences: $e');
+      print('[PREFERENCES] Stack trace: $stackTrace');
       prefExists = false;
+      existingPrefsDoc = null;
     } finally {
-      setState(() => isLoading = false);
+      if (mounted) {
+        setState(() => isLoading = false);
+      }
     }
   }
 
   Future<void> _saveSelectedArtists() async {
     if (selectedArtists.length < 5) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Please select at least 5 artists")),
+      _showSnackBar(
+        "Please select at least 5 artists",
+        isError: true,
       );
       return;
     }
+
+    setState(() => isSaving = true);
+    _buttonAnimationController.forward();
 
     final names = selectedArtists.map((i) => artists[i]).toList();
     final documentId = widget.userId;
@@ -95,38 +128,67 @@ class _SingerPageState extends State<SingerPage> {
 
       print('[PREFERENCES] Saving preferences for id: $documentId');
       print('[PREFERENCES] prefExists: $prefExists');
+      print('[PREFERENCES] Selected artists: $names');
       print('[PREFERENCES] Will use: ${prefExists ? "UPDATE" : "INSERT"}');
 
-      if (prefExists) {
-        // Document exists - UPDATE it
+      if (prefExists && existingPrefsDoc != null) {
+        // Document exists - UPDATE it (without $set operator)
         print('[PREFERENCES] UPDATING existing preferences');
+        
+        // Create updated document with preserved data
+        final updateData = {
+          'selectedArtists': names,
+          'updatedAt': now,
+          // Preserve existing fields
+          'selectedGenres': existingPrefsDoc!['selectedGenres'] ?? [],
+          'email': existingPrefsDoc!['email'] ?? widget.email,
+          'userId': existingPrefsDoc!['userId'] ?? widget.userId,
+          'createdAt': existingPrefsDoc!['createdAt'] ?? now,
+        };
+        
         await cosmos.updateOne(
           'preferences',
           documentId,
-          {
-            r'$set': {
-              'selectedArtists': names,
-              'updatedAt': now,
-            }
-          },
+          updateData, // Direct field updates, no $set
           extraHeaders: {
             'x-ms-documentdb-partitionkey': '["$documentId"]'
           },
         );
         print('[PREFERENCES] UPDATE completed successfully');
       } else {
-        // Document doesn't exist - CREATE it
+        // Document doesn't exist - CREATE it with all necessary fields
         print('[PREFERENCES] INSERTING new preferences document');
+        
+        // Try to get any existing data one more time to be safe
+        Map<String, dynamic>? fallbackDoc;
+        try {
+          fallbackDoc = await cosmos.findOne(
+            'preferences',
+            documentId,
+            extraHeaders: {'x-ms-documentdb-partitionkey': '["$documentId"]'}
+          );
+          print('[PREFERENCES] Fallback check found: ${fallbackDoc != null}');
+        } catch (e) {
+          print('[PREFERENCES] Fallback check failed (expected): $e');
+        }
+        
+        final newDocument = {
+          'id': documentId,
+          'userId': widget.userId,
+          'email': widget.email,
+          'selectedArtists': names,
+          'selectedGenres': fallbackDoc?['selectedGenres'] ?? 
+                           existingPrefsDoc?['selectedGenres'] ?? 
+                           [], // Preserve existing genres from any source
+          'createdAt': now,
+          'updatedAt': now,
+        };
+        
+        print('[PREFERENCES] Creating document with data: $newDocument');
+        
         await cosmos.insertOne(
           'preferences',
-          {
-            'id': documentId,
-            'userId': widget.userId,
-            'email': widget.email,
-            'selectedArtists': names,
-            'createdAt': now,
-            'updatedAt': now,
-          },
+          newDocument,
           extraHeaders: {
             'x-ms-documentdb-partitionkey': '["$documentId"]'
           },
@@ -134,37 +196,101 @@ class _SingerPageState extends State<SingerPage> {
         print('[PREFERENCES] INSERT completed successfully');
       }
 
-      // Navigate to homepage
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const TabsScreen()),
+      // Show success message
+      _showSnackBar(
+        prefExists ? 'Artist preferences updated!' : 'Artist preferences saved!',
+        isError: false,
       );
 
-    } catch (e) {
+      // Navigate to homepage after a brief delay
+      await Future.delayed(const Duration(milliseconds: 500));
+      
+      if (mounted) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const TabsScreen()),
+        );
+      }
+
+    } catch (e, stackTrace) {
       print('[PREFERENCES] Save operation failed: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Failed to save preferences. Please try again."),
-          backgroundColor: Colors.red,
-        ),
+      print('[PREFERENCES] Stack trace: $stackTrace');
+      
+      _showSnackBar(
+        "Failed to save preferences. Please try again.",
+        isError: true,
       );
+    } finally {
+      if (mounted) {
+        setState(() => isSaving = false);
+        _buttonAnimationController.reverse();
+      }
     }
+  }
+
+  void _showSnackBar(String message, {required bool isError}) {
+    if (!mounted) return;
+    
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Icon(
+              isError ? Icons.error_outline : Icons.check_circle_outline,
+              color: Colors.white,
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: isError 
+            ? const Color(0xFFD32F2F)
+            : const Color(0xFF388E3C),
+        duration: Duration(seconds: isError ? 3 : 2),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+        margin: const EdgeInsets.all(16),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     if (isLoading) {
       return Scaffold(
-        backgroundColor: Color(0xFF1E102A),
+        backgroundColor: const Color(0xFF1E102A),
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              CircularProgressIndicator(color: Colors.white),
-              SizedBox(height: 20),
+              Container(
+                width: 60,
+                height: 60,
+                child: CircularProgressIndicator(
+                  color: const Color(0xFFE817BB),
+                  strokeWidth: 3,
+                ),
+              ),
+              const SizedBox(height: 24),
               Text(
-                'Loading preferences...',
-                style: TextStyle(color: Colors.white, fontSize: 16),
+                'Loading your preferences...',
+                style: TextStyle(
+                  color: Colors.white.withOpacity(0.8),
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ],
           ),
@@ -174,7 +300,7 @@ class _SingerPageState extends State<SingerPage> {
 
     return Scaffold(
       body: Container(
-        decoration: BoxDecoration(
+        decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
@@ -184,122 +310,272 @@ class _SingerPageState extends State<SingerPage> {
             ],
           ),
         ),
-        child: SingleChildScrollView(
-        child: Padding(
-          padding: EdgeInsets.all(16),
+        child: SafeArea(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(height: 45),
-              Text(
-                "Choose your Favorite Artists",
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 21,
-                    fontWeight: FontWeight.w600),
-              ),
-              // Debug info
+              // Header Section
               Container(
-                margin: EdgeInsets.only(top: 10),
-                padding: EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: prefExists ? Colors.blue.withOpacity(0.2) : Colors.green.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: prefExists ? Colors.blue : Colors.green),
-                ),
-                child: Text(
-                  prefExists ? 'Updating existing preferences' : 'Creating new preferences',
-                  style: TextStyle(color: Colors.white, fontSize: 12),
-                ),
-              ),
-              SizedBox(height: 10),
-              Text(
-                "Select at least 5 artists (${selectedArtists.length} selected)",
-                style: TextStyle(color: Colors.white70, fontSize: 14),
-              ),
-              SizedBox(height: 20),
-              GridView.builder(
-                itemCount: artists.length,
-                shrinkWrap: true,
-                physics: NeverScrollableScrollPhysics(),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  mainAxisExtent: 130,
-                  mainAxisSpacing: 20,
-                  crossAxisSpacing: 20,
-                ),
-                itemBuilder: (ctx, i) {
-                  final isSel = selectedArtists.contains(i);
-                  return GestureDetector(
-                    onTap: () => setState(() {
-                      if (isSel) {
-                        selectedArtists.remove(i);
-                      } else if (selectedArtists.length < 15) {
-                        selectedArtists.add(i);
-                      }
-                    }),
-                    child: Column(
-                      children: [
-                        CircleAvatar(
-                          radius: 50,
-                          backgroundColor: isSel
-                              ? Color(0xFFE817BB).withOpacity(0.3)
-                              : Colors.grey.withOpacity(0.3),
-                          foregroundImage: AssetImage("lib/assets/hindi music.png"),
-                          child: isSel
-                              ? Container(
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: Color(0xFFE817BB).withOpacity(0.7),
-                                  ),
-                                  child: Center(
-                                    child: Icon(Icons.check, color: Colors.white, size: 30),
-                                  ),
-                                )
-                              : null,
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 20),
+                    Text(
+                      "Choose your Favorite Artists",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 28,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: -0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    
+                    // Status indicator
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: prefExists 
+                            ? const Color(0xFF1976D2).withOpacity(0.2) 
+                            : const Color(0xFF388E3C).withOpacity(0.2),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: prefExists 
+                              ? const Color(0xFF1976D2).withOpacity(0.5)
+                              : const Color(0xFF388E3C).withOpacity(0.5),
+                          width: 1,
                         ),
-                        SizedBox(height: 8),
-                        Text(
-                          artists[i],
-                          style: TextStyle(
-                            color: isSel ? Color(0xFFE817BB) : Colors.white,
-                            fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            prefExists ? Icons.edit : Icons.add_circle,
+                            color: prefExists ? const Color(0xFF1976D2) : const Color(0xFF388E3C),
+                            size: 16,
                           ),
-                          textAlign: TextAlign.center,
+                          const SizedBox(width: 6),
+                          Text(
+                            prefExists ? 'Updating preferences' : 'Setting up preferences',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    
+                    const SizedBox(height: 16),
+                    
+                    // Selection counter
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: selectedArtists.length >= 5 
+                                ? const Color(0xFFE817BB).withOpacity(0.2)
+                                : Colors.grey.withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(15),
+                          ),
+                          child: Text(
+                            "${selectedArtists.length}/5+ selected",
+                            style: TextStyle(
+                              color: selectedArtists.length >= 5 
+                                  ? const Color(0xFFE817BB)
+                                  : Colors.white70,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          "Select at least 5 artists",
+                          style: TextStyle(
+                            color: Colors.white.withOpacity(0.7),
+                            fontSize: 14,
+                          ),
                         ),
                       ],
                     ),
-                  );
-                },
+                  ],
+                ),
               ),
-              SizedBox(height: 20),
-              selectedArtists.length >= 5
-                  ? Center(
-                      child: ElevatedButton(
-                        onPressed: _saveSelectedArtists,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Color(0xFFEC8136),
-                          padding: EdgeInsets.symmetric(
-                              horizontal: 40, vertical: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(30),
+              
+              // Artists Grid
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: GridView.builder(
+                    itemCount: artists.length,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      mainAxisExtent: 140,
+                      mainAxisSpacing: 16,
+                      crossAxisSpacing: 16,
+                    ),
+                    itemBuilder: (ctx, i) {
+                      final isSel = selectedArtists.contains(i);
+                      final canSelect = !isSel && selectedArtists.length < 15;
+                      
+                      return GestureDetector(
+                        onTap: () {
+                          if (isSel) {
+                            setState(() => selectedArtists.remove(i));
+                          } else if (canSelect) {
+                            setState(() => selectedArtists.add(i));
+                          }
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          child: Column(
+                            children: [
+                              Container(
+                                width: 90,
+                                height: 90,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: isSel
+                                      ? const LinearGradient(
+                                          colors: [Color(0xFFE817BB), Color(0xFFFF6B9D)],
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                        )
+                                      : LinearGradient(
+                                          colors: [
+                                            Colors.grey.withOpacity(0.3),
+                                            Colors.grey.withOpacity(0.1)
+                                          ],
+                                        ),
+                                  boxShadow: isSel
+                                      ? [
+                                          BoxShadow(
+                                            color: const Color(0xFFE817BB).withOpacity(0.3),
+                                            blurRadius: 15,
+                                            spreadRadius: 2,
+                                          )
+                                        ]
+                                      : [],
+                                ),
+                                child: Container(
+                                  margin: const EdgeInsets.all(3),
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    image: const DecorationImage(
+                                      image: AssetImage("lib/assets/hindi music.png"),
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
+                                  child: isSel
+                                      ? Container(
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: const Color(0xFFE817BB).withOpacity(0.8),
+                                          ),
+                                          child: const Center(
+                                            child: Icon(
+                                              Icons.check,
+                                              color: Colors.white,
+                                              size: 28,
+                                            ),
+                                          ),
+                                        )
+                                      : null,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                artists[i],
+                                style: TextStyle(
+                                  color: isSel ? const Color(0xFFE817BB) : Colors.white,
+                                  fontWeight: isSel ? FontWeight.bold : FontWeight.w500,
+                                  fontSize: 13,
+                                ),
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
                           ),
                         ),
-                        child: Text(
-                          "Continue",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
+                      );
+                    },
+                  ),
+                ),
+              ),
+              
+              // Bottom Button Section
+              Container(
+                padding: const EdgeInsets.all(24),
+                child: AnimatedBuilder(
+                  animation: _buttonScaleAnimation,
+                  builder: (context, child) {
+                    return Transform.scale(
+                      scale: _buttonScaleAnimation.value,
+                      child: Container(
+                        width: double.infinity,
+                        height: 56,
+                        child: ElevatedButton(
+                          onPressed: (selectedArtists.length >= 5 && !isSaving) 
+                              ? _saveSelectedArtists 
+                              : null,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: selectedArtists.length >= 5 
+                                ? const Color(0xFFE817BB)
+                                : Colors.grey.withOpacity(0.3),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(28),
+                            ),
+                            elevation: selectedArtists.length >= 5 ? 8 : 0,
+                            shadowColor: const Color(0xFFE817BB).withOpacity(0.3),
                           ),
+                          child: isSaving
+                              ? Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        color: Colors.white,
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      "Saving...",
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : Text(
+                                  selectedArtists.length >= 5 
+                                      ? (prefExists ? "Update & Continue" : "Save & Continue")
+                                      : "Select ${5 - selectedArtists.length} more artist${5 - selectedArtists.length == 1 ? '' : 's'}",
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
                         ),
                       ),
-                    )
-                  : SizedBox(),
+                    );
+                  },
+                ),
+              ),
             ],
           ),
         ),
-      ),
       ),
     );
   }
