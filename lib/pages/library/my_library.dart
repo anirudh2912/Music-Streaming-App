@@ -131,71 +131,80 @@ class _MyLibraryState extends State<MyLibrary> {
       playlistProvider.fetchPlaylists(userEmail: user?.email);
     }
     return Scaffold(
-      backgroundColor: const Color(0xFF140A20),
+      backgroundColor: Colors.transparent,
       body: SafeArea(
-        child: Stack(alignment: Alignment.bottomCenter, children: [
-          Column(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(_tabs.length, (index) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: ElevatedButton(
-                        onPressed: () {
-                          setState(() {
-                            _selectedIndex = index;
-                          });
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _selectedIndex == index ? Colors.pink : Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(20),
+        child: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF3A1100), Color(0xFF000000)],
+            ),
+          ),
+          child: Stack(alignment: Alignment.bottomCenter, children: [
+            Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(_tabs.length, (index) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: ElevatedButton(
+                          onPressed: () {
+                            setState(() {
+                              _selectedIndex = index;
+                            });
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _selectedIndex == index ? Color(0xFFEC8136) : Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                           ),
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        ),
-                        child: Text(
-                          _tabs[index],
-                          style: TextStyle(
-                            color: _selectedIndex == index ? Colors.white : Colors.black,
-                            fontWeight: FontWeight.bold,
+                          child: Text(
+                            _tabs[index],
+                            style: TextStyle(
+                              color: _selectedIndex == index ? Colors.white : Colors.black,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
-                      ),
-                    );
-                  }),
+                      );
+                    }),
+                  ),
                 ),
-              ),
-              Expanded(
-                child: playlistProvider.isLoading && !playlistProvider.hasLoaded
-                    ? const Center(child: CircularProgressIndicator())
-                    : _buildSelectedView(playlistProvider.playlists),
-              ),
-            ],
-          ),
-          Consumer<MusicPlayerProvider>(
-            builder: (context, musicPlayer, _) {
-              if (musicPlayer.currentSongName != null &&
-                  musicPlayer.currentUsername != null &&
-                  musicPlayer.currentImageUrl != null &&
-                  musicPlayer.currentMusicFileUrl != null) {
-                return MusicPlayerBar(
-                  lyrics: musicPlayer.lyrics!,
-                  songName: musicPlayer.currentSongName!,
-                  artistName: musicPlayer.currentUsername!,
-                  imageUrl: musicPlayer.currentImageUrl!,
-                  musicFileUrl: musicPlayer.currentMusicFileUrl!,
-                  audioPlayer: musicPlayer.audioPlayer,
-                  songId: musicPlayer.currentSongId,
-                  username: musicPlayer.currentUsername!,
-                );
-              }
-              return const SizedBox.shrink();
-            },
-          ),
-        ]),
+                Expanded(
+                  child: playlistProvider.isLoading && !playlistProvider.hasLoaded
+                      ? const Center(child: CircularProgressIndicator())
+                      : _buildSelectedView(playlistProvider.playlists),
+                ),
+              ],
+            ),
+            Consumer<MusicPlayerProvider>(
+              builder: (context, musicPlayer, _) {
+                if (musicPlayer.currentSongName != null &&
+                    musicPlayer.currentUsername != null &&
+                    musicPlayer.currentImageUrl != null &&
+                    musicPlayer.currentMusicFileUrl != null) {
+                  return MusicPlayerBar(
+                    lyrics: musicPlayer.lyrics!,
+                    songName: musicPlayer.currentSongName!,
+                    artistName: musicPlayer.currentUsername!,
+                    imageUrl: musicPlayer.currentImageUrl!,
+                    musicFileUrl: musicPlayer.currentMusicFileUrl!,
+                    audioPlayer: musicPlayer.audioPlayer,
+                    songId: musicPlayer.currentSongId,
+                    username: musicPlayer.currentUsername!,
+                  );
+                }
+                return const SizedBox.shrink();
+              },
+            ),
+          ]),
+        ),
       ),
     );
   }

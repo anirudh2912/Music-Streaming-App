@@ -177,7 +177,7 @@ class _DataSavingOfflineScreenState extends State<DataSavingOfflineScreen> {
                     value: 0.85,
                     backgroundColor: Colors.grey[800],
                     valueColor: const AlwaysStoppedAnimation<Color>(
-                      Colors.pink,
+                      Color(0xFFEC8136),
                     ),
                     minHeight: 6,
                   ),
@@ -190,7 +190,7 @@ class _DataSavingOfflineScreenState extends State<DataSavingOfflineScreen> {
                 _buildStorageItem(
                   'WebRadio downloads',
                   '$webappDownloads MB',
-                  Colors.pink,
+                  Color(0xFFEC8136),
                 ),
                 _buildStorageItem(
                   'Audio cache',
@@ -240,7 +240,7 @@ class _DataSavingOfflineScreenState extends State<DataSavingOfflineScreen> {
                             // Handle remove action
                           },
                           style: ElevatedButton.styleFrom(
-                            backgroundColor:  Colors.pink,
+                            backgroundColor:  const Color(0xFFEC8136),
                             foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(20),
@@ -294,7 +294,7 @@ class _DataSavingOfflineScreenState extends State<DataSavingOfflineScreen> {
                             // Handle clear action
                           },
                           style: ElevatedButton.styleFrom(
-                            backgroundColor:  Colors.pink,
+                            backgroundColor:  const Color(0xFFEC8136),
                             foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(20),
@@ -336,11 +336,11 @@ class _DataSavingOfflineScreenState extends State<DataSavingOfflineScreen> {
               dataSaverMode = newValue.toString();
             });
           },
-          activeColor: Colors.pink,
+          activeColor: const Color(0xFFEC8136),
           fillColor: MaterialStateProperty.resolveWith<Color>((
             Set<MaterialState> states,
           ) {
-            return Colors.pink;
+            return const Color(0xFFEC8136);
           }),
         ),
       ],
@@ -380,7 +380,7 @@ class _DataSavingOfflineScreenState extends State<DataSavingOfflineScreen> {
               value: value,
               onChanged: onChanged,
               activeColor: Colors.white,
-              activeTrackColor: Colors.pink,
+              activeTrackColor: const Color(0xFFEC8136),
             ),
           ),
         ],

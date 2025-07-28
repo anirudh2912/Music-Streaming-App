@@ -113,87 +113,87 @@ class _AddMusicScreenState extends State<AddMusicScreen> {
             Expanded(
               child: isPlaylistSelected
                   ? ListView.builder(
-                      itemCount: widget.availablePlaylists.length,
-                      itemBuilder: (context, index) {
-                        final playlist = widget.availablePlaylists[index];
-                        return ListTile(
-                          leading: Container(
-                            width: 50,
-                            height: 50,
-                            child: CachedNetworkImage(
-                              imageUrl: playlist.imagePath,
-                              fit: BoxFit.cover,
-                              placeholder: (context, url) => Container(
-                                color: Colors.grey[800],
-                              ),
-                              errorWidget: (context, url, error) => Icon(
-                                Icons.music_note,
-                                color: Colors.grey[400],
-                              ),
-                            ),
-                          ),
-                          title: Text(
-                            playlist.name,
-                            style: const TextStyle(color: Colors.white),
-                          ),
-                          subtitle: Text(
-                            "${playlist.songCount} songs",
-                            style: const TextStyle(color: Colors.white54),
-                          ),
-                          onTap: () {
-                            // Handle playlist selection
-                          },
-                        );
-                      },
-                    )
+                itemCount: widget.availablePlaylists.length,
+                itemBuilder: (context, index) {
+                  final playlist = widget.availablePlaylists[index];
+                  return ListTile(
+                    leading: Container(
+                      width: 50,
+                      height: 50,
+                      child: CachedNetworkImage(
+                        imageUrl: playlist.imagePath,
+                        fit: BoxFit.cover,
+                        placeholder: (context, url) => Container(
+                          color: Colors.grey[800],
+                        ),
+                        errorWidget: (context, url, error) => Icon(
+                          Icons.music_note,
+                          color: Colors.grey[400],
+                        ),
+                      ),
+                    ),
+                    title: Text(
+                      playlist.name,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    subtitle: Text(
+                      "${playlist.songCount} songs",
+                      style: const TextStyle(color: Colors.white54),
+                    ),
+                    onTap: () {
+                      // Handle playlist selection
+                    },
+                  );
+                },
+              )
                   : ListView.builder(
-                      itemCount: widget.availableSongs.length,
-                      itemBuilder: (context, index) {
-                        final song = widget.availableSongs[index];
-                        return ListTile(
-                          leading: Container(
-                            width: 50,
-                            height: 50,
-                            child: CachedNetworkImage(
-                              imageUrl: song.imagePath,
-                              fit: BoxFit.cover,
-                              placeholder: (context, url) => Container(
-                                color: Colors.grey[800],
-                              ),
-                              errorWidget: (context, url, error) => Icon(
-                                Icons.music_note,
-                                color: Colors.grey[400],
-                              ),
-                            ),
-                          ),
-                          title: Text(
-                            song.songName,
-                            style: const TextStyle(color: Colors.white),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: Text(
-                            song.artistName,
-                            style: const TextStyle(color: Colors.white54),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          trailing: IconButton(
-                            icon: Icon(
-                              selectedSongs.contains(song)
-                                  ? Icons.radio_button_checked
-                                  : Icons.radio_button_unchecked,
-                              color: selectedSongs.contains(song)
-                                  ? Colors.pink
-                                  : Colors.grey,
-                            ),
-                            onPressed: () {
-                              toggleSelection(song);
-                            },
-                          ),
-                        );
+                itemCount: widget.availableSongs.length,
+                itemBuilder: (context, index) {
+                  final song = widget.availableSongs[index];
+                  return ListTile(
+                    leading: Container(
+                      width: 50,
+                      height: 50,
+                      child: CachedNetworkImage(
+                        imageUrl: song.imagePath,
+                        fit: BoxFit.cover,
+                        placeholder: (context, url) => Container(
+                          color: Colors.grey[800],
+                        ),
+                        errorWidget: (context, url, error) => Icon(
+                          Icons.music_note,
+                          color: Colors.grey[400],
+                        ),
+                      ),
+                    ),
+                    title: Text(
+                      song.songName,
+                      style: const TextStyle(color: Colors.white),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      song.artistName,
+                      style: const TextStyle(color: Colors.white54),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: IconButton(
+                      icon: Icon(
+                        selectedSongs.contains(song)
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked,
+                        color: selectedSongs.contains(song)
+                            ? Colors.pink
+                            : Colors.grey,
+                      ),
+                      onPressed: () {
+                        toggleSelection(song);
                       },
                     ),
+                  );
+                },
+              ),
             ),
           ],
         ),

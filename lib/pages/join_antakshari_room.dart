@@ -55,7 +55,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
           width: avatarSize,
           height: avatarSize,
           decoration: BoxDecoration(
-            color: Colors.deepPurple,
+            color: Color(0xFFEC8136),
             shape: BoxShape.circle,
             border: Border.all(color: Colors.white.withOpacity(0.2), width: 2),
           ),
@@ -260,7 +260,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
     final bool isSmallScreen = screenWidth < 360;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         elevation: 0,
         backgroundColor: const Color(0xFF1E1E1E),
@@ -279,246 +279,263 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
           ),
         ],
       ),
-      body: FutureBuilder<List<Map<String, dynamic>>>(
-        future: _fetchActiveRooms(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(Colors.deepPurple),
-              ),
-            );
-          }
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF3A1100), Color(0xFF000000)],
+          ),
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              Expanded(
+                child: FutureBuilder<List<Map<String, dynamic>>>(
+                  future: _fetchActiveRooms(),
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(
+                                                 child: CircularProgressIndicator(
+                           valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFEC8136)),
+                         ),
+                      );
+                    }
 
-          if (snapshot.hasError) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.error_outline, color: Colors.red, size: 48),
-                  SizedBox(height: 16),
-                  Text(
-                    "Error loading rooms",
-                    style: TextStyle(color: Colors.white, fontSize: 18),
-                  ),
-                  SizedBox(height: 8),
-                  Text(
-                    snapshot.error.toString(),
-                    style: TextStyle(color: Colors.white70),
-                    textAlign: TextAlign.center,
-                  ),
-                  SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: () => setState(() {}),
-                    child: Text("Retry"),
-                  ),
-                ],
-              ),
-            );
-          }
-
-          final rooms = snapshot.data ?? [];
-          if (rooms.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.meeting_room_outlined, 
-                       color: Colors.white70, size: 64),
-                  SizedBox(height: 16),
-                  Text(
-                    "No active rooms",
-                    style: TextStyle(color: Colors.white70, fontSize: 18),
-                  ),
-                  SizedBox(height: 8),
-                  Text(
-                    "Create a room to get started!",
-                    style: TextStyle(color: Colors.white54),
-                  ),
-                ],
-              ),
-            );
-          }
-
-          return ListView.builder(
-            padding: EdgeInsets.symmetric(horizontal: isSmallScreen ? 10 : 16),
-            itemCount: rooms.length,
-            itemBuilder: (context, index) {
-              final room = rooms[index];
-              final roomId = room['id']?.toString() ?? '';
-              
-              // Safe parsing of participant data
-              List<dynamic> joinedParticipants = [];
-              List<dynamic> waitingParticipants = [];
-              
-              try {
-                joinedParticipants = List.from(room['joinedParticipants'] ?? []);
-                waitingParticipants = List.from(room['waitingParticipants'] ?? []);
-              } catch (e) {
-                print('[JOIN][DEBUG] Error parsing participants for room $roomId: $e');
-              }
-              
-              final totalParticipants = joinedParticipants.length + waitingParticipants.length;
-              
-              final creationTime = room['createdAt'] is DateTime
-                  ? room['createdAt']
-                  : DateTime.tryParse(room['createdAt']?.toString() ?? '') ??
-                      DateTime.now();
-              final timeAgo = _getTimeAgo(creationTime);
-
-              return Container(
-                margin: EdgeInsets.only(bottom: isSmallScreen ? 12 : 16),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF2A1B3D), Color(0xFF1A1A2A)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.3),
-                      blurRadius: 8,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: Padding(
-                    padding: EdgeInsets.all(isSmallScreen ? 12 : 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
+                    if (snapshot.hasError) {
+                      return Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.equalizer_rounded,
-                                color: Colors.deepPurple,
-                                size: isSmallScreen ? 22 : 24),
-                            SizedBox(width: isSmallScreen ? 8 : 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    room['name']?.toString() ?? 'Unnamed Room',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: isSmallScreen ? 16 : 18,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  Text(
-                                    'Created by ${room['creatorName']?.toString() ?? 'Anonymous'} • $timeAgo',
-                                    style: TextStyle(
-                                      color: Colors.white60,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            Icon(Icons.error_outline, color: Colors.red, size: 48),
+                            SizedBox(height: 16),
+                            Text(
+                              "Error loading rooms",
+                              style: TextStyle(color: Colors.white, fontSize: 18),
                             ),
-                            Container(
-                              padding: EdgeInsets.symmetric(
-                                  horizontal: isSmallScreen ? 8 : 10,
-                                  vertical: 5),
-                              decoration: BoxDecoration(
-                                color: Colors.deepPurple.withOpacity(0.2),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.person,
-                                    color: Colors.deepPurple,
-                                    size: isSmallScreen ? 14 : 16,
-                                  ),
-                                  SizedBox(width: isSmallScreen ? 2 : 4),
-                                  Text(
-                                    totalParticipants.toString(),
-                                    style: const TextStyle(
-                                      color: Colors.deepPurple,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            SizedBox(height: 8),
+                            Text(
+                              snapshot.error.toString(),
+                              style: TextStyle(color: Colors.white70),
+                              textAlign: TextAlign.center,
+                            ),
+                            SizedBox(height: 16),
+                            ElevatedButton(
+                              onPressed: () => setState(() {}),
+                              child: Text("Retry"),
                             ),
                           ],
                         ),
+                      );
+                    }
+
+                    final rooms = snapshot.data ?? [];
+                    if (rooms.isEmpty) {
+                      return Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.meeting_room_outlined, 
+                                 color: Colors.white70, size: 64),
+                            SizedBox(height: 16),
+                            Text(
+                              "No active rooms",
+                              style: TextStyle(color: Colors.white70, fontSize: 18),
+                            ),
+                            SizedBox(height: 8),
+                            Text(
+                              "Create a room to get started!",
+                              style: TextStyle(color: Colors.white54),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+
+                    return ListView.builder(
+                      padding: EdgeInsets.symmetric(horizontal: isSmallScreen ? 10 : 16),
+                      itemCount: rooms.length,
+                      itemBuilder: (context, index) {
+                        final room = rooms[index];
+                        final roomId = room['id']?.toString() ?? '';
                         
-                        // Show participant avatars if any
-                        if (joinedParticipants.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Text(
-                                'Participants: ',
-                                style: TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              Expanded(
-                                child: Wrap(
-                                  spacing: -8,
-                                  children: _generateParticipantAvatars(
-                                    joinedParticipants, 
-                                    isSmallScreen: isSmallScreen
-                                  ),
-                                ),
+                        // Safe parsing of participant data
+                        List<dynamic> joinedParticipants = [];
+                        List<dynamic> waitingParticipants = [];
+                        
+                        try {
+                          joinedParticipants = List.from(room['joinedParticipants'] ?? []);
+                          waitingParticipants = List.from(room['waitingParticipants'] ?? []);
+                        } catch (e) {
+                          print('[JOIN][DEBUG] Error parsing participants for room $roomId: $e');
+                        }
+                        
+                        final totalParticipants = joinedParticipants.length + waitingParticipants.length;
+                        
+                        final creationTime = room['createdAt'] is DateTime
+                            ? room['createdAt']
+                            : DateTime.tryParse(room['createdAt']?.toString() ?? '') ??
+                                DateTime.now();
+                        final timeAgo = _getTimeAgo(creationTime);
+
+                        return Container(
+                          margin: EdgeInsets.only(bottom: isSmallScreen ? 12 : 16),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF2A1B3D), Color(0xFF1A1A2A)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.3),
+                                blurRadius: 8,
+                                offset: const Offset(0, 4),
                               ),
                             ],
                           ),
-                        ],
-                        
-                        const SizedBox(height: 10),
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton.icon(
-                            onPressed: _joiningRoomId == roomId
-                                ? null
-                                : () => _joinRoom(roomId, room),
-                            icon: _joiningRoomId == roomId
-                                ? SizedBox(
-                                    width: isSmallScreen ? 14 : 16,
-                                    height: isSmallScreen ? 14 : 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: isSmallScreen ? 1.5 : 2,
-                                      valueColor:
-                                          const AlwaysStoppedAnimation<Color>(
-                                              Colors.white),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: Padding(
+                              padding: EdgeInsets.all(isSmallScreen ? 12 : 16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                                                             Icon(Icons.equalizer_rounded,
+                                           color: Color(0xFFEC8136),
+                                           size: isSmallScreen ? 22 : 24),
+                                      SizedBox(width: isSmallScreen ? 8 : 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              room['name']?.toString() ?? 'Unnamed Room',
+                                              style: TextStyle(
+                                                color: Colors.white,
+                                                fontSize: isSmallScreen ? 16 : 18,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            Text(
+                                              'Created by ${room['creatorName']?.toString() ?? 'Anonymous'} • $timeAgo',
+                                              style: TextStyle(
+                                                color: Colors.white60,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: EdgeInsets.symmetric(
+                                            horizontal: isSmallScreen ? 8 : 10,
+                                            vertical: 5),
+                                                                                 decoration: BoxDecoration(
+                                           color: Color(0xFFEC8136).withOpacity(0.2),
+                                           borderRadius: BorderRadius.circular(12),
+                                         ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                                                                         Icon(
+                                               Icons.person,
+                                               color: Color(0xFFEC8136),
+                                               size: isSmallScreen ? 14 : 16,
+                                             ),
+                                            SizedBox(width: isSmallScreen ? 2 : 4),
+                                            Text(
+                                              totalParticipants.toString(),
+                                                                                             style: const TextStyle(
+                                                 color: Color(0xFFEC8136),
+                                                 fontWeight: FontWeight.bold,
+                                               ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  
+                                  // Show participant avatars if any
+                                  if (joinedParticipants.isNotEmpty) ...[
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      children: [
+                                        Text(
+                                          'Participants: ',
+                                          style: TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                        Expanded(
+                                          child: Wrap(
+                                            spacing: -8,
+                                            children: _generateParticipantAvatars(
+                                              joinedParticipants, 
+                                              isSmallScreen: isSmallScreen
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  )
-                                : Icon(Icons.headset_mic,
-                                    size: isSmallScreen ? 18 : 20),
-                            label: Text(
-                              _joiningRoomId == roomId ? "Joining..." : "Join",
-                              style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: isSmallScreen ? 13 : 14),
-                            ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.deepPurple,
-                              foregroundColor: Colors.white,
-                              padding: EdgeInsets.symmetric(
-                                  vertical: isSmallScreen ? 10 : 12),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12)),
-                              elevation: 2,
+                                  ],
+                                  
+                                  const SizedBox(height: 10),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: ElevatedButton.icon(
+                                      onPressed: _joiningRoomId == roomId
+                                          ? null
+                                          : () => _joinRoom(roomId, room),
+                                      icon: _joiningRoomId == roomId
+                                          ? SizedBox(
+                                              width: isSmallScreen ? 14 : 16,
+                                              height: isSmallScreen ? 14 : 16,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: isSmallScreen ? 1.5 : 2,
+                                                valueColor:
+                                                    const AlwaysStoppedAnimation<Color>(
+                                                        Colors.white),
+                                              ),
+                                            )
+                                          : Icon(Icons.headset_mic,
+                                              size: isSmallScreen ? 18 : 20),
+                                      label: Text(
+                                        _joiningRoomId == roomId ? "Joining..." : "Join",
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: isSmallScreen ? 13 : 14),
+                                      ),
+                                                                             style: ElevatedButton.styleFrom(
+                                         backgroundColor: Color(0xFFEC8136),
+                                         foregroundColor: Colors.white,
+                                        padding: EdgeInsets.symmetric(
+                                            vertical: isSmallScreen ? 10 : 12),
+                                        shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(12)),
+                                        elevation: 2,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
+                        );
+                      },
+                    );
+                  },
                 ),
-              );
-            },
-          );
-        },
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

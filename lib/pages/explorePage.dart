@@ -318,13 +318,17 @@ class GamesSelectionScreen extends StatelessWidget {
           style: TextStyle(fontWeight: FontWeight.w600, fontSize: 22),
         ),
         centerTitle: true,
-        backgroundColor: Colors.black,
+        backgroundColor: Colors.transparent,
         elevation: 0,
       ),
       body: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         decoration: const BoxDecoration(
-          color: Colors.black,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF3A1100), Color(0xFF000000)],
+          ),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -339,7 +343,7 @@ class GamesSelectionScreen extends StatelessWidget {
               context,
               title: "Quiz Challenge",
               icon: Icons.quiz,
-              color: Colors.deepPurple,
+              color: Color(0xFFEC8136),
               onTap: () {
                 Navigator.push(
                   context,
@@ -352,7 +356,7 @@ class GamesSelectionScreen extends StatelessWidget {
               context,
               title: "Musical Antakshari",
               icon: Icons.music_note,
-              color: Colors.purpleAccent,
+              color: Color(0xFFEC8136),
               onTap: () {
                 Navigator.push(
                   context,

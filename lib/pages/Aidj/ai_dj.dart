@@ -7,7 +7,18 @@ class AiDjScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Padding(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF3A1100), // Top color from Figma
+              Color(0xFF000000), // Bottom color from Figma
+            ],
+          ),
+        ),
+        child: Padding(
         padding: const EdgeInsets.all(20.0),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -38,7 +49,7 @@ class AiDjScreen extends StatelessWidget {
                 );
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.pinkAccent,
+                  backgroundColor: Color(0xFFEC8136), // Updated to Figma orange
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(30),
                 ),
@@ -54,6 +65,7 @@ class AiDjScreen extends StatelessWidget {
               ),
             ),
           ],
+          ),
         ),
       ),
     );

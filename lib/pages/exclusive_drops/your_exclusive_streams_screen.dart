@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/exclusive_drops/unlock_exclusive_drops_screen.dart';
+import 'package:websonix/pages/exclusive_drops/exclusive_drops_screen.dart';
 import 'package:websonix/pages/reward/becomesuperfan.dart';
 
 class YourExclusiveStreamsScreen extends StatelessWidget {
@@ -79,6 +80,32 @@ class YourExclusiveStreamsScreen extends StatelessWidget {
               ),
               
               const SizedBox(height: 40),
+              
+              // View Exclusive Drops button
+              GestureDetector(
+                onTap: () {
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => const ExclusiveDropsScreen()));
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF7A45E5), // Purple color
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Center(
+                    child: Text(
+                      'View Exclusive Drops',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              
+              const SizedBox(height: 16),
               
               // Buy more Streams button
               GestureDetector(

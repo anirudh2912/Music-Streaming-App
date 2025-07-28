@@ -45,9 +45,9 @@ class _MusictypePageState extends State<MusictypePage> {
     try {
       final cosmos = CosmosRestService();
       final documentId = widget.userId;
-      
+
       print('[MUSICTYPE] Loading existing preferences for id: $documentId');
-      
+
       final prefsDoc = await cosmos.findOne(
         'preferences',
         documentId,
@@ -55,9 +55,9 @@ class _MusictypePageState extends State<MusictypePage> {
           'x-ms-documentdb-partitionkey': '["$documentId"]'
         },
       );
-      
+
       print('[MUSICTYPE] Preferences document: $prefsDoc');
-      
+
       // Load existing selected genres if they exist
       if (prefsDoc != null && prefsDoc['selectedGenres'] != null) {
         final List<dynamic> savedGenres = prefsDoc['selectedGenres'];
@@ -121,7 +121,6 @@ class _MusictypePageState extends State<MusictypePage> {
           ),
         ),
       );
-
     } catch (e) {
       print('[MUSICTYPE] Save failed: $e');
       ScaffoldMessenger.of(context).showSnackBar(
@@ -155,8 +154,18 @@ class _MusictypePageState extends State<MusictypePage> {
     }
 
     return Scaffold(
-      backgroundColor: Color(0xFF1E102A),
-      body: SingleChildScrollView(
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF3A1100),
+              Color(0xFF000000),
+            ],
+          ),
+        ),
+        child: SingleChildScrollView(
         child: Padding(
           padding: EdgeInsets.all(16),
           child: Column(
@@ -212,7 +221,7 @@ class _MusictypePageState extends State<MusictypePage> {
                               : null,
                         ),
                         borderRadius: BorderRadius.circular(12),
-                        border: isSelected 
+                        border: isSelected
                             ? Border.all(color: Color(0xFFE817BB), width: 2)
                             : null,
                       ),
@@ -233,7 +242,7 @@ class _MusictypePageState extends State<MusictypePage> {
                   onPressed: selectedGenres.length >= 5 ? _savePreferences : null,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: selectedGenres.length >= 5
-                        ? Color(0xFFE817BB)
+                        ? Color(0xFFEC8136)
                         : Colors.grey,
                     padding: EdgeInsets.symmetric(horizontal: 40, vertical: 12),
                     shape: RoundedRectangleBorder(
@@ -241,7 +250,7 @@ class _MusictypePageState extends State<MusictypePage> {
                     ),
                   ),
                   child: Text(
-                    selectedGenres.length >= 5 
+                    selectedGenres.length >= 5
                         ? "Continue to Artists"
                         : "Select ${5 - selectedGenres.length} more",
                     style: TextStyle(
@@ -254,6 +263,7 @@ class _MusictypePageState extends State<MusictypePage> {
               ),
             ],
           ),
+        ),
         ),
       ),
     );

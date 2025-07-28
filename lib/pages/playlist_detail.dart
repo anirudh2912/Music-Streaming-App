@@ -56,261 +56,269 @@ class _AddSongsToPlaylistState extends State<AddSongsToPlaylist> {
     final nftProvider = Provider.of<NftProvider>(context);
     final allNfts = nftProvider.nfts;
     return Scaffold(
-      backgroundColor: Color(0xFF140A20),
-      body: Stack(
-        children: [
-          SafeArea(
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                      vertical: 16.0, horizontal: 16),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        icon: Icon(Icons.arrow_back, color: Colors.white),
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                      SizedBox(width: 8),
-                      Image.asset('lib/assets/add_to_play.png',
-                          height: 28, width: 28),
-                      SizedBox(width: 8),
-                      Text("Make Playlist",
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 20)),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                  child: Center(
-                    child: SizedBox(
-                      width: 120,
-                      height: 32,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.blue,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(20)),
-                          padding: EdgeInsets.zero,
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF3A1100), Color(0xFF000000)],
+          ),
+        ),
+        child: Stack(
+          children: [
+            SafeArea(
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                        vertical: 16.0, horizontal: 16),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          icon: Icon(Icons.arrow_back, color: Colors.white),
+                          onPressed: () => Navigator.pop(context),
                         ),
-                        onPressed: () {},
-                        child: Text("Add Playlist",
-                            style:
-                                TextStyle(color: Colors.white, fontSize: 13)),
+                        SizedBox(width: 8),
+                        Image.asset('lib/assets/add_to_play.png',
+                            height: 28, width: 28),
+                        SizedBox(width: 8),
+                        Text("Make Playlist",
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 20)),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                    child: Center(
+                      child: SizedBox(
+                        width: 120,
+                        height: 32,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.blue,
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(20)),
+                            padding: EdgeInsets.zero,
+                          ),
+                          onPressed: () {},
+                          child: Text("Add Playlist",
+                              style:
+                                  TextStyle(color: Colors.white, fontSize: 13)),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                SizedBox(height: 16),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24.0),
-                  child: Row(
-                    children: [
-                      Text("Saved",
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold)),
-                    ],
+                  SizedBox(height: 16),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24.0),
+                    child: Row(
+                      children: [
+                        Text("Saved",
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold)),
+                      ],
+                    ),
                   ),
-                ),
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        backgroundColor: Colors.white,
-                        child: Icon(Icons.favorite, color: Colors.pink),
-                      ),
-                      SizedBox(width: 12),
-                      Expanded(
-                          child: Text("Liked Song",
-                              style: TextStyle(color: Colors.white))),
-                      Radio<int>(value: 1, groupValue: 1, onChanged: (_) {}),
-                    ],
+                  Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          backgroundColor: Colors.white,
+                          child: Icon(Icons.favorite, color: Colors.pink),
+                        ),
+                        SizedBox(width: 12),
+                        Expanded(
+                            child: Text("Liked Song",
+                                style: TextStyle(color: Colors.white))),
+                        Radio<int>(value: 1, groupValue: 1, onChanged: (_) {}),
+                      ],
+                    ),
                   ),
-                ),
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8),
-                  child: Row(
-                    children: [
-                      Text("Songs",
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold)),
-                    ],
+                  Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8),
+                    child: Row(
+                      children: [
+                        Text("Songs",
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold)),
+                      ],
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: allNfts.length,
-                    itemBuilder: (context, index) {
-                      final data = allNfts[index];
-                      final metadata =
-                          data['metadata'] as Map<String, dynamic>?;
-                      final songTitle = metadata?['name'] ?? 'Unknown Song';
-                      final artist = data['username'] ?? 'Unknown Artist';
-                      String imageUrl = metadata?['image'] ?? '';
-                      if (imageUrl.startsWith('ipfs://')) {
-                        imageUrl = imageUrl.replaceFirst(
-                            'ipfs://', 'https://ipfs.io/ipfs/');
-                      }
-                      void openPlayback() {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => SongPlaybackPage(
-                              songTitle: songTitle,
-                              artistName: artist,
-                              albumArtPath: imageUrl.isNotEmpty
-                                  ? imageUrl
-                                  : 'lib/assets/starboy.png',
-                            ),
-                          ),
-                        );
-                      }
-
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 24.0, vertical: 4),
-                        child: Row(
-                          children: [
-                            GestureDetector(
-                              onTap: openPlayback,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: imageUrl.isNotEmpty
-                                    ? Image.network(
-                                        imageUrl,
-                                        width: 40,
-                                        height: 40,
-                                        fit: BoxFit.cover,
-                                        errorBuilder:
-                                            (context, error, stackTrace) {
-                                          return Container(
-                                              width: 40,
-                                              height: 40,
-                                              color: Colors.white24);
-                                        },
-                                      )
-                                    : Container(
-                                        width: 40,
-                                        height: 40,
-                                        color: Colors.white24),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: allNfts.length,
+                      itemBuilder: (context, index) {
+                        final data = allNfts[index];
+                        final metadata =
+                            data['metadata'] as Map<String, dynamic>?;
+                        final songTitle = metadata?['name'] ?? 'Unknown Song';
+                        final artist = data['username'] ?? 'Unknown Artist';
+                        String imageUrl = metadata?['image'] ?? '';
+                        if (imageUrl.startsWith('ipfs://')) {
+                          imageUrl = imageUrl.replaceFirst(
+                              'ipfs://', 'https://ipfs.io/ipfs/');
+                        }
+                        void openPlayback() {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => SongPlaybackPage(
+                                songTitle: songTitle,
+                                artistName: artist,
+                                albumArtPath: imageUrl.isNotEmpty
+                                    ? imageUrl
+                                    : 'lib/assets/starboy.png',
                               ),
                             ),
-                            SizedBox(width: 12),
-                            Expanded(
-                              child: GestureDetector(
+                          );
+                        }
+
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 24.0, vertical: 4),
+                          child: Row(
+                            children: [
+                              GestureDetector(
                                 onTap: openPlayback,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(songTitle,
-                                        style: TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.bold)),
-                                    Text(artist,
-                                        style: TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 12)),
-                                  ],
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: imageUrl.isNotEmpty
+                                      ? Image.network(
+                                          imageUrl,
+                                          width: 40,
+                                          height: 40,
+                                          fit: BoxFit.cover,
+                                          errorBuilder:
+                                              (context, error, stackTrace) {
+                                            return Container(
+                                                width: 40,
+                                                height: 40,
+                                                color: Colors.white24);
+                                          },
+                                        )
+                                      : Container(
+                                          width: 40,
+                                          height: 40,
+                                          color: Colors.white24),
                                 ),
                               ),
-                            ),
-                            playlistCreated && addedSongs.contains(index)
-                                ? IconButton(
-                                    icon: Icon(Icons.play_arrow,
-                                        color: Colors.blue),
-                                    onPressed: openPlayback,
-                                  )
-                                : IconButton(
-                                    icon: Icon(
-                                      addedSongs.contains(index)
-                                          ? Icons.check
-                                          : Icons.add_circle_outline,
-                                      color: Colors.pink,
-                                    ),
-                                    onPressed: () {
-                                      setState(() {
-                                        if (addedSongs.contains(index)) {
-                                          addedSongs.remove(index);
-                                        } else {
-                                          addedSongs.add(index);
-                                        }
-                                      });
-                                    },
+                              SizedBox(width: 12),
+                              Expanded(
+                                child: GestureDetector(
+                                  onTap: openPlayback,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(songTitle,
+                                          style: TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.bold)),
+                                      Text(artist,
+                                          style: TextStyle(
+                                              color: Colors.white70,
+                                              fontSize: 12)),
+                                    ],
                                   ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16.0),
-                  child: SizedBox(
-                    width: 200,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.pink,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(20)),
-                      ),
-                      onPressed: () {
-                        final selectedSongIds = getSelectedSongIds(allNfts);
-                        print(
-                            '[PLAYLIST][SONGSELECT][DEBUG] selectedSongIds: $selectedSongIds');
-                        Navigator.pop(context, selectedSongIds);
+                                ),
+                              ),
+                              playlistCreated && addedSongs.contains(index)
+                                  ? IconButton(
+                                      icon: Icon(Icons.play_arrow,
+                                          color: Colors.blue),
+                                      onPressed: openPlayback,
+                                    )
+                                  : IconButton(
+                                      icon: Icon(
+                                        addedSongs.contains(index)
+                                            ? Icons.check
+                                            : Icons.add_circle_outline,
+                                        color: Colors.pink,
+                                      ),
+                                      onPressed: () {
+                                        setState(() {
+                                          if (addedSongs.contains(index)) {
+                                            addedSongs.remove(index);
+                                          } else {
+                                            addedSongs.add(index);
+                                          }
+                                        });
+                                      },
+                                    ),
+                            ],
+                          ),
+                        );
                       },
-                      child:
-                          Text("Done", style: TextStyle(color: Colors.white)),
                     ),
                   ),
-                ),
-              ],
-            ),
-          ),
-          if (showTopNotification)
-            Positioned(
-              top: 20,
-              left: 20,
-              right: 20,
-              child: Material(
-                color: Colors.transparent,
-                child: Container(
-                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black26,
-                        blurRadius: 8,
-                        offset: Offset(0, 2),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16.0),
+                    child: SizedBox(
+                      width: 200,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Color(0xFFEC8136),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20)),
+                        ),
+                        onPressed: () {
+                          final selectedSongIds = getSelectedSongIds(allNfts);
+                          print(
+                              '[PLAYLIST][SONGSELECT][DEBUG] selectedSongIds: $selectedSongIds');
+                          Navigator.pop(context, selectedSongIds);
+                        },
+                        child:
+                            Text("Done", style: TextStyle(color: Colors.white)),
                       ),
-                    ],
+                    ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Image.asset('lib/assets/Bell.png', height: 24, width: 24),
-                      SizedBox(width: 12),
-                      Text(
-                        "Your playlist is successfully created!",
-                        style: TextStyle(
-                            color: Colors.black, fontWeight: FontWeight.bold),
-                      ),
-                    ],
+                ],
+              ),
+            ),
+            if (showTopNotification)
+              Positioned(
+                top: 20,
+                left: 20,
+                right: 20,
+                child: Material(
+                  color: Colors.transparent,
+                  child: Container(
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black26,
+                          blurRadius: 8,
+                          offset: Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Image.asset('lib/assets/Bell.png', height: 24, width: 24),
+                        SizedBox(width: 12),
+                        Text(
+                          "Your playlist is successfully created!",
+                          style: TextStyle(
+                              color: Colors.black, fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1290,142 +1298,150 @@ class SongPlaybackPage extends StatelessWidget {
       );
     }
     return Scaffold(
-      backgroundColor: Color(0xFF140A20),
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Top bar
-            Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  IconButton(
-                    icon: Icon(Icons.keyboard_arrow_down,
-                        color: Colors.white, size: 32),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                  Text(
-                    'Discover Weekly',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16),
-                  ),
-                  Icon(Icons.more_horiz, color: Colors.white, size: 28),
-                ],
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF3A1100), Color(0xFF000000)],
+          ),
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              // Top bar
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    IconButton(
+                      icon: Icon(Icons.keyboard_arrow_down,
+                          color: Colors.white, size: 32),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                    Text(
+                      'Discover Weekly',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16),
+                    ),
+                    Icon(Icons.more_horiz, color: Colors.white, size: 28),
+                  ],
+                ),
               ),
-            ),
-            // Album Art
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8.0),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: albumArtWidget,
+              // Album Art
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8.0),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: albumArtWidget,
+                ),
               ),
-            ),
-            // Song name, artist, add_to_play icon
-            Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () {},
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            songTitle,
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 22),
-                          ),
-                          Text(
-                            artistName,
-                            style:
-                                TextStyle(color: Colors.white70, fontSize: 16),
-                          ),
-                        ],
+              // Song name, artist, add_to_play icon
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () {},
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              songTitle,
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 22),
+                            ),
+                            Text(
+                              artistName,
+                              style:
+                                  TextStyle(color: Colors.white70, fontSize: 16),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  Image.asset('lib/assets/add_to_play.png',
-                      height: 28, width: 28),
-                ],
+                    Image.asset('lib/assets/add_to_play.png',
+                        height: 28, width: 28),
+                  ],
+                ),
               ),
-            ),
-            // Progress bar
-            Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8),
-              child: Slider(
-                value: 0.3,
-                onChanged: (v) {},
-                activeColor: Colors.orange,
-                inactiveColor: Colors.white24,
+              // Progress bar
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8),
+                child: Slider(
+                  value: 0.3,
+                  onChanged: (v) {},
+                  activeColor: Colors.orange,
+                  inactiveColor: Colors.white24,
+                ),
               ),
-            ),
-            // Playback controls
-            Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  IconButton(
-                    icon: Icon(Icons.shuffle, color: Colors.white),
-                    onPressed: () {},
-                  ),
-                  IconButton(
-                    icon: Icon(Icons.skip_previous,
-                        color: Colors.white, size: 36),
-                    onPressed: () {},
-                  ),
-                  GestureDetector(
-                    onTap: () {},
-                    child: Container(
+              // Playback controls
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    IconButton(
+                      icon: Icon(Icons.shuffle, color: Colors.white),
+                      onPressed: () {},
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.skip_previous,
+                          color: Colors.white, size: 36),
+                      onPressed: () {},
+                    ),
+                    GestureDetector(
+                      onTap: () {},
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                        ),
+                        padding: EdgeInsets.all(8),
+                        child:
+                            Icon(Icons.play_arrow, color: Colors.blue, size: 40),
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.skip_next, color: Colors.white, size: 36),
+                      onPressed: () {},
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.share, color: Colors.white),
+                      onPressed: () {},
+                    ),
+                  ],
+                ),
+              ),
+              // Speaker image in pink box below shuffle, left-aligned
+              Padding(
+                padding:
+                    const EdgeInsets.only(left: 24.0, top: 8.0, bottom: 24.0),
+                child: Row(
+                  children: [
+                    Container(
                       decoration: BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
+                        color: Color(0xFFEC8136),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       padding: EdgeInsets.all(8),
-                      child:
-                          Icon(Icons.play_arrow, color: Colors.blue, size: 40),
+                      child: Image.asset('lib/assets/Speaker.png', height: 32),
                     ),
-                  ),
-                  IconButton(
-                    icon: Icon(Icons.skip_next, color: Colors.white, size: 36),
-                    onPressed: () {},
-                  ),
-                  IconButton(
-                    icon: Icon(Icons.share, color: Colors.white),
-                    onPressed: () {},
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            // Speaker image in pink box below shuffle, left-aligned
-            Padding(
-              padding:
-                  const EdgeInsets.only(left: 24.0, top: 8.0, bottom: 24.0),
-              child: Row(
-                children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      color: Colors.pink,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    padding: EdgeInsets.all(8),
-                    child: Image.asset('lib/assets/Speaker.png', height: 32),
-                  ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

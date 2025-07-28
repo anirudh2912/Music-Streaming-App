@@ -8,7 +8,6 @@ class BlendIntroScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF120A22),
       body: Container(
         width: double.infinity,
         height: double.infinity,
@@ -16,7 +15,7 @@ class BlendIntroScreen extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFF1A0C2C), Color(0xFF120A22)],
+            colors: [Color(0xFF3A1100), Color(0xFF000000)],
           ),
         ),
         child: Padding(
@@ -24,7 +23,7 @@ class BlendIntroScreen extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Fist bump emojis
+
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -93,7 +92,7 @@ class BlendIntroScreen extends StatelessWidget {
                     );
                   },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFE04DD6),
+                    backgroundColor: const Color(0xFFEC8136),
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(30),

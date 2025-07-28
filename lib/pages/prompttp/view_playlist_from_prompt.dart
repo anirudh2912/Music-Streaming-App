@@ -78,7 +78,7 @@ class _ViewPlaylistFromPromptState extends State<ViewPlaylistFromPrompt> {
   Widget build(BuildContext context) {
     return SafeArea(
       child: Scaffold(
-        backgroundColor: const Color(0xFF1C0F32),
+        backgroundColor: const Color(0xFF3A1100),
         body: Column(
           children: [
             // Back button and title
@@ -111,7 +111,7 @@ class _ViewPlaylistFromPromptState extends State<ViewPlaylistFromPrompt> {
             Container(
               width: double.infinity,
               height: 200,
-              color: const Color(0xFF1C0F32),
+              color: const Color(0xFF3A1100),
               child: Stack(
                 alignment: Alignment.center,
                 children: [
@@ -131,7 +131,7 @@ class _ViewPlaylistFromPromptState extends State<ViewPlaylistFromPrompt> {
                         }
                       },
                       child: CircleAvatar(
-                        backgroundColor: Colors.deepPurple,
+                        backgroundColor: Color(0xFF000000),
                         radius: 25,
                         child: const Icon(
                           Icons.play_arrow,
@@ -181,8 +181,8 @@ class _ViewPlaylistFromPromptState extends State<ViewPlaylistFromPrompt> {
 
                     return Card(
                       color: _currentPlayingIndex == index
-                          ? const Color(0xFF3D2A64)
-                          : const Color(0xFF251440),
+                          ? const Color(0xFF000000)
+                          : const Color(0xFF3A1100),
                       margin: const EdgeInsets.symmetric(
                           horizontal: 16.0, vertical: 4.0),
                       shape: RoundedRectangleBorder(
@@ -238,7 +238,7 @@ class _ViewPlaylistFromPromptState extends State<ViewPlaylistFromPrompt> {
         ),
         floatingActionButton: (!_loading && songs.isNotEmpty)
             ? FloatingActionButton.extended(
-                backgroundColor: Colors.pink,
+                backgroundColor: Color(0xFF000000),
                 icon: Icon(Icons.save),
                 label: Text('Save Playlist'),
                 onPressed: () async {

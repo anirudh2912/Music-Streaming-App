@@ -402,8 +402,14 @@ class _AIDJScreenState extends State<AIDJScreen> {
       ),
       body: Container(
         decoration: BoxDecoration(
-          gradient:
-              LinearGradient(colors: [Color(0xff36215A), Color(0xff7447C0)]),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF3A1100), // Top color
+              Color(0xFF000000), // Bottom color
+            ],
+          ),
         ),
         child: Column(
           children: [
@@ -430,7 +436,7 @@ class _AIDJScreenState extends State<AIDJScreen> {
           Container(
             padding: EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: Colors.pinkAccent,
+              color: Color(0xFFEC8136), // Updated to Figma orange
               shape: BoxShape.circle,
             ),
             child: Icon(Icons.album, color: Colors.black, size: 40),
@@ -470,7 +476,7 @@ class _AIDJScreenState extends State<AIDJScreen> {
               ),
             ),
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.pinkAccent,
+              backgroundColor: Colors.white24, // Match DJ message bubble
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
@@ -489,7 +495,7 @@ class _AIDJScreenState extends State<AIDJScreen> {
               message.isUser ? Alignment.centerRight : Alignment.centerLeft,
           child: Container(
             decoration: BoxDecoration(
-              color: message.isUser ? Colors.pinkAccent : Colors.white24,
+              color: message.isUser ? Color(0xFFEC8136) : Colors.white24,
               borderRadius: BorderRadius.circular(20),
             ),
             padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -569,7 +575,7 @@ class _AIDJScreenState extends State<AIDJScreen> {
                 borderRadius: BorderRadius.circular(30),
               ),
               suffixIcon: IconButton(
-                icon: Icon(Icons.send, color: Colors.pinkAccent),
+                icon: Icon(Icons.send, color: Color(0xFFEC8136)), // Updated to Figma orange
                 onPressed: () => _handleSubmitted(_textController.text),
               ),
             ),

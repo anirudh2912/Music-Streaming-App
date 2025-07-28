@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:websonix/services/cosmos_rest_service.dart';
+import 'package:websonix/services/exclusive_drops_service.dart';
 import 'package:websonix/pages/exclusive_drops/unlock_exclusive_drops_screen.dart';
 import 'package:websonix/providers/music_player_provider.dart';
 import 'package:provider/provider.dart';
@@ -53,7 +54,7 @@ class ExclusiveDrops extends StatelessWidget {
                             style: TextStyle(
                               color: Colors.white,
                               fontSize:
-                                  screenWidth * 0.055, // Responsive font size
+                              screenWidth * 0.055, // Responsive font size
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -70,7 +71,7 @@ class ExclusiveDrops extends StatelessWidget {
                             ),
                             SizedBox(
                                 width:
-                                    screenWidth * 0.025), // Responsive spacing
+                                screenWidth * 0.025), // Responsive spacing
                             Expanded(
                               child: _buildFeaturedCard(
                                 'lib/assets/chaleya.png',
@@ -98,12 +99,12 @@ class ExclusiveDrops extends StatelessWidget {
 
                   // Grid for trending drops
                   SizedBox(
-                    height: 360, // Set a fixed height to prevent overflow
+                    height: 380, // Reduced height to prevent overflow
                     child: FutureBuilder<List<Map<String, dynamic>>>(
-                      future: _fetchNFTs(),
+                      future: _fetchExclusiveDrops(),
                       builder: (context, snapshot) {
                         if (snapshot.hasError) {
-                          print('Error fetching data:  [${snapshot.error}');
+                          print('Error fetching exclusive drops: ${snapshot.error}');
                           return const Center(
                               child: Text('Something went wrong'));
                         }
@@ -112,53 +113,44 @@ class ExclusiveDrops extends StatelessWidget {
                               child: CircularProgressIndicator());
                         }
 
-                        final docs = snapshot.data ?? [];
-                        print('Fetched  [${docs.length}] documents');
+                        final drops = snapshot.data ?? [];
+                        print('Fetched ${drops.length} exclusive drops');
 
-                        if (docs.isEmpty) {
+                        if (drops.isEmpty) {
                           return const Center(
-                              child: Text('No trending drops available'));
+                              child: Text('No exclusive drops available'));
                         }
 
                         return GridView.builder(
                           gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
+                          const SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: 3,
                             crossAxisSpacing: 10,
                             mainAxisSpacing: 10,
-                            childAspectRatio: 0.75,
+                            childAspectRatio: 0.75, // Increased ratio to make cards more compact
                           ),
-                          itemCount: docs.length,
+                          itemCount: drops.length,
                           itemBuilder: (context, index) {
-                            final data = docs[index];
-                            String imagePath = data['metadata']['image'] ??
-                                'lib/assets/default_image.png'; // Fetch image from metadata
-                            final name = data['metadata']['name'] ??
-                                'Unknown'; // Fetch name from metadata
-                            final artistName = data['metadata']['artist'] ??
-                                'Unknown Artist'; // Fetch artist from metadata
-                            final musicFileUrl = data['musicFileUrl'] ??
-                                'lib/assets/default_music.mp3'; // Fetch music file URL from properties
+                            final data = drops[index];
+                            String imagePath = data['coverImageUrl'] ??
+                                'lib/assets/default_image.png';
+                            final title = data['title'] ?? 'Unknown';
+                            final artistName = data['artist'] ?? 'Unknown Artist';
+                            final musicFileUrl = data['mp3Url'] ??
+                                'lib/assets/default_music.mp3';
 
-                            // Check for IPFS URL and replace it
-                            if (imagePath.startsWith('ipfs://')) {
-                              imagePath = imagePath.replaceFirst(
-                                  'ipfs://', 'https://ipfs.io/ipfs/');
-                            }
-
-                            print('Image Path: $imagePath'); // Debugging line
-                            print('Name: $name'); // Debugging line
-                            print('Artist: $artistName'); // Debugging line
-                            print(
-                                'Music File URL: $musicFileUrl'); // Debugging line
+                            print('Image Path: $imagePath');
+                            print('Title: $title');
+                            print('Artist: $artistName');
+                            print('Music File URL: $musicFileUrl');
 
                             return TrendingCard(
                               imagePath: imagePath,
-                              name: name,
-                              songName: name,
+                              name: title,
+                              songName: title,
                               artistName: artistName,
                               musicFileUrl: musicFileUrl,
-                              onBuy: () => _confirmPurchase(context, name,
+                              onBuy: () => _confirmPurchase(context, title,
                                   artistName, imagePath, musicFileUrl),
                             );
                           },
@@ -224,7 +216,7 @@ class ExclusiveDrops extends StatelessWidget {
                     },
                     style: ElevatedButton.styleFrom(
                       padding: EdgeInsets.symmetric(
-                        horizontal: screenWidth * 0.1, 
+                        horizontal: screenWidth * 0.1,
                         vertical: screenHeight * 0.02
                       ),
                       backgroundColor: Colors.transparent,
@@ -271,7 +263,7 @@ class ExclusiveDrops extends StatelessWidget {
 
     return ClipRRect(
       borderRadius:
-          BorderRadius.circular(screenWidth * 0.03), // Responsive border radius
+      BorderRadius.circular(screenWidth * 0.03), // Responsive border radius
       child: AspectRatio(
         aspectRatio: 1.2,
         child: Image.asset(
@@ -524,10 +516,16 @@ class ExclusiveDrops extends StatelessWidget {
     }
   }
 
-  Future<List<Map<String, dynamic>>> _fetchNFTs() async {
-    final cosmosService = CosmosRestService();
-    final nfts = await cosmosService.find('nfts');
-    return nfts;
+  Future<List<Map<String, dynamic>>> _fetchExclusiveDrops() async {
+    final exclusiveDropsService = ExclusiveDropsService();
+    try {
+      final drops = await exclusiveDropsService.fetchExclusiveDrops();
+      print('Successfully fetched ${drops.length} exclusive drops from Cosmos DB');
+      return drops;
+    } catch (e) {
+      print('Error fetching exclusive drops: $e');
+      return [];
+    }
   }
 }
 
@@ -645,72 +643,125 @@ class _TrendingCardState extends State<TrendingCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
-            child: Image.network(
-              widget.imagePath,
-              fit: BoxFit.cover,
-              height: 80,
-              width: double.infinity,
-              errorBuilder: (context, error, stackTrace) {
-                return Container(
-                  color: Colors.grey,
-                  child: const Icon(Icons.error),
-                );
-              },
+          // Image container with fixed aspect ratio for confined space
+          AspectRatio(
+            aspectRatio: 1.0, // Square aspect ratio for consistent image display
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+              child: Container(
+                width: double.infinity,
+                height: double.infinity,
+                child: Image.network(
+                  widget.imagePath,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) {
+                    return Container(
+                      color: Colors.grey[600],
+                      child: const Icon(
+                        Icons.music_note,
+                        color: Colors.white,
+                        size: 30,
+                      ),
+                    );
+                  },
+                  loadingBuilder: (context, child, loadingProgress) {
+                    if (loadingProgress == null) return child;
+                    return Container(
+                      color: Colors.grey[800],
+                      child: const Center(
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
             ),
           ),
+          
+          // Song title section
           Padding(
-            padding: const EdgeInsets.all(4.0),
+            padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 4.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Song title
+                Text(
+                  widget.songName,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 1),
+                // Artist name
+                Text(
+                  widget.artistName,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 9,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          
+          // Buttons section
+          Padding(
+            padding: const EdgeInsets.all(3.0),
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 200),
               child: _showCountdown
                   ? Padding(
-                      padding: const EdgeInsets.all(8.0),
-                      child: Text(
-                        '$_countdown s',
-                        key: const ValueKey('countdown'),
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    )
+                padding: const EdgeInsets.all(8.0),
+                child: Text(
+                  '$_countdown s',
+                  key: const ValueKey('countdown'),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              )
                   : Row(
-                      key: const ValueKey('buttons'),
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        Expanded(
-                          flex: 10, // 2 parts of available space
-                          child: ElevatedButton(
-                            onPressed: _startPreview,
-                            child: const Text('Preview',
-                                style: TextStyle(fontSize: 12)),
-                            style: ElevatedButton.styleFrom(
-                              padding: EdgeInsets.symmetric(
-                                  horizontal:
-                                      8), // Increased horizontal padding
-                              minimumSize: Size(0, 30),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          flex: 7, // 1 part of available space
-                          child: ElevatedButton(
-                            onPressed: widget.onBuy,
-                            child: const Text('Stream',
-                                style: TextStyle(fontSize: 12)),
-                            style: ElevatedButton.styleFrom(
-                              padding: EdgeInsets.symmetric(horizontal: 0),
-                              minimumSize: Size(0, 30),
-                            ),
-                          ),
-                        ),
-                      ],
+                key: const ValueKey('buttons'),
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  Expanded(
+                    flex: 10,
+                    child: ElevatedButton(
+                      onPressed: _startPreview,
+                      child: const Text('Preview',
+                          style: TextStyle(fontSize: 10)),
+                      style: ElevatedButton.styleFrom(
+                        padding: EdgeInsets.symmetric(horizontal: 2),
+                        minimumSize: Size(0, 24),
+                      ),
                     ),
+                  ),
+                  const SizedBox(width: 2),
+                  Expanded(
+                    flex: 7,
+                    child: ElevatedButton(
+                      onPressed: widget.onBuy,
+                      child: const Text('Stream',
+                          style: TextStyle(fontSize: 10)),
+                      style: ElevatedButton.styleFrom(
+                        padding: EdgeInsets.symmetric(horizontal: 0),
+                        minimumSize: Size(0, 24),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],

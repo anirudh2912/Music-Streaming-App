@@ -29,35 +29,15 @@ class _SignupPageState extends State<SignupPage> {
   bool isLoginMode = false; // Start with signup mode
   bool isVerificationSent = false;
 
-  // Check if user document exists (not profile completion)
-  Future<bool> _checkUserExists(String userId) async {
-    try {
-      print('[LOGIN] Checking if user document exists for userId: $userId');
-      final cosmos = CosmosRestService();
-      final query = 'SELECT * FROM c WHERE c.id = "$userId"';
-      final url = '${cosmos.baseUrl.endsWith('/') ? cosmos.baseUrl : cosmos.baseUrl + '/'}dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/users/docs';
-      final users = await cosmos.queryCosmos(
-        url: url,
-        method: 'POST',
-        body: {'query': query},
-      );
-      final docs = users['Documents'] ?? [];
-      print('[LOGIN] User document exists: ${docs.isNotEmpty}');
-      return docs.isNotEmpty;
-    } catch (e) {
-      print('Error checking user existence: $e');
-      return false;
-    }
-  }
-
-  // Check if user profile is COMPLETE (has all required fields)
+  // Check if user profile exists using SQL query
   Future<bool> _checkProfileExists(String userId) async {
     try {
-      print('[LOGIN] Checking user profile completeness for userId: $userId');
+      print('[LOGIN] Checking user profile for userId: $userId');
       final cosmos = CosmosRestService(); // Use .env config
       final query = 'SELECT * FROM c WHERE c.id = "$userId"';
       print('[LOGIN] Cosmos SQL Query: $query');
-      final url = '${cosmos.baseUrl.endsWith('/') ? cosmos.baseUrl : cosmos.baseUrl + '/'}dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/users/docs';
+      final url =
+          '${cosmos.baseUrl}dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/users/docs';
       final users = await cosmos.queryCosmos(
         url: url,
         method: 'POST',
@@ -66,24 +46,9 @@ class _SignupPageState extends State<SignupPage> {
       print('[LOGIN] User query result: $users');
       final docs = users['Documents'] ?? [];
       final user = docs.isNotEmpty ? docs.first : null;
-      
-      if (user == null) {
-        print('[LOGIN] User document not found');
-        return false;
-      }
-      
-      // Check if profile is COMPLETE (has all required fields)
-      bool isComplete = user['username'] != null && 
-                       user['gender'] != null && 
-                       user['ageRange'] != null;
-      
-      print('[LOGIN] User document found: ${user != null}');
-      print('[LOGIN] Profile complete: $isComplete');
-      print('[LOGIN] User has username: ${user['username'] != null}');
-      print('[LOGIN] User has gender: ${user['gender'] != null}');
-      print('[LOGIN] User has ageRange: ${user['ageRange'] != null}');
-      
-      return isComplete;
+      print('[LOGIN] User profile found: ${user != null}');
+      if (user != null) print('[LOGIN] User profile data: $user');
+      return user != null;
     } catch (e) {
       print('Error checking profile: $e');
       return false;
@@ -97,7 +62,8 @@ class _SignupPageState extends State<SignupPage> {
       final cosmos = CosmosRestService(); // Use .env config
       final query = 'SELECT * FROM c WHERE c.id = "$userId"';
       print('[LOGIN] Cosmos SQL Query: $query');
-      final url = '${cosmos.baseUrl.endsWith('/') ? cosmos.baseUrl : cosmos.baseUrl + '/'}dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/preferences/docs';
+      final url =
+          '${cosmos.baseUrl}dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/preferences/docs';
       final prefs = await cosmos.queryCosmos(
         url: url,
         method: 'POST',
@@ -114,26 +80,11 @@ class _SignupPageState extends State<SignupPage> {
     }
   }
 
-  Future<bool> _checkSingersExist(String userId) async {
-    final cosmos = CosmosRestService();
-    final prefs = await cosmos.findOne('preferences', userId, extraHeaders: {
-      'x-ms-documentdb-partitionkey': '["$userId"]'
-    });
-    print('[DEBUG] prefs for $userId: $prefs');
-    if (prefs != null && prefs['selectedArtists'] is List && (prefs['selectedArtists'] as List).isNotEmpty) {
-      return true;
-    }
-    return false;
-  }
-
   // Navigate based on user completion status
   Future<void> _navigateBasedOnUserStatus(
       String userId, String userEmail) async {
     bool hasProfile = await _checkProfileExists(userId);
     bool hasPreferences = await _checkPreferencesExist(userId);
-    bool hasSingers = await _checkSingersExist(userId);
-
-    print('[LOGIN] Navigation check - hasProfile: $hasProfile, hasPreferences: $hasPreferences, hasSingers: $hasSingers');
 
     if (!hasProfile) {
       print('[LOGIN] Redirecting to ProfileScreen');
@@ -153,17 +104,6 @@ class _SignupPageState extends State<SignupPage> {
         context,
         MaterialPageRoute(
           builder: (context) => MusictypePage(
-            email: userEmail,
-            userId: userId,
-          ),
-        ),
-      );
-    } else if (!hasSingers) {
-      print('[LOGIN] Redirecting to SingerPage');
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => SingerPage(
             email: userEmail,
             userId: userId,
           ),
@@ -203,8 +143,8 @@ class _SignupPageState extends State<SignupPage> {
       // Send confirmation email
       await userCredential.user?.sendEmailVerification();
 
-      // Check if user document exists (not profile completion)
-      final exists = await _checkUserExists(userId);
+      // Use Cosmos DB SQL query to check if user exists
+      final exists = await _checkProfileExists(userId);
       if (!exists) {
         final cosmos = CosmosRestService();
         await cosmos.insertOne('users', {
@@ -215,7 +155,6 @@ class _SignupPageState extends State<SignupPage> {
           'profileImage': '',
           'name': '',
           'coins': 0,
-          // Note: NOT setting username, gender, ageRange - these will be set in ProfileScreen
         });
         await generateAndStoreAlgorandAccount(userId);
       } else {
@@ -280,7 +219,6 @@ class _SignupPageState extends State<SignupPage> {
       }
 
       String userId = user!.uid;
-      print('[LOGIN] User ID after login: $userId');
 
       // Authenticate with Stream Video
       await _authenticateWithStream();
@@ -373,11 +311,9 @@ class _SignupPageState extends State<SignupPage> {
 
       String userId = user.uid;
       String userEmail = user.email ?? '';
-      
-      // Check if user document exists (not profile completion)
-      final userExists = await _checkUserExists(userId);
-      if (!userExists) {
-        print('[LOGIN] Creating new user document');
+      // Use Cosmos DB SQL query to check if user exists
+      final exists = await _checkProfileExists(userId);
+      if (!exists) {
         final cosmos = CosmosRestService();
         await cosmos.insertOne('users', {
           'id': userId, // Set both id and uid to the Firebase UID
@@ -387,23 +323,10 @@ class _SignupPageState extends State<SignupPage> {
           'profileImage': user.photoURL ?? '',
           'name': user.displayName ?? '',
           'coins': 0,
-          // Note: NOT setting username, gender, ageRange - these will be set in ProfileScreen
         });
         await generateAndStoreAlgorandAccount(userId);
       } else {
-        print('[LOGIN] User document already exists, updating lastLogin');
-        // Update last login time for existing user
-        final cosmos = CosmosRestService();
-        try {
-          await cosmos.updateOne('users', userId, {
-            'lastLogin': DateTime.now().toIso8601String(),
-          }, extraHeaders: {
-            'x-ms-documentdb-partitionkey': '["$userId"]'
-          });
-        } catch (e) {
-          print('[LOGIN] Error updating lastLogin: $e');
-          // Don't fail the whole login process if this fails
-        }
+        print('[LOGIN] User already exists in Cosmos DB, skipping insert.');
       }
 
       // Authenticate with Stream Video
@@ -500,8 +423,18 @@ class _SignupPageState extends State<SignupPage> {
     final double screenHeight = screenSize.height;
 
     return Scaffold(
-      backgroundColor: Color(0xFF1E102A),
-      body: SingleChildScrollView(
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF3A1100),
+              Color(0xFF000000),
+            ],
+          ),
+        ),
+        child: SingleChildScrollView(
         child: Padding(
           padding: EdgeInsets.all(screenWidth * 0.04), // Responsive padding
           child: Column(
@@ -601,11 +534,7 @@ class _SignupPageState extends State<SignupPage> {
                   width: screenWidth * 0.9,
                   height: screenHeight * 0.06,
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Color(0xFF6A11CB), Color(0xFF2575FC)],
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                    ),
+                    color: Color(0xFFEC8136),
                     borderRadius: BorderRadius.circular(25),
                   ),
                   child: Center(
@@ -696,6 +625,7 @@ class _SignupPageState extends State<SignupPage> {
               SizedBox(height: screenHeight * 0.01),
             ],
           ),
+        ),
         ),
       ),
     );

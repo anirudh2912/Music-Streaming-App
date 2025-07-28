@@ -33,7 +33,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
 
       // Create a room document in Firestore with minimal information
       final roomRef =
-          await FirebaseFirestore.instance.collection('audio_rooms').add({
+      await FirebaseFirestore.instance.collection('audio_rooms').add({
         'name': _roomController.text.trim(),
         'hostName': user.displayName ?? 'Anonymous',
         'hostId': user.uid,
@@ -72,12 +72,12 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
         await call.join();
 
         // Create and initialize the music bot service
-      Future.delayed(Duration(seconds: 10), () async {
-        // Create and initialize the music bot service
-        final songUrl = 'https://websonix.blob.core.windows.net/websonix/musicuploaded/undefined/songs/Millionaire.mp3';
-        final botService = MusicBotService(roomId: roomRef.id, songUrl: songUrl);
-        await botService.initialize();
-      });
+        Future.delayed(Duration(seconds: 10), () async {
+          // Create and initialize the music bot service
+          final songUrl = 'https://websonix.blob.core.windows.net/websonix/musicuploaded/undefined/songs/Millionaire.mp3';
+          final botService = MusicBotService(roomId: roomRef.id, songUrl: songUrl);
+          await botService.initialize();
+        });
 
         Navigator.push(
           context,
@@ -233,7 +233,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
   Duration _totalDuration = const Duration(minutes: 3, seconds: 45); // Default duration
   late Stream<DocumentSnapshot> _roomStream;
   String _songTitle = 'Millionaire';
-  
+
   // Custom event subscriptions
   late final StreamSubscription _songUpdateSubscription;
 
@@ -244,10 +244,10 @@ class _AudioStreamViewState extends State<AudioStreamView> {
         .collection('audio_rooms')
         .doc(widget.roomId)
         .snapshots();
-    
+
     _checkMicrophoneStatus();
     _listenToRoomInfo();
-    
+
     // Set up the permission request handler
     widget.audioCall.onPermissionRequest = (permissionRequest) {
       debugPrint('Permission requested in AudioStreamView: ${permissionRequest.permissions}');
@@ -257,7 +257,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
         permissions: permissionRequest.permissions.toList(),
       );
     };
-    
+
     // Set up event listener for song progress updates
     _setupEventListener();
   }
@@ -265,7 +265,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
   void _listenToRoomInfo() {
     _roomStream.listen((snapshot) {
       if (!snapshot.exists) return;
-      
+
       final data = snapshot.data() as Map<String, dynamic>;
       setState(() {
         _songTitle = data['songTitle'] ?? 'Millionaire';
@@ -351,19 +351,19 @@ class _AudioStreamViewState extends State<AudioStreamView> {
         'command': command,
         'roomId': widget.roomId,
       };
-      
+
       if (payload != null) {
         commandData.addAll(payload);
       }
-      
+
       // Convert Map<String, dynamic> to Map<String, Object>
       final Map<String, Object> objectData = Map<String, Object>.from(commandData);
-      
+
       await widget.audioCall.sendCustomEvent(
         eventType: "botControl",
         custom: objectData,
       );
-      
+
       // Update UI state immediately for responsive feel
       if (command == 'play') {
         setState(() => _isPlaying = true);
@@ -395,7 +395,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
   void dispose() {
     // Cancel event subscriptions
     _songUpdateSubscription.cancel();
-    
+
     // For listeners, decrement viewer count when leaving
     if (!widget.isHost) {
       FirebaseFirestore.instance
@@ -425,7 +425,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                 .update({
               'isActive': false,
             });
-            
+
             // Send stop command to the bot
             _sendBotCommand('stop');
           }
@@ -463,7 +463,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
               if (widget.isHost) {
                 await _sendBotCommand('stop');
               }
-              
+
               // Leave the call
               await widget.audioCall.leave();
 
@@ -576,16 +576,16 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                               : 1.0,
                           onChanged: widget.isHost
                               ? (value) {
-                                  // Allow host to seek
-                                  setState(() {
-                                    _currentPosition = Duration(seconds: value.toInt());
-                                  });
-                                }
+                            // Allow host to seek
+                            setState(() {
+                              _currentPosition = Duration(seconds: value.toInt());
+                            });
+                          }
                               : null,
                           onChangeEnd: widget.isHost
                               ? (value) {
-                                  _seekTo(Duration(seconds: value.toInt()));
-                                }
+                            _seekTo(Duration(seconds: value.toInt()));
+                          }
                               : null,
                         ),
                       ),
@@ -719,24 +719,24 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                                 isSpeaking
                                     ? "Speaking"
                                     : (isAudioEnabled
-                                        ? "Mic on"
-                                        : (hasAudioPermission ? "Mic off" : "Mic off")),
+                                    ? "Mic on"
+                                    : (hasAudioPermission ? "Mic off" : "Mic off")),
                                 style: TextStyle(
                                   color: isSpeaking
                                       ? Colors.green
                                       : (isAudioEnabled
-                                          ? Colors.blue
-                                          : (hasAudioPermission ? Colors.grey : Colors.red)),
+                                      ? Colors.blue
+                                      : (hasAudioPermission ? Colors.grey : Colors.red)),
                                 ),
                               ),
                               trailing: isLocal
                                   ? IconButton(
-                                      icon: Icon(
-                                        isAudioEnabled ? Icons.mic : Icons.mic_off,
-                                        color: isAudioEnabled ? Colors.green : Colors.red,
-                                      ),
-                                      onPressed: _toggleMicrophone,
-                                    )
+                                icon: Icon(
+                                  isAudioEnabled ? Icons.mic : Icons.mic_off,
+                                  color: isAudioEnabled ? Colors.green : Colors.red,
+                                ),
+                                onPressed: _toggleMicrophone,
+                              )
                                   : null,
                             );
                           },

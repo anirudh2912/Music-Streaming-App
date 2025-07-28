@@ -12,110 +12,115 @@ class JamScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF1A1134), // Dark purple background
-      body: Column(
-        children: [
-          // Top circle pattern
-          Container(
-            height: MediaQuery.of(context).size.height * 0.3,
-            child: _buildCirclePattern(),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF3A1100), // Top color
+              Color(0xFF000000), // Bottom color
+            ],
           ),
-
-          // Spacer
-          const Spacer(),
-
-          // Text content
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 30.0),
-            child: Column(
-              children: [
-                const Text(
-                  "Start a Jam",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 32,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 15),
-                const Text(
-                  "Listen songs together",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                  ),
-                ),
-                const SizedBox(height: 30),
-                Text(
-                  "Invite your friends and add song together in real time from anywhere they live.",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white60,
-                    fontSize: 14,
-                  ),
-                ),
-              ],
+        ),
+        child: Column(
+          children: [
+            // Top circle pattern
+            Container(
+              height: MediaQuery.of(context).size.height * 0.3,
+              child: _buildCirclePattern(),
             ),
-          ),
-
-          // Spacer
-          const Spacer(),
-
-          // Bottom button
-          Padding(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 80.0, vertical: 40.0),
-            child: ElevatedButton(
-              onPressed: () {
-                // Get current user
-                final user = FirebaseAuth.instance.currentUser;
-                if (user != null) {
-                  // Generate room name based on user's name
-                  final roomName = "${user.displayName ?? 'User'}'s Jam Room";
-
-                  // Create and join room automatically
-                  _createAndJoinRoom(context, roomName);
-                } else {
-                  // Fallback if not logged in
-                  Navigator.push(context,
-                      MaterialPageRoute(builder: (context) => JamRoomScreen()));
-                }
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFF38B8), // Bright pink
-                minimumSize: const Size(double.infinity, 55),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(30),
-                ),
-              ),
-              child: const Text(
-                "Got it!",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          ),
-
-          // Bottom blurred people silhouettes - represented as a dark container
-          Container(
-            height: 60,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: Colors.black.withOpacity(0.3),
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.transparent,
-                  const Color(0xFF1A1134),
+            // Spacer
+            const Spacer(),
+            // Text content
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 30.0),
+              child: Column(
+                children: [
+                  const Text(
+                    "Start a Jam",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 32,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 15),
+                  const Text(
+                    "Listen songs together",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                    ),
+                  ),
+                  const SizedBox(height: 30),
+                  const Text(
+                    "Invite your friends and add song together in real time from anywhere they live.",
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                    ),
+                  ),
                 ],
               ),
             ),
-          ),
-        ],
+            // Spacer
+            const Spacer(),
+            // Bottom button
+            Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 80.0, vertical: 40.0),
+              child: ElevatedButton(
+                onPressed: () {
+                  // Get current user
+                  final user = FirebaseAuth.instance.currentUser;
+                  if (user != null) {
+                    // Generate room name based on user's name
+                    final roomName = "${user.displayName ?? 'User'}'s Jam Room";
+
+                    // Create and join room automatically
+                    _createAndJoinRoom(context, roomName);
+                  } else {
+                    // Fallback if not logged in
+                    Navigator.push(context,
+                        MaterialPageRoute(builder: (context) => JamRoomScreen()));
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFEC8136), // Orange from Figma
+                  minimumSize: const Size(double.infinity, 55),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(30),
+                  ),
+                ),
+                child: const Text(
+                  "Got it!",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+            // Bottom blurred people silhouettes - represented as a dark container
+            Container(
+              height: 60,
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.transparent,
+                    Color(0xFF000000),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

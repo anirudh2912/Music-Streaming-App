@@ -113,7 +113,7 @@ class _PrivacyAndSocialPageState extends State<PrivacyAndSocialPage> {
                   onPressed: () {},
                   child: Text('Learn How'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.pinkAccent,
+                    backgroundColor: const Color(0xFFEC8136),
                     foregroundColor: Colors.white,
                     shape: StadiumBorder(),
                   ),
@@ -167,7 +167,7 @@ class _PrivacyAndSocialPageState extends State<PrivacyAndSocialPage> {
               value: value,
               onChanged: onChanged,
               activeColor: Colors.white,
-              activeTrackColor: Colors.pink,
+              activeTrackColor: const Color(0xFFEC8136),
             ),
           ),
         ],

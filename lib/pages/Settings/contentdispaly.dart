@@ -105,7 +105,7 @@ class _ContentDisplayScreenState extends State<ContentDisplayScreen> {
                       });
                     },
                     activeColor: Colors.white,
-                    activeTrackColor: Colors.pink,
+                    activeTrackColor: const Color(0xFFEC8136),
                   ),
                 ),
               ],
@@ -149,7 +149,7 @@ class _ContentDisplayScreenState extends State<ContentDisplayScreen> {
                       });
                     },
                     activeColor: Colors.white,
-                    activeTrackColor: Colors.pink,
+                    activeTrackColor: const Color(0xFFEC8136),
                   ),
                 ),
               ],
@@ -193,7 +193,7 @@ class _ContentDisplayScreenState extends State<ContentDisplayScreen> {
                       });
                     },
                     activeColor: Colors.white,
-                    activeTrackColor: Colors.pink,
+                    activeTrackColor: const Color(0xFFEC8136),
                   ),
                 ),
               ],

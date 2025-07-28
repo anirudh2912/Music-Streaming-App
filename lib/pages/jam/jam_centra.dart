@@ -32,7 +32,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
   Future<List<Map<String, dynamic>>> _fetchSongs() async {
     try {
       final querySnapshot =
-          await FirebaseFirestore.instance.collection('nfts').get();
+      await FirebaseFirestore.instance.collection('nfts').get();
       return querySnapshot.docs
           .map((doc) => doc.data() as Map<String, dynamic>)
           .toList();
@@ -147,7 +147,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
 
       // Create a room document in Firestore with audio information
       final roomRef =
-          await FirebaseFirestore.instance.collection('audio_rooms').add({
+      await FirebaseFirestore.instance.collection('audio_rooms').add({
         'name': _roomController.text.trim(),
         'hostName': user.displayName ?? 'Anonymous',
         'hostId': user.uid,
@@ -155,7 +155,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
         'viewerCount': 0,
         'createdAt': FieldValue.serverTimestamp(),
         'audioUrl':
-            'https://websonix.blob.core.windows.net/websonix/musicuploaded/undefined/songs/Millionaire.mp3',
+        'https://websonix.blob.core.windows.net/websonix/musicuploaded/undefined/songs/Millionaire.mp3',
         'audioStartTime': currentTime,
         'isPlaying': true,
         'currentPosition': 0,
@@ -173,7 +173,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
       call.connectOptions = stream_video.CallConnectOptions(
         camera: stream_video.TrackOption.disabled(),
         microphone:
-            stream_video.TrackOption.enabled(), // Enable microphone for host
+        stream_video.TrackOption.enabled(), // Enable microphone for host
       );
 
       // Setup permission handler for the host to automatically grant permissions
@@ -216,7 +216,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
               content:
-                  Text('Failed to create audio room: ${result.toString()}')),
+              Text('Failed to create audio room: ${result.toString()}')),
         );
       }
     } catch (e) {
@@ -306,7 +306,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
               content:
-                  Text('Failed to join audio room: ${joinResult.toString()}')),
+              Text('Failed to join audio room: ${joinResult.toString()}')),
         );
       }
     } catch (e) {
@@ -357,7 +357,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text("Audio Rooms")),
+      appBar: AppBar(title: const Text("Audio Rooms", style: TextStyle(color: Color(0xFFFFFFFF))), backgroundColor: Color(0xFF3A1100), iconTheme: IconThemeData(color: Color(0xFFFFFFFF))),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(16.0),
@@ -388,26 +388,30 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
               // Room creation UI
               const Text(
                 "Create a new audio room",
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFFFFFFFF)),
               ),
               const SizedBox(height: 16),
               TextField(
                 controller: _roomController,
                 decoration: const InputDecoration(
                   hintText: "Enter Music Room Name",
+                  hintStyle: TextStyle(color: Color(0xFFFFFFFF)),
                   border: OutlineInputBorder(),
                 ),
+                style: TextStyle(color: Color(0xFFFFFFFF)),
               ),
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: isCreatingRoom ? null : _createAudioRoom,
                 style: ElevatedButton.styleFrom(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+                  const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+                  backgroundColor: Color(0xFFEC8136),
+                  foregroundColor: Color(0xFFFFFFFF),
                 ),
                 child: isCreatingRoom
-                    ? const CircularProgressIndicator()
-                    : const Text("Create Music Room"),
+                    ? const CircularProgressIndicator(color: Color(0xFFFFFFFF))
+                    : const Text("Create Music Room", style: TextStyle(color: Color(0xFFFFFFFF))),
               ),
               const SizedBox(height: 16),
               ElevatedButton(
@@ -417,7 +421,11 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
                     _showSongSelection(songs);
                   }
                 },
-                child: Text("Select a New Song"),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Color(0xFFEC8136),
+                  foregroundColor: Color(0xFFFFFFFF),
+                ),
+                child: Text("Select a New Song", style: TextStyle(color: Color(0xFFFFFFFF))),
               ),
             ],
           ),
@@ -726,7 +734,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
         break;
 
       case 'controller_sync':
-        // Only process if you're not the controller
+      // Only process if you're not the controller
         if (!_hasRouletteControl) {
           // Apply audio state synchronization
           final isPlaying = eventData['isPlaying'] ?? false;
@@ -1220,7 +1228,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                 final callState = snapshot.data ?? widget.audioCall.state.value;
                 final participants = callState.callParticipants
                     .where((p) =>
-                        p.sessionId != callState.localParticipant?.sessionId)
+                p.sessionId != callState.localParticipant?.sessionId)
                     .toList();
 
                 return SingleChildScrollView(
@@ -1359,7 +1367,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
     }
 
     String imageUrl =
-        widget.isHost ? FirebaseAuth.instance.currentUser?.photoURL ?? '' : '';
+    widget.isHost ? FirebaseAuth.instance.currentUser?.photoURL ?? '' : '';
 
     return WillPopScope(
       onWillPop: () async {
@@ -1369,225 +1377,234 @@ class _AudioStreamViewState extends State<AudioStreamView> {
       child: Stack(
         children: [
           Scaffold(
-            backgroundColor: const Color(0xFF1A1134),
+            backgroundColor: Colors.transparent,
             body: SafeArea(
-              child: SingleChildScrollView(
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Top bar
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          // Profile avatar
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border:
-                                  Border.all(color: Colors.white24, width: 1),
-                              image: imageUrl.isNotEmpty
-                                  ? DecorationImage(
-                                      image: NetworkImage(imageUrl),
-                                      fit: BoxFit.cover,
-                                    )
+              child: Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF3A1100), Color(0xFF000000)],
+                  ),
+                ),
+                child: SingleChildScrollView(
+                  child: Padding(
+                    padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Top bar
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            // Profile avatar
+                            Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border:
+                                Border.all(color: Colors.white24, width: 1),
+                                image: imageUrl.isNotEmpty
+                                    ? DecorationImage(
+                                  image: NetworkImage(imageUrl),
+                                  fit: BoxFit.cover,
+                                )
+                                    : null,
+                              ),
+                              child: imageUrl.isEmpty
+                                  ? const Icon(Icons.person, color: Colors.white)
                                   : null,
                             ),
-                            child: imageUrl.isEmpty
-                                ? const Icon(Icons.person, color: Colors.white)
-                                : null,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              "${widget.roomName}'s Jam",
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 24,
-                                fontWeight: FontWeight.bold,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          IconButton(
-                            icon:
-                                const Icon(Icons.qr_code, color: Colors.white),
-                            onPressed: _shareRoomLink,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      // Invite and Close buttons
-                      Row(
-                        children: [
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFFF38B8),
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                            ),
-                            onPressed: _shareRoomLink,
-                            child: const Text('Invite'),
-                          ),
-                          const SizedBox(width: 12),
-                          OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              side: const BorderSide(color: Colors.white24),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                            ),
-                            onPressed: () async {
-                              final shouldLeave =
-                                  await _showLeaveConfirmationDialog();
-                              if (shouldLeave) Navigator.of(context).pop();
-                            },
-                            child: const Text('Close'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 24),
-                      // Toggles
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Row(
-                              children: [
-                                const Text(
-                                  "Let others change what's playing",
-                                  style: TextStyle(
-                                      color: Colors.white, fontSize: 14),
-                                ),
-                                const Spacer(),
-                                Switch(
-                                  value: _canOthersChangeSong,
-                                  onChanged: (val) {
-                                    setState(() => _canOthersChangeSong = val);
-                                  },
-                                  activeColor: const Color(0xFFFF38B8),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Row(
-                              children: [
-                                const Text(
-                                  "Let others change the volume",
-                                  style: TextStyle(
-                                      color: Colors.white, fontSize: 14),
-                                ),
-                                const Spacer(),
-                                Switch(
-                                  value: _canOthersChangeVolume,
-                                  onChanged: (val) {
-                                    setState(
-                                        () => _canOthersChangeVolume = val);
-                                  },
-                                  activeColor: const Color(0xFFFF38B8),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      // Add songs button and horizontal song list
-                      Row(
-                        children: [
-                          Container(
-                            width: 60,
-                            height: 60,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
-                              image: DecorationImage(
-                                image: AssetImage(
-                                    'lib/assets/antakshari_intro.png'),
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                            child: Center(
+                            const SizedBox(width: 12),
+                            Expanded(
                               child: Text(
-                                "6+ songs",
+                                "${widget.roomName}'s Jam",
                                 style: const TextStyle(
                                   color: Colors.white,
-                                  fontSize: 12,
+                                  fontSize: 24,
                                   fontWeight: FontWeight.bold,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            IconButton(
+                              icon:
+                              const Icon(Icons.qr_code, color: Colors.white),
+                              onPressed: _shareRoomLink,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        // Invite and Close buttons
+                        Row(
+                          children: [
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFFEC8136),
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                              ),
+                              onPressed: _shareRoomLink,
+                              child: const Text('Invite'),
+                            ),
+                            const SizedBox(width: 12),
+                            OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                side: const BorderSide(color: Colors.white24),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                              ),
+                              onPressed: () async {
+                                final shouldLeave =
+                                await _showLeaveConfirmationDialog();
+                                if (shouldLeave) Navigator.of(context).pop();
+                              },
+                              child: const Text('Close'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 24),
+                        // Toggles
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  const Text(
+                                    "Let others change what's playing",
+                                    style: TextStyle(
+                                        color: Colors.white, fontSize: 14),
+                                  ),
+                                  const Spacer(),
+                                  Switch(
+                                    value: _canOthersChangeSong,
+                                    onChanged: (val) {
+                                      setState(() => _canOthersChangeSong = val);
+                                    },
+                                    activeColor: const Color(0xFFEC8136),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  const Text(
+                                    "Let others change the volume",
+                                    style: TextStyle(
+                                        color: Colors.white, fontSize: 14),
+                                  ),
+                                  const Spacer(),
+                                  Switch(
+                                    value: _canOthersChangeVolume,
+                                    onChanged: (val) {
+                                      setState(
+                                              () => _canOthersChangeVolume = val);
+                                    },
+                                    activeColor: const Color(0xFFEC8136),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        // Add songs button and horizontal song list
+                        Row(
+                          children: [
+                            Container(
+                              width: 60,
+                              height: 60,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                image: DecorationImage(
+                                  image: AssetImage(
+                                      'lib/assets/antakshari_intro.png'),
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  "6+ songs",
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 16),
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFFF38B8),
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(20),
+                            const SizedBox(width: 16),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFFEC8136),
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
                               ),
+                              onPressed: _showAddSongsModal,
+                              child: const Text('Add songs'),
                             ),
-                            onPressed: _showAddSongsModal,
-                            child: const Text('Add songs'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 24),
-                      // Now Playing section
-                      const Text(
-                        'Now Playing',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      _buildNowPlayingList(),
-                      const SizedBox(height: 24),
-                      // Next on queue section
-                      const Text(
-                        'Next on queue',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      _buildNextOnQueueList(),
-                      const SizedBox(height: 24),
-                      // Song progress slider and controls
-                      _buildSongSliderAndControls(),
-                      const SizedBox(height: 24),
-                      // Roulette and mic buttons
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.casino, color: Colors.white),
-                            onPressed: _startRoulette,
+                        const SizedBox(height: 24),
+                        // Now Playing section
+                        const Text(
+                          'Now Playing',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
                           ),
-                          IconButton(
-                            icon: Icon(
-                              _isMicEnabled ? Icons.mic : Icons.mic_off,
-                              color: Colors.white,
+                        ),
+                        const SizedBox(height: 12),
+                        _buildNowPlayingList(),
+                        const SizedBox(height: 24),
+                        // Next on queue section
+                        const Text(
+                          'Next on queue',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _buildNextOnQueueList(),
+                        const SizedBox(height: 24),
+                        // Song progress slider and controls
+                        _buildSongSliderAndControls(),
+                        const SizedBox(height: 24),
+                        // Roulette and mic buttons
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.casino, color: Colors.white),
+                              onPressed: _startRoulette,
                             ),
-                            onPressed: _toggleMic,
-                          ),
-                        ],
-                      ),
-                    ],
+                            IconButton(
+                              icon: Icon(
+                                _isMicEnabled ? Icons.mic : Icons.mic_off,
+                                color: Colors.white,
+                              ),
+                              onPressed: _toggleMic,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1685,7 +1702,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
         participant.userId == FirebaseAuth.instance.currentUser?.uid;
     final isSpeaking = participant.isDominantSpeaker ?? false;
     final hasAudio =
-        participant.publishedTracks.keys.contains(stream_video.TrackType.audio);
+    participant.publishedTracks.keys.contains(stream_video.TrackType.audio);
 
     // Make sure controller is properly detected for all participants
     final isController = participant.userId == _currentControllerId;
@@ -1727,7 +1744,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                         // Try to get profile image from Firestore
                         if (snapshot.hasData && snapshot.data!.exists) {
                           final userData =
-                              snapshot.data!.data() as Map<String, dynamic>?;
+                          snapshot.data!.data() as Map<String, dynamic>?;
                           final imageUrl = userData?['profileImage'];
 
                           if (imageUrl != null && imageUrl.isNotEmpty) {
@@ -1874,7 +1891,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
               content:
-                  Text('Room link copied to clipboard and ready to share')),
+              Text('Room link copied to clipboard and ready to share')),
         );
       });
     });
@@ -1992,7 +2009,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
       'timestamp': DateTime.now().millisecondsSinceEpoch,
       'controllerId': FirebaseAuth.instance.currentUser?.uid,
       'controllerName':
-          FirebaseAuth.instance.currentUser?.displayName ?? 'Anonymous',
+      FirebaseAuth.instance.currentUser?.displayName ?? 'Anonymous',
     });
 
     // Update local state
@@ -2034,7 +2051,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
         ),
         title: const Text('Song Name', style: TextStyle(color: Colors.white)),
         subtitle:
-            const Text('Artist Name', style: TextStyle(color: Colors.white70)),
+        const Text('Artist Name', style: TextStyle(color: Colors.white70)),
       ),
     );
   }
@@ -2046,7 +2063,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
         Card(
           color: Colors.black45,
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           child: ListTile(
             leading: Container(
               width: 48,
@@ -2060,7 +2077,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
               ),
             ),
             title:
-                const Text('Song Name', style: TextStyle(color: Colors.white)),
+            const Text('Song Name', style: TextStyle(color: Colors.white)),
             subtitle: const Text('Artist Name',
                 style: TextStyle(color: Colors.white70)),
             trailing: CircleAvatar(
@@ -2072,7 +2089,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
         Card(
           color: Colors.black45,
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           child: ListTile(
             leading: Container(
               width: 48,
@@ -2086,7 +2103,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
               ),
             ),
             title:
-                const Text('Song Name', style: TextStyle(color: Colors.white)),
+            const Text('Song Name', style: TextStyle(color: Colors.white)),
             subtitle: const Text('Artist Name',
                 style: TextStyle(color: Colors.white70)),
             trailing: CircleAvatar(
@@ -2115,17 +2132,17 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                     : 1.0,
                 onChanged: _hasRouletteControl
                     ? (value) {
-                        setState(() {
-                          _currentPosition = Duration(seconds: value.toInt());
-                        });
-                      }
+                  setState(() {
+                    _currentPosition = Duration(seconds: value.toInt());
+                  });
+                }
                     : null,
                 onChangeEnd: _hasRouletteControl
                     ? (value) {
-                        _seekTo(Duration(seconds: value.toInt()));
-                      }
+                  _seekTo(Duration(seconds: value.toInt()));
+                }
                     : null,
-                activeColor: const Color(0xFFFF38B8),
+                activeColor: const Color(0xFFEC8136),
                 inactiveColor: Colors.white24,
               ),
             ),
@@ -2182,7 +2199,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
     if (url == null || url.isEmpty) return null;
     try {
       return nftProvider.nfts.firstWhere(
-        (nft) => nft['musicFileUrl'] == url,
+            (nft) => nft['musicFileUrl'] == url,
       );
     } catch (e) {
       return null;
@@ -2223,9 +2240,9 @@ class _AudioStreamViewState extends State<AudioStreamView> {
             borderRadius: BorderRadius.circular(8),
             child: imageUrl.isNotEmpty
                 ? Image.network(imageUrl,
-                    width: 48, height: 48, fit: BoxFit.cover)
+                width: 48, height: 48, fit: BoxFit.cover)
                 : Image.asset('lib/assets/chaleya.png',
-                    width: 48, height: 48, fit: BoxFit.cover),
+                width: 48, height: 48, fit: BoxFit.cover),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -2238,7 +2255,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                         color: Colors.white, fontWeight: FontWeight.bold)),
                 Text(artist,
                     style:
-                        const TextStyle(color: Colors.white70, fontSize: 12)),
+                    const TextStyle(color: Colors.white70, fontSize: 12)),
                 Row(
                   children: [
                     Text(_formatTime(_currentPosition),
@@ -2252,7 +2269,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                             ? _totalDuration.inSeconds.toDouble()
                             : 1.0,
                         onChanged: null, // Not interactive in mini bar
-                        activeColor: const Color(0xFFFF38B8),
+                        activeColor: const Color(0xFFEC8136),
                         inactiveColor: Colors.white24,
                       ),
                     ),
@@ -2303,9 +2320,9 @@ class _AudioStreamViewState extends State<AudioStreamView> {
             borderRadius: BorderRadius.circular(16),
             child: imageUrl.isNotEmpty
                 ? Image.network(imageUrl,
-                    width: 240, height: 240, fit: BoxFit.cover)
+                width: 240, height: 240, fit: BoxFit.cover)
                 : Image.asset('lib/assets/chaleya.png',
-                    width: 240, height: 240, fit: BoxFit.cover),
+                width: 240, height: 240, fit: BoxFit.cover),
           ),
           const SizedBox(height: 24),
           Text(title,
@@ -2323,7 +2340,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
               children: [
                 Text(_formatTime(_currentPosition),
                     style:
-                        const TextStyle(color: Colors.white70, fontSize: 12)),
+                    const TextStyle(color: Colors.white70, fontSize: 12)),
                 Expanded(
                   child: Slider(
                     value: _currentPosition.inSeconds.toDouble(),
@@ -2333,24 +2350,24 @@ class _AudioStreamViewState extends State<AudioStreamView> {
                         : 1.0,
                     onChanged: _hasRouletteControl
                         ? (value) {
-                            setState(() {
-                              _currentPosition =
-                                  Duration(seconds: value.toInt());
-                            });
-                          }
+                      setState(() {
+                        _currentPosition =
+                            Duration(seconds: value.toInt());
+                      });
+                    }
                         : null,
                     onChangeEnd: _hasRouletteControl
                         ? (value) {
-                            _seekTo(Duration(seconds: value.toInt()));
-                          }
+                      _seekTo(Duration(seconds: value.toInt()));
+                    }
                         : null,
-                    activeColor: const Color(0xFFFF38B8),
+                    activeColor: const Color(0xFFEC8136),
                     inactiveColor: Colors.white24,
                   ),
                 ),
                 Text(_formatTime(_totalDuration),
                     style:
-                        const TextStyle(color: Colors.white70, fontSize: 12)),
+                    const TextStyle(color: Colors.white70, fontSize: 12)),
               ],
             ),
           ),
@@ -2374,7 +2391,7 @@ class _AudioStreamViewState extends State<AudioStreamView> {
               ),
               IconButton(
                 icon:
-                    const Icon(Icons.skip_next, color: Colors.white, size: 32),
+                const Icon(Icons.skip_next, color: Colors.white, size: 32),
                 onPressed: _hasRouletteControl ? _playNextSong : null,
               ),
             ],
@@ -2417,22 +2434,22 @@ class _AudioStreamViewState extends State<AudioStreamView> {
 
   Future<bool> _showLeaveConfirmationDialog() async {
     return await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Leave Jam?'),
-            content: const Text('Are you sure you want to leave the Jam?'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('Cancel'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('Yes, Leave'),
-              ),
-            ],
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Leave Jam?'),
+        content: const Text('Are you sure you want to leave the Jam?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
           ),
-        ) ??
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Yes, Leave'),
+          ),
+        ],
+      ),
+    ) ??
         false;
   }
 }

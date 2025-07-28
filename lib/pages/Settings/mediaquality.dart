@@ -158,7 +158,7 @@ class _MediaQualityScreenState extends State<MediaQualityScreen> {
                       });
                     },
                     activeColor: Colors.white,
-                    activeTrackColor: Colors.pink,
+                    activeTrackColor: const Color(0xFFEC8136),
                   ),
                 ),
               ],
@@ -328,7 +328,7 @@ class QualityRadioGroup extends StatelessWidget {
                       value: option,
                       groupValue: currentValue,
                       onChanged: (value) => onChanged(value!),
-                      activeColor: Colors.pink,
+                      activeColor: const Color(0xFFEC8136),
                     ),
                     
                   ],

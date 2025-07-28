@@ -227,7 +227,7 @@ class SettingsSwitchTile extends StatelessWidget {
               value: value,
               onChanged: onChanged,
               activeColor: Colors.white,
-              activeTrackColor: Colors.pink,
+              activeTrackColor: const Color(0xFFEC8136),
             ),
           ),
         ],

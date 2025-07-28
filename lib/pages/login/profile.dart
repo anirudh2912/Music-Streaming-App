@@ -6,13 +6,13 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 class ProfileScreen extends StatefulWidget {
   final String email;
   final String profileImage;
-  final String userId;
+  final String userId; // Add userId parameter
 
   const ProfileScreen({
     super.key,
     required this.email,
     required this.profileImage,
-    required this.userId,
+    required this.userId, // Add userId parameter
   });
 
   @override
@@ -45,10 +45,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // Helper method to calculate age range from date of birth
   String _calculateAgeRange(DateTime birthDate) {
     final now = DateTime.now();
-    final age = now.year - birthDate.year - 
-        ((now.month < birthDate.month || 
+    final age = now.year - birthDate.year -
+        ((now.month < birthDate.month ||
          (now.month == birthDate.month && now.day < birthDate.day)) ? 1 : 0);
-    
+
     if (age < 13) return 'Under 13';
     if (age <= 17) return '13-17';
     if (age <= 24) return '18-24';
@@ -62,8 +62,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // Check if user has completed profile setup
   bool _isProfileComplete(Map<String, dynamic> user) {
     // Profile is complete if user has username, gender, and ageRange
-    return user['username'] != null && 
-           user['gender'] != null && 
+    return user['username'] != null &&
+           user['gender'] != null &&
            user['ageRange'] != null;
   }
 
@@ -118,15 +118,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
           'updatedAt': DateTime.now().toIso8601String(),
         }
       };
-      
+
       print('[DEBUG] Updating user profile with data: $updateData');
-      
+
       await cosmos.updateOne('users', widget.userId, updateData, extraHeaders: {
         'x-ms-documentdb-partitionkey': '["${widget.userId}"]'
       });
 
       print('[DEBUG] Profile save successful.');
-      
+
       // After saving, go to next page
       Navigator.pushReplacement(
         context,
@@ -139,7 +139,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
     } catch (e) {
       print('[DEBUG] Profile save failed: $e');
-      
+
       // Additional debugging - let's see what the current document looks like
       try {
         final cosmos = CosmosRestService();
@@ -147,9 +147,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           'x-ms-documentdb-partitionkey': '["${widget.userId}"]'
         });
         print('[DEBUG] Current document after error: $currentDoc');
-        
+
         // Check if the fields were actually updated despite the error
-        if (currentDoc != null && 
+        if (currentDoc != null &&
             currentDoc['username'] == username &&
             currentDoc['gender'] == selectedGender &&
             currentDoc['ageRange'] == selectedAgeRange) {
@@ -168,7 +168,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       } catch (debugError) {
         print('[DEBUG] Debug check failed: $debugError');
       }
-      
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("Profile save failed: $e")),
       );
@@ -195,29 +195,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       // Let CosmosRestService handle URL normalization
       final cosmos = CosmosRestService();
-      
+
       print('[DEBUG] Fetching user profile for id: \'${widget.userId}\'');
-      
+
       // Try to get the user by ID
       final user = await cosmos.findOne('users', widget.userId, extraHeaders: {
         'x-ms-documentdb-partitionkey': '["${widget.userId}"]'
       });
-      
+
       print('[DEBUG] Fetched user data: ${user.toString()}');
-      
+
       if (user != null && !user.containsKey('code')) {
         // User exists in database, check if profile is complete
         final profileComplete = _isProfileComplete(user);
-        
+
         setState(() {
           hasCompletedProfile = profileComplete;
-          
+
           if (profileComplete) {
             // Profile is complete, pre-populate form for editing
             username = user['username'] ?? user['name'] ?? '';
             usernameController.text = username ?? '';
             selectedGender = user['gender'];
-            
+
             // Handle age range
             if (user['ageRange'] != null) {
               selectedAgeRange = user['ageRange'];
@@ -242,10 +242,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             selectedGender = null;
             selectedAgeRange = null;
           }
-          
+
           isLoading = false;
         });
-        
+
         print('[DEBUG] Profile complete: $profileComplete');
         print('[DEBUG] Username: $username');
         print('[DEBUG] Gender: $selectedGender');
@@ -291,8 +291,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     return Scaffold(
-      backgroundColor: Color(0xFF1E102A),
-      body: SingleChildScrollView(
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF3A1100),
+              Color(0xFF000000),
+            ],
+          ),
+        ),
+        child: SingleChildScrollView(
         child: Padding(
           padding: EdgeInsets.all(16),
           child: Column(
@@ -312,7 +322,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       fontSize: 26.49,
                       color: Colors.white)),
               SizedBox(height: 25),
-              
+
               // Show current status
               Container(
                 padding: EdgeInsets.all(12),
@@ -333,7 +343,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        hasCompletedProfile 
+                        hasCompletedProfile
                           ? 'Profile completed. You can update your details below.'
                           : 'Please complete your profile to continue.',
                         style: TextStyle(
@@ -345,7 +355,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ],
                 ),
               ),
-              
+
               Text(
                 'Username',
                 style: TextStyle(
@@ -452,6 +462,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       },
                     ),
                   ),
+
+                  // Female Radio Button
                   Expanded(
                     child: RadioListTile<String>(
                       activeColor: Color(0xFFE817BB),
@@ -482,7 +494,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
                           padding: EdgeInsets.all(10),
-                          backgroundColor: Colors.white),
+                          backgroundColor: Color(0xFFEC8136)),
                       onPressed: _saveProfile,
                       child: Text(
                         hasCompletedProfile ? 'Update' : 'Complete',
@@ -495,6 +507,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               )
             ],
           ),
+        ),
         ),
       ),
     );

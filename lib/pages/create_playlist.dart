@@ -95,7 +95,9 @@ class _CreatePlaylistState extends State<CreatePlaylist> {
           Container(
             decoration: BoxDecoration(
                 gradient: LinearGradient(
-                    colors: [Color(0xff36215A), Color(0xff7447C0)])),
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF3A1100), Color(0xFF000000)])),
             child: Padding(
               padding: const EdgeInsets.all(24.0),
               child: Center(
@@ -168,7 +170,7 @@ class _CreatePlaylistState extends State<CreatePlaylist> {
                         ),
                         ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.pink,
+                            backgroundColor: Color(0xFFEC8136),
                           ),
                           onPressed: _isLoading
                               ? null

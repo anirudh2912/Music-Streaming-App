@@ -176,12 +176,19 @@ class _BlendScreenState extends State<BlendScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
         title: Text("Create a Blend"),
         centerTitle: true,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF3A1100), Color(0xFF000000)],
+          ),
+        ),
         child: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -245,7 +252,7 @@ class _BlendScreenState extends State<BlendScreen> {
                   Icon(
                     Icons.play_arrow,
                     size: 30,
-                    color: Colors.pink[300],
+                    color: Color(0xFFEC8136),
                   ),
                   SizedBox(
                       width: 8), // Add some spacing between the icon and text
@@ -263,7 +270,7 @@ class _BlendScreenState extends State<BlendScreen> {
                   Icon(
                     Icons.play_arrow,
                     size: 30,
-                    color: Colors.pink[300],
+                    color: Color(0xFFEC8136),
                   ),
                   SizedBox(
                       width: 8), // Add some spacing between the icon and text
@@ -284,7 +291,7 @@ class _BlendScreenState extends State<BlendScreen> {
                 child: Container(
                   padding: EdgeInsets.symmetric(horizontal: 30, vertical: 10),
                   decoration: BoxDecoration(
-                    color: Colors.pink[300],
+                    color: Color(0xFFEC8136),
                     borderRadius: BorderRadius.circular(25),
                   ),
                   child: Text(

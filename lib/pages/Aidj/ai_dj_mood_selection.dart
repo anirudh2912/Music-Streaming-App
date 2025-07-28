@@ -39,7 +39,12 @@ class _MoodSelectionScreenState extends State<MoodSelectionScreen> {
         child: Container(
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [Color(0xff36215A), Color(0xff7447C0)],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xFF3A1100), // Top color
+                Color(0xFF000000), // Bottom color
+              ],
             ),
           ),
           child: Padding(
@@ -116,33 +121,33 @@ class _MoodSelectionScreenState extends State<MoodSelectionScreen> {
                       SizedBox(height: 8),
                       ...sleepTimeOptions
                           .map((time) => GestureDetector(
-                                onTap: () {
-                                  setState(() {
-                                    selectedSleepTime = time;
-                                  });
-                                },
-                                child: Container(
-                                  width: double.infinity,
-                                  padding: EdgeInsets.symmetric(vertical: 12),
-                                  decoration: BoxDecoration(
-                                    border: Border(
-                                      bottom: BorderSide(
-                                        color: Colors.white24,
-                                        width: 0.5,
-                                      ),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    time,
-                                    style: TextStyle(
-                                      color: selectedSleepTime == time
-                                          ? Colors.pinkAccent
-                                          : Colors.white,
-                                      fontSize: 16,
-                                    ),
-                                  ),
-                                ),
-                              ))
+                        onTap: () {
+                          setState(() {
+                            selectedSleepTime = time;
+                          });
+                        },
+                        child: Container(
+                          width: double.infinity,
+                          padding: EdgeInsets.symmetric(vertical: 12),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
+                                color: Colors.white24,
+                                width: 0.5,
+                              ),
+                            ),
+                          ),
+                          child: Text(
+                            time,
+                            style: TextStyle(
+                              color: selectedSleepTime == time
+                                  ? Colors.pinkAccent
+                                  : Colors.white,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ),
+                      ))
                           .toList(),
                     ],
                   ),
@@ -152,19 +157,19 @@ class _MoodSelectionScreenState extends State<MoodSelectionScreen> {
                   child: ElevatedButton(
                     onPressed: selectedMood != null && selectedSleepTime != null
                         ? () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => AIDJScreen(
-                                  initialMood: selectedMood!,
-                                  sleepTime: selectedSleepTime!,
-                                ),
-                              ),
-                            );
-                          }
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => AIDJScreen(
+                            initialMood: selectedMood!,
+                            sleepTime: selectedSleepTime!,
+                          ),
+                        ),
+                      );
+                    }
                         : null,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.pinkAccent,
+                      backgroundColor: Color(0xFFEC8136), // Figma orange
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(30),
                       ),
@@ -172,7 +177,7 @@ class _MoodSelectionScreenState extends State<MoodSelectionScreen> {
                       minimumSize: Size(double.infinity, 50),
                     ),
                     child: Text(
-                      'Got It',
+                      'Create a DJ',
                       style: TextStyle(fontSize: 18, color: Colors.white),
                     ),
                   ),

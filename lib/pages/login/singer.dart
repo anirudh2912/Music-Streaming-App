@@ -38,9 +38,9 @@ class _SingerPageState extends State<SingerPage> {
     try {
       final cosmos = CosmosRestService();
       final documentId = widget.userId;
-      
+
       print('[PREFERENCES] Fetching preferences for id: $documentId');
-      
+
       final prefsDoc = await cosmos.findOne(
         'preferences',
         documentId,
@@ -48,12 +48,12 @@ class _SingerPageState extends State<SingerPage> {
           'x-ms-documentdb-partitionkey': '["$documentId"]'
         },
       );
-      
+
       print('[PREFERENCES] Fetch result: $prefsDoc');
-      
+
       // Document exists if we get a valid response without error codes
-      if (prefsDoc != null && 
-          !prefsDoc.containsKey('code') && 
+      if (prefsDoc != null &&
+          !prefsDoc.containsKey('code') &&
           !prefsDoc.containsKey('message') &&
           prefsDoc.containsKey('id')) {
         prefExists = true;
@@ -173,8 +173,18 @@ class _SingerPageState extends State<SingerPage> {
     }
 
     return Scaffold(
-      backgroundColor: Color(0xFF1E102A),
-      body: SingleChildScrollView(
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF3A1100),
+              Color(0xFF000000),
+            ],
+          ),
+        ),
+        child: SingleChildScrollView(
         child: Padding(
           padding: EdgeInsets.all(16),
           child: Column(
@@ -263,29 +273,29 @@ class _SingerPageState extends State<SingerPage> {
                 },
               ),
               SizedBox(height: 20),
-              Center(
-                child: ElevatedButton(
-                  onPressed: selectedArtists.length >= 5 ? _saveSelectedArtists : null,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: selectedArtists.length >= 5 
-                        ? Color(0xFFE817BB) 
-                        : Colors.grey,
-                    padding: EdgeInsets.symmetric(horizontal: 40, vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(30),
-                    ),
-                  ),
-                  child: Text(
-                    selectedArtists.length >= 5 
-                        ? (prefExists ? "Update Preferences" : "Save Preferences")
-                        : "Select ${5 - selectedArtists.length} more",
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
+              selectedArtists.length >= 5
+                  ? Center(
+                      child: ElevatedButton(
+                        onPressed: _saveSelectedArtists,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Color(0xFFEC8136),
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 40, vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(30),
+                          ),
+                        ),
+                        child: Text(
+                          "Continue",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    )
+                  : SizedBox(),
             ],
           ),
         ),

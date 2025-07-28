@@ -27,7 +27,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
   final currentUser = FirebaseAuth.instance.currentUser;
   bool _isNavigated = false;
   final CosmosRestService _cosmosService = CosmosRestService();
-  
+
   // Polling related variables
   Timer? _pollingTimer;
   Map<String, dynamic>? _currentRoomData;
@@ -48,10 +48,10 @@ class _WaitingScreenState extends State<WaitingScreen> {
   // Start polling every 2 seconds to check for approval
   void _startPolling() {
     print('[WAITING][DEBUG] Starting polling for room ${widget.roomId}');
-    
+
     // Fetch immediately
     _fetchAndCheckApproval();
-    
+
     // Then poll every 2 seconds
     _pollingTimer = Timer.periodic(Duration(seconds: 2), (timer) {
       if (!_isNavigated) {
@@ -66,13 +66,13 @@ class _WaitingScreenState extends State<WaitingScreen> {
   Future<void> _fetchAndCheckApproval() async {
     try {
       final roomData = await _fetchRoomData();
-      
+
       if (roomData != null) {
         setState(() {
           _currentRoomData = roomData;
           _isLoading = false;
         });
-        
+
         _checkApprovalStatus(roomData);
       }
     } catch (e) {
@@ -85,22 +85,22 @@ class _WaitingScreenState extends State<WaitingScreen> {
 
   void _checkApprovalStatus(Map<String, dynamic> roomData) {
     if (_isNavigated || currentUser == null) return;
-    
+
     final List<dynamic> joinedParticipants = roomData['joinedParticipants'] as List<dynamic>? ?? [];
-    
+
     // Check if the current user is approved
     bool isApproved = joinedParticipants.any((participant) {
       return (participant is Map<String, dynamic> && participant['uid'] == currentUser!.uid) ||
-             (participant is String && participant == currentUser!.uid);
+          (participant is String && participant == currentUser!.uid);
     });
 
     print('[WAITING][DEBUG] User approval status: $isApproved');
-    
+
     if (isApproved && !_isNavigated) {
       print('[WAITING][DEBUG] User approved! Navigating to voice chat...');
       _isNavigated = true;
       _pollingTimer?.cancel();
-      
+
       _joinVoiceChat(joinedParticipants);
     }
   }
@@ -122,13 +122,13 @@ class _WaitingScreenState extends State<WaitingScreen> {
       );
 
       print('[WAITING][DEBUG] Joining Stream call...');
-      
+
       // Join the call and navigate to VoiceChatView
       final result = await call.join();
-      
+
       if (result.isSuccess) {
         print('[WAITING][DEBUG] Successfully joined Stream call');
-        
+
         // Convert joined participants to proper format
         List<Map<String, dynamic>> participants = [];
         try {
@@ -139,7 +139,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
         } catch (e) {
           print('[WAITING][ERROR] Error parsing participants: $e');
         }
-        
+
         // Navigate to voice chat
         if (mounted) {
           Navigator.pushReplacement(
@@ -181,10 +181,10 @@ class _WaitingScreenState extends State<WaitingScreen> {
   Future<Map<String, dynamic>?> _fetchRoomData() async {
     try {
       print('[WAITING][DEBUG] Fetching room data for: ${widget.roomId}');
-      
+
       // Use findOne instead of find with query
       final doc = await _cosmosService.findOne('voice_chat_rooms', widget.roomId);
-      
+
       if (doc != null) {
         print('[WAITING][DEBUG] Room data fetched successfully');
         return doc;
@@ -201,15 +201,15 @@ class _WaitingScreenState extends State<WaitingScreen> {
   /// Called when the user taps the cancel button.
   void _cancelJoinRequest() async {
     if (currentUser == null) return;
-    
+
     try {
       print('[WAITING][DEBUG] Cancelling join request');
-      
+
       // Add partition key header for the update
       final headers = <String, String>{
         'x-ms-documentdb-partitionkey': '["${widget.roomId}"]'
       };
-      
+
       await _cosmosService.updateOne(
         'voice_chat_rooms',
         widget.roomId,
@@ -224,7 +224,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
         },
         extraHeaders: headers,
       );
-      
+
       if (mounted) {
         Navigator.of(context).pop();
       }
@@ -255,10 +255,10 @@ class _WaitingScreenState extends State<WaitingScreen> {
       ),
       body: _isLoading
           ? const Center(
-              child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(Colors.deepPurple),
-              ),
-            )
+        child: CircularProgressIndicator(
+          valueColor: AlwaysStoppedAnimation<Color>(Colors.deepPurple),
+        ),
+      )
           : _buildWaitingContent(),
     );
   }
@@ -291,7 +291,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
     // Check if current user is in waiting list
     bool isInWaitingList = waitingParticipants.any((participant) {
       return (participant is Map<String, dynamic> && participant['uid'] == currentUser!.uid) ||
-             (participant is String && participant == currentUser!.uid);
+          (participant is String && participant == currentUser!.uid);
     });
 
     return Center(
@@ -301,8 +301,8 @@ class _WaitingScreenState extends State<WaitingScreen> {
           const Icon(Icons.hourglass_empty, color: Colors.white54, size: 80),
           const SizedBox(height: 20),
           Text(
-            isInWaitingList 
-                ? "Waiting for host approval..." 
+            isInWaitingList
+                ? "Waiting for host approval..."
                 : "Checking your status...",
             style: TextStyle(color: Colors.white, fontSize: 20),
             textAlign: TextAlign.center,
@@ -314,7 +314,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 20),
-          
+
           // Show waiting participants info
           if (waitingParticipants.isNotEmpty) ...[
             const Text(
@@ -336,16 +336,16 @@ class _WaitingScreenState extends State<WaitingScreen> {
                 itemBuilder: (context, index) {
                   final participant = waitingParticipants[index];
                   String name = 'Unknown';
-                  
+
                   if (participant is Map<String, dynamic>) {
                     name = participant['name'] ?? 'Unknown';
                   }
-                  
+
                   bool isCurrentUser = false;
                   if (participant is Map<String, dynamic>) {
                     isCurrentUser = participant['uid'] == currentUser!.uid;
                   }
-                  
+
                   return ListTile(
                     leading: CircleAvatar(
                       backgroundColor: isCurrentUser ? Colors.deepPurple : Colors.grey,
@@ -366,7 +366,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
               ),
             ),
           ],
-          
+
           // Show joined participants info
           if (joinedParticipants.isNotEmpty) ...[
             const SizedBox(height: 20),
@@ -383,11 +383,11 @@ class _WaitingScreenState extends State<WaitingScreen> {
                 itemBuilder: (context, index) {
                   final participant = joinedParticipants[index];
                   String name = 'Unknown';
-                  
+
                   if (participant is Map<String, dynamic>) {
                     name = participant['name'] ?? 'Unknown';
                   }
-                  
+
                   return ListTile(
                     leading: CircleAvatar(
                       backgroundColor: Colors.green,

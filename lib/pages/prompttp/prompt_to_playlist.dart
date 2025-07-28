@@ -276,9 +276,27 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
 
     return Scaffold(
       resizeToAvoidBottomInset: _resizeToAvoidBottomInset,
-      backgroundColor: Color.fromARGB(255, 28, 15, 50),
-      appBar: AppBar(backgroundColor: Color.fromARGB(255, 28, 15, 50)),
-      body: Column(
+      appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0),
+      extendBodyBehindAppBar: true,
+      body: Stack(
+        children: [
+          // Gradient background fills the screen
+          Positioned.fill(
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xFF3A1100), // Top color
+                    Color(0xFF000000), // Bottom color
+                  ],
+                ),
+              ),
+            ),
+          ),
+          // Main content above the gradient
+          Column(
         children: [
           // Main content area
           Expanded(
@@ -295,6 +313,8 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
           if (_loading)
             const CircularProgressIndicator(), // Show loading indicator
           _buildTextComposer(screenWidth),
+            ],
+          ),
         ],
       ),
     );
@@ -425,7 +445,7 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
               height: screenWidth * 0.1,
               width: screenWidth * 0.35,
               decoration: BoxDecoration(
-                color: const Color.fromARGB(255, 246, 42, 147),
+                color: Colors.white24, // Match DJ message bubble
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Center(
@@ -449,7 +469,7 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
               message.isUser ? Alignment.centerRight : Alignment.centerLeft,
           child: Container(
             decoration: BoxDecoration(
-              color: message.isUser ? Colors.blue : Colors.grey[300],
+              color: message.isUser ? Color(0xFFEC8136) : Colors.white24,
               borderRadius: BorderRadius.circular(20),
             ),
             padding: EdgeInsets.symmetric(
@@ -460,7 +480,7 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
             child: Text(
               message.text,
               style: TextStyle(
-                color: message.isUser ? Colors.white : Colors.black,
+                color: Colors.white,
                 fontSize: screenWidth * 0.04,
               ),
             ),
@@ -486,7 +506,7 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
           ),
           suffixIcon: GestureDetector(
             onTap: () => _handleSubmitted(_textController.text),
-            child: Icon(Icons.arrow_upward, color: Colors.grey),
+            child: Icon(Icons.arrow_upward, color: Color(0xFFEC8136)), // Updated to Figma orange
           ),
         ),
         onSubmitted: _handleSubmitted,

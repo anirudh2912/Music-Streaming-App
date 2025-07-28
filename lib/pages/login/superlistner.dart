@@ -6,12 +6,18 @@ class SuperListenerPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Color.fromRGBO(219, 22, 178, 1),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        leading: Image.asset("lib/assets/logo.png"),
-      ),
-      body: Center(
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF3A1100),
+              Color(0xFF000000),
+            ],
+          ),
+        ),
+        child: Center(
         child: Column(
           children: [
             Text(
@@ -19,7 +25,7 @@ class SuperListenerPage extends StatelessWidget {
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
-                color: Colors.black,
+                color: Colors.white,
               ),
             ),
             SizedBox(height: 20),
@@ -37,14 +43,14 @@ class SuperListenerPage extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w600,
-                  color: Colors.black,
+                  color: Colors.white,
                 ),
               ),
             ),
             SizedBox(height: 30),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: Color.fromRGBO(83, 51, 138, 1),
+                backgroundColor: Color(0xFFEC8136),
                 padding: EdgeInsets.symmetric(horizontal: 40, vertical: 20),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(30),
@@ -65,6 +71,7 @@ class SuperListenerPage extends StatelessWidget {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

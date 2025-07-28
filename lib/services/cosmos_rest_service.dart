@@ -10,14 +10,51 @@ class CosmosRestService {
   final String baseUrl;
 
   CosmosRestService({String? masterKey, String? baseUrl})
-      : masterKey = masterKey ?? dotenv.env['COSMOSDB_PRIMARY_KEY']!,
-        baseUrl = _normalizeBaseUrl(baseUrl ?? dotenv.env['COSMOSDB_BASE_URL']!)
+      : masterKey = masterKey ?? _getMasterKey(),
+        baseUrl = _normalizeBaseUrl(baseUrl ?? _getBaseUrl())
             .replaceFirst(RegExp(r'/+$'), '');
 
   static String _normalizeBaseUrl(String url) {
     if (url.startsWith('http')) return url;
     // If it's just the account name, convert to full URL
     return 'https://$url.documents.azure.com:443';
+  }
+
+  static String _getMasterKey() {
+    // Try to get from environment variable first
+    final envKey = dotenv.env['COSMOSDB_PRIMARY_KEY'];
+    if (envKey != null && envKey.isNotEmpty) {
+      print('[CosmosRestService] Using master key from environment variable');
+      return envKey;
+    }
+    
+    // Fallback - you'll need to replace this with your actual primary key
+    print('[CosmosRestService] WARNING: Using fallback master key. Please set COSMOSDB_PRIMARY_KEY in .env file');
+    return 'your_cosmos_db_primary_key_here';
+  }
+
+  static String _getBaseUrl() {
+    // Try to get from environment variable first
+    final envUrl = dotenv.env['COSMOSDB_BASE_URL'];
+    if (envUrl != null && envUrl.isNotEmpty) {
+      print('[CosmosRestService] Using base URL from environment variable: $envUrl');
+      return envUrl;
+    }
+    
+    // Fallback - using the websonixsql account from the screenshot
+    print('[CosmosRestService] Using fallback base URL: websonixsql.documents.azure.com:443');
+    return 'websonixsql.documents.azure.com:443';
+  }
+
+  static String _getDatabase() {
+    // Try to get from environment variable first
+    final envDb = dotenv.env['COSMOSDB_DATABASE'];
+    if (envDb != null && envDb.isNotEmpty) {
+      return envDb;
+    }
+    
+    // Fallback - using the database name from the screenshot
+    return 'musicAppDB';
   }
 
   Future<dynamic> queryCosmos(
@@ -178,7 +215,7 @@ class CosmosRestService {
     
     print('[CosmosDB][INSERT][DEBUG] Document to insert: ${document.toString()}');
     
-    final url = '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs';
+    final url = '$baseUrl/dbs/${_getDatabase()}/colls/$collection/docs';
     final result = await queryCosmos(
         url: url, method: 'POST', body: document, extraHeaders: headers);
     
@@ -204,7 +241,7 @@ class CosmosRestService {
       print('[CosmosDB][FIND_ONE][DEBUG] Auto-set partition key: ["$id"]');
     }
     
-    final url = '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs/$id';
+    final url = '$baseUrl/dbs/${_getDatabase()}/colls/$collection/docs/$id';
     try {
       final result = await queryCosmos(
           url: url, method: 'GET', extraHeaders: headers);
@@ -224,11 +261,21 @@ class CosmosRestService {
       sqlQuery += ' WHERE $conditions';
     }
 
-    final url = '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs';
+    print('[CosmosRestService] Executing query: $sqlQuery on collection: $collection');
+
+    final url = '$baseUrl/dbs/${_getDatabase()}/colls/$collection/docs';
     final body = {'query': sqlQuery, 'parameters': []};
 
+    print('[CosmosRestService] URL: $url');
+    print('[CosmosRestService] Body: $body');
+
     final result = await queryCosmos(url: url, method: 'POST', body: body);
+    
+    print('[CosmosRestService] Raw result: $result');
+    
     final documents = result['Documents'] as List? ?? [];
+    print('[CosmosRestService] Found ${documents.length} documents');
+    
     return documents.cast<Map<String, dynamic>>();
   }
 
@@ -306,7 +353,7 @@ class CosmosRestService {
 
     print('[CosmosDB][UPDATE][DEBUG] updatedDoc: ${updatedDoc.toString()}');
     
-    final url = '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs/$id';
+    final url = '$baseUrl/dbs/${_getDatabase()}/colls/$collection/docs/$id';
     final response = await queryCosmos(
         url: url, method: 'PUT', body: updatedDoc, extraHeaders: headers);
 
@@ -331,7 +378,7 @@ class CosmosRestService {
       print('[CosmosDB][DELETE][DEBUG] Auto-set partition key: ["$id"]');
     }
     
-    final url = '$baseUrl/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/$collection/docs/$id';
+    final url = '$baseUrl/dbs/${_getDatabase()}/colls/$collection/docs/$id';
     await queryCosmos(url: url, method: 'DEL', extraHeaders: headers);
   }
 }
