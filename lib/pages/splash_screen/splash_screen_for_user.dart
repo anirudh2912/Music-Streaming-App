@@ -108,12 +108,11 @@ class _SplashScreenForUserState extends State<SplashScreenForUser>
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
             colors: [
-              Color(0xFF0A0612),
-              Color(0xFF1A0A2E),
-              Color(0xFF2D1152),
+              Color(0xFF3A1100),
+              Color(0xFF000000),
             ],
           ),
         ),
@@ -128,16 +127,37 @@ class _SplashScreenForUserState extends State<SplashScreenForUser>
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Image.asset(
-                        'lib/assets/logo.png',
-                        width: 180,
-                        height: 180,
+                      GestureDetector(
+                        onTap: () {
+                          // Logo tap animation - scale up
+                          setState(() {
+                            _controller.reset();
+                            _controller.forward();
+                          });
+                        },
+                        child: AnimatedBuilder(
+                          animation: _controller,
+                          builder: (context, child) {
+                            return Transform.scale(
+                              scale: _scaleAnimation.value,
+                              child: Image.asset(
+                                'lib/assets/logo_white bg 1.png',
+                                width: 180,
+                                height: 180,
+                              ),
+                            );
+                          },
+                        ),
                       ),
                       const SizedBox(height: 30),
-                      Image.asset(
-                        'lib/assets/websonix.png',
-                        width: 200,
-                        height: 60,
+                      Text(
+                        'tuneix',
+                        style: TextStyle(
+                          fontSize: 32,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                          letterSpacing: 2.0,
+                        ),
                       ),
                     ],
                   ),
