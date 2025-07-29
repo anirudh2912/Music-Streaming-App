@@ -290,7 +290,7 @@ class _ExplorePageState extends State<ExplorePage> {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           gradient:
-              LinearGradient(colors: [Color(0xff36255B), Color(0xff6D4AB7)]),
+              LinearGradient(colors: [Color(0xFF36215A), Color(0xFFEC8136)]),
           borderRadius: BorderRadius.circular(10),
         ),
         child: Text(

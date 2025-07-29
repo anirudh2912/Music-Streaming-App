@@ -381,18 +381,18 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       navigatorKey: navigatorKey,
       navigatorObservers: [MyApp.observer],
       theme: ThemeData(
-        scaffoldBackgroundColor: const Color(0xFF140A20),
+        scaffoldBackgroundColor: const Color(0xFF3A1100),
         textTheme: const TextTheme(
           bodyLarge: TextStyle(color: Colors.white),
           bodyMedium: TextStyle(color: Colors.white),
           bodySmall: TextStyle(color: Colors.white),
         ),
         appBarTheme: const AppBarTheme(
-          color: Color(0xff140a20),
+          color: Color(0xFF3A1100),
           titleTextStyle: TextStyle(color: Colors.white),
           iconTheme: IconThemeData(color: Colors.white),
         ),
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+        colorScheme: ColorScheme.fromSeed(seedColor: Color(0xFFEC8136)),
         useMaterial3: true,
       ),
       debugShowCheckedModeBanner: false,

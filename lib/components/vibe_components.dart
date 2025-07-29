@@ -20,7 +20,7 @@ class VibeComponents extends StatelessWidget {
             gradient: LinearGradient(
               colors: [
                 Color(0xFF36215A),
-                Color(0xFF7447C0),
+                Color(0xFFEC8136),
               ],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,

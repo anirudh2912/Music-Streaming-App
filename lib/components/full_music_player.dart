@@ -432,9 +432,8 @@ class _FullMusicPlayerState extends State<FullMusicPlayer>
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              Color(0xFF5E35B1).withOpacity(0.8),
-              Color(0xFF5E35B1),
-              Colors.black,
+              Color(0xFF3A1100),
+              Color(0xFF000000),
             ],
           ),
         ),

@@ -29,21 +29,21 @@ class YourExclusiveStreamsScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 40),
-              
+
               Align(
                 alignment: Alignment.centerRight,
                 child: Positioned(
-                          right: 5,
-                          top: -5,
-                          child: Text(
-                            '10%left',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.red.shade900,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
+                  right: 5,
+                  top: -5,
+                  child: Text(
+                    '10%left',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.red.shade900,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
               ),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -65,7 +65,7 @@ class YourExclusiveStreamsScreen extends StatelessWidget {
                           borderRadius: BorderRadius.circular(10),
                         ),
                       ),
-                      
+
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -78,9 +78,9 @@ class YourExclusiveStreamsScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              
+
               const SizedBox(height: 40),
-              
+
               // View Exclusive Drops button
               GestureDetector(
                 onTap: () {
@@ -104,9 +104,9 @@ class YourExclusiveStreamsScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              
+
               const SizedBox(height: 16),
-              
+
               // Buy more Streams button
               GestureDetector(
                 onTap: () {
@@ -130,9 +130,9 @@ class YourExclusiveStreamsScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              
+
               const SizedBox(height: 16),
-              
+
               // Save 20% text
               const Center(
                 child: Text(
@@ -143,7 +143,7 @@ class YourExclusiveStreamsScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              
+
               // Divider with OR
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 16.0),
@@ -174,7 +174,7 @@ class YourExclusiveStreamsScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              
+
               // Become A Superfan button
               GestureDetector(
                 onTap: () {
@@ -198,9 +198,9 @@ class YourExclusiveStreamsScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              
+
               const SizedBox(height: 20),
-              
+
               // Features list
               _buildFeatureItem('Unlimited Streams'),
               const SizedBox(height: 16),
@@ -213,7 +213,7 @@ class YourExclusiveStreamsScreen extends StatelessWidget {
       ),
     );
   }
-  
+
   Widget _buildFeatureItem(String text) {
     return Row(
       children: [

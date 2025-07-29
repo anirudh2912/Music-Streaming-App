@@ -86,7 +86,7 @@ class _TabbedHomepageState extends State<TabbedHomepage> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
         decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFF1E1637) : Colors.transparent,
+          color: isSelected ? const Color(0xFFEC8136) : Colors.transparent,
           borderRadius: BorderRadius.circular(20),
           border: isSelected
               ? null

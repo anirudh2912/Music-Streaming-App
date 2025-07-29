@@ -153,6 +153,56 @@ Future<void> _saveSuperFanRelationship() async {
       print('[SUPERFAN][DEBUG] ✅ Successfully CREATED new document for first-time superfan');
     }
 
+    // CRITICAL FIX: Also update the user document in the users collection
+    print('[SUPERFAN][DEBUG] 🔧 UPDATING user document in users collection');
+    try {
+      // Get current user document
+      final userDoc = await _cosmosService.findOne('users', user.uid, extraHeaders: headers);
+      
+      if (userDoc != null && !userDoc.containsKey('error') && !userDoc.containsKey('code')) {
+        // Get current superfans array from user document
+        final currentSuperfans = List<String>.from(userDoc['superfans'] ?? []);
+        
+        // Add artist name if not already present
+        if (!currentSuperfans.contains(widget.artistName)) {
+          currentSuperfans.add(widget.artistName);
+          
+          // Update user document with new superfans array
+          final userUpdateData = <String, dynamic>{
+            'superfans': currentSuperfans,
+            'lastUpdated': DateTime.now().toUtc().toIso8601String(),
+          };
+          
+          await _cosmosService.updateOne('users', user.uid, userUpdateData, extraHeaders: headers);
+          print('[SUPERFAN][DEBUG] ✅ Successfully updated user document with superfan status');
+        } else {
+          print('[SUPERFAN][DEBUG] ⚠️ User already has superfan status for artist: ${widget.artistName}');
+        }
+      } else {
+        print('[SUPERFAN][DEBUG] ⚠️ User document not found or contains errors, creating new user document');
+        
+        // Create new user document with superfan status
+        final newUserData = <String, dynamic>{
+          'id': user.uid.toString(),
+          'uid': user.uid.toString(),
+          'email': user.email ?? '',
+          'name': user.displayName ?? '',
+          'username': user.displayName ?? 'Anonymous',
+          'superfans': [widget.artistName],
+          'coins': 0,
+          'exclusive_coins': 0,
+          'createdAt': DateTime.now().toUtc().toIso8601String(),
+          'lastUpdated': DateTime.now().toUtc().toIso8601String(),
+        };
+        
+        await _cosmosService.insertOne('users', newUserData, extraHeaders: headers);
+        print('[SUPERFAN][DEBUG] ✅ Successfully created new user document with superfan status');
+      }
+    } catch (e) {
+      print('[SUPERFAN][ERROR] Error updating user document: $e');
+      // Don't throw here, as the superfan document was already created successfully
+    }
+
     print('[SUPERFAN][DEBUG] ✅ Superfan relationship saved successfully');
 
     if (mounted) {

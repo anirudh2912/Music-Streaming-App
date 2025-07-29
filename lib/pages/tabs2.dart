@@ -256,10 +256,24 @@ class _TabsScreenState extends State<TabsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        leadingWidth: 150,
-        toolbarHeight: 70,
-        backgroundColor: Color(0xFF140A20),
+      appBar: PreferredSize(
+        preferredSize: Size.fromHeight(70),
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xFF3A1100),
+                Color(0xFF000000),
+              ],
+            ),
+          ),
+          child: AppBar(
+            leadingWidth: 150,
+            toolbarHeight: 70,
+            backgroundColor: Colors.transparent,
+            elevation: 0,
         leading: Padding(
           padding: const EdgeInsets.only(top: 8, bottom: 8, left: 8),
           child: Row(
@@ -302,6 +316,8 @@ class _TabsScreenState extends State<TabsScreen> {
             }),
           ),
         ],
+          ),
+        ),
       ),
       endDrawer: Customdrawer(),
       body: Column(
@@ -329,8 +345,20 @@ class _TabsScreenState extends State<TabsScreen> {
           Expanded(child: Screens[_selectedIndex]),
         ],
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        backgroundColor: Color(0xff140A20),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF3A1100),
+              Color(0xFF000000),
+            ],
+          ),
+        ),
+        child: BottomNavigationBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
         currentIndex: _selectedIndex,
         onTap: _onItemTapped,
         items: [
@@ -345,7 +373,7 @@ class _TabsScreenState extends State<TabsScreen> {
               height: 24,
               width: 24,
             ),
-            backgroundColor: Color(0xFF140A20),
+            backgroundColor: Colors.transparent,
             label: 'Home',
           ),
           BottomNavigationBarItem(
@@ -356,7 +384,7 @@ class _TabsScreenState extends State<TabsScreen> {
             activeIcon: Icon(
               Icons.search,
             ),
-            backgroundColor: Color(0xFF140A20),
+            backgroundColor: Colors.transparent,
             label: 'Search',
           ),
           BottomNavigationBarItem(
@@ -381,10 +409,11 @@ class _TabsScreenState extends State<TabsScreen> {
             activeIcon: Icon(
               Icons.library_add,
             ),
-            backgroundColor: Color(0xFF140A20),
+            backgroundColor: Colors.transparent,
             label: 'Library',
           ),
         ],
+        ),
       ),
     );
   }

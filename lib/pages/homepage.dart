@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/liked_songs_screen.dart';
 import '../pages/artist_details.dart';
@@ -34,359 +35,371 @@ class _HomepageState extends State<Homepage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Stack(
-        children: [
-          SingleChildScrollView(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Grid view for top items
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    childAspectRatio: 3.0,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                  ),
-                  itemCount: musicItems.length,
-                  itemBuilder: (context, index) {
-                    return GestureDetector(
-                      onTap: () async {
-                        if (index == 0) {
-                          Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (context) =>
-                                      const LikedSongsScreen()));
-                        } else {
-                          final user = FirebaseAuth.instance.currentUser;
-                          if (user != null) {
-                            try {
-                              final userPlaylists = await _cosmosService
-                                  .find('playlists', {'createdBy': user.email});
-                              if (userPlaylists.isEmpty) {
-                                final websonixPlaylistList =
-                                    await _cosmosService.find(
-                                        'playlists', {'name': 'Websonix'});
-                                if (websonixPlaylistList.isNotEmpty) {
-                                  final websonixPlaylist =
-                                      websonixPlaylistList.first;
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF3A1100),
+              Color(0xFF000000),
+            ],
+          ),
+        ),
+        child: Stack(
+          children: [
+            SingleChildScrollView(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Grid view for top items
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: NeverScrollableScrollPhysics(),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      childAspectRatio: 3.0,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10,
+                    ),
+                    itemCount: musicItems.length,
+                    itemBuilder: (context, index) {
+                      return GestureDetector(
+                        onTap: () async {
+                          if (index == 0) {
+                            Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (context) =>
+                                    const LikedSongsScreen()));
+                          } else {
+                            final user = FirebaseAuth.instance.currentUser;
+                            if (user != null) {
+                              try {
+                                final userPlaylists = await _cosmosService
+                                    .find('playlists', {'createdBy': user.email});
+                                if (userPlaylists.isEmpty) {
+                                  final websonixPlaylistList =
+                                  await _cosmosService.find(
+                                      'playlists', {'name': 'Websonix'});
+                                  if (websonixPlaylistList.isNotEmpty) {
+                                    final websonixPlaylist =
+                                        websonixPlaylistList.first;
+                                    print(
+                                        'Using Websonix playlist: ${websonixPlaylist['name']} (ID: ${websonixPlaylist['id'] ?? websonixPlaylist['_id']})');
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) => PlaylistDetail(
+                                          playlist: {
+                                            'id': websonixPlaylist['id'] ??
+                                                websonixPlaylist['_id'],
+                                            'name': websonixPlaylist['name'] ??
+                                                'Websonix Playlist',
+                                            'image': 'lib/assets/chaleya.png',
+                                            'songs':
+                                            websonixPlaylist['songs'] ?? [],
+                                          },
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                } else {
+                                  final playlist = userPlaylists.first;
                                   print(
-                                      'Using Websonix playlist: ${websonixPlaylist['name']} (ID: ${websonixPlaylist['id'] ?? websonixPlaylist['_id']})');
+                                      'Using user playlist: ${playlist['name']} (ID: ${playlist['id'] ?? playlist['_id']})');
                                   Navigator.push(
                                     context,
                                     MaterialPageRoute(
                                       builder: (context) => PlaylistDetail(
                                         playlist: {
-                                          'id': websonixPlaylist['id'] ??
-                                              websonixPlaylist['_id'],
-                                          'name': websonixPlaylist['name'] ??
-                                              'Websonix Playlist',
+                                          'id': playlist['id'] ?? playlist['_id'],
+                                          'name': playlist['name'],
                                           'image': 'lib/assets/chaleya.png',
-                                          'songs':
-                                              websonixPlaylist['songs'] ?? [],
+                                          'songs': playlist['songs'] ?? [],
                                         },
                                       ),
                                     ),
                                   );
                                 }
-                              } else {
-                                final playlist = userPlaylists.first;
-                                print(
-                                    'Using user playlist: ${playlist['name']} (ID: ${playlist['id'] ?? playlist['_id']})');
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => PlaylistDetail(
-                                      playlist: {
-                                        'id': playlist['id'] ?? playlist['_id'],
-                                        'name': playlist['name'],
-                                        'image': 'lib/assets/chaleya.png',
-                                        'songs': playlist['songs'] ?? [],
-                                      },
-                                    ),
+                              } catch (e) {
+                                print('Error loading playlist: $e');
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Error loading playlist: $e'),
+                                    backgroundColor: Colors.red,
                                   ),
                                 );
                               }
-                            } catch (e) {
-                              print('Error loading playlist: $e');
+                            } else {
+                              print('User not logged in');
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Text('Error loading playlist: $e'),
+                                  content:
+                                  Text('Please log in to view playlists'),
                                   backgroundColor: Colors.red,
                                 ),
                               );
                             }
-                          } else {
-                            print('User not logged in');
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content:
-                                    Text('Please log in to view playlists'),
-                                backgroundColor: Colors.red,
-                              ),
-                            );
                           }
-                        }
-                      },
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: Color(0xFF2D1E5E),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: 60,
-                              height: 60,
-                              child: Image.asset(
-                                musicItems[index].imageAsset,
-                                fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) {
-                                  return Icon(
-                                    Icons.music_note,
-                                    color: Colors.white,
-                                    size: 30,
-                                  );
-                                },
-                              ),
-                            ),
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.only(left: 10),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Text(
-                                      musicItems[index].title,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ],
+                        },
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Color(0xFF000000),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 60,
+                                height: 60,
+                                child: Image.asset(
+                                  musicItems[index].imageAsset,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (context, error, stackTrace) {
+                                    return Icon(
+                                      Icons.music_note,
+                                      color: Colors.white,
+                                      size: 30,
+                                    );
+                                  },
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 20),
-                
-                // Top songs banner
-                Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                        colors: [Color(0xff4f4138), Color(0xff040404)]),
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        blurRadius: 8,
-                        offset: const Offset(0, 4),
-                      )
-                    ],
-                  ),
-                  height: 150,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        Expanded(
-                          flex: 2,
-                          child: Text(
-                            'Top Songs of the week...',
-                            style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        SizedBox(width: 10),
-                        Expanded(
-                          flex: 1,
-                          child: Image.asset('lib/assets/dragons.png',
-                              height: 200, fit: BoxFit.fitHeight),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                
-                // New Releases section
-                const Text(
-                  'New Releases',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: 420,
-                  child: Consumer<NftProvider>(
-                    builder: (context, nftProvider, child) {
-                      // Show loading indicator
-                      if (nftProvider.isLoading && !nftProvider.hasLoaded) {
-                        return const Center(child: CircularProgressIndicator());
-                      }
-                      
-                      // Show error state
-                      if (nftProvider.error != null) {
-                        return Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.error_outline, 
-                                   color: Colors.red, size: 48),
-                              SizedBox(height: 16),
-                              Text('Error loading NFTs',
-                                   style: TextStyle(color: Colors.white)),
-                              SizedBox(height: 8),
-                              Text('${nftProvider.error}',
-                                   style: TextStyle(color: Colors.white70),
-                                   textAlign: TextAlign.center),
-                              SizedBox(height: 16),
-                              ElevatedButton(
-                                onPressed: () => nftProvider.refreshNfts(),
-                                child: Text('Retry'),
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(left: 10),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        musicItems[index].title,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ],
                           ),
-                        );
-                      }
-                      
-                      final nfts = nftProvider.nfts;
-                      print('NFTs in provider (list): ${nfts.length}');
-                      
-                      if (nfts.isEmpty) {
-                        return Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.music_note_outlined, 
-                                   color: Colors.white70, size: 64),
-                              SizedBox(height: 16),
-                              Text('No NFTs found',
-                                   style: TextStyle(color: Colors.white70)),
-                            ],
-                          ),
-                        );
-                      }
-                      
-                      return ListView.builder(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: (nfts.length / 2).ceil(),
-                        itemBuilder: (context, colIndex) {
-                          int firstIndex = colIndex * 2;
-                          int secondIndex = firstIndex + 1;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (firstIndex < nfts.length)
-                                  _buildNFTCardFromMap(nfts[firstIndex]),
-                                const SizedBox(height: 8),
-                                if (secondIndex < nfts.length)
-                                  _buildNFTCardFromMap(nfts[secondIndex]),
-                              ],
-                            ),
-                          );
-                        },
+                        ),
                       );
                     },
                   ),
-                ),
-                
-                SizedBox(height: 10),
-                
-                // Horizontal music sections
-                Consumer<NftProvider>(
-                  builder: (context, nftProvider, child) {
-                    final nfts = nftProvider.nfts;
-                    return Column(
-                      children: [
-                        HorizontalMusicSection(title: 'Happy', nfts: nfts),
-                        HorizontalMusicSection(title: 'Party', nfts: nfts),
-                        HorizontalMusicSection(title: 'Recents', nfts: nfts),
-                        HorizontalMusicSection(title: 'Your Top Mixes', nfts: nfts),
-                        HorizontalMusicSection(title: 'Today\'s biggest hits', nfts: nfts),
-                        HorizontalMusicSection(title: 'Throwback', nfts: nfts),
-                        HorizontalMusicSection(title: 'Based on recent listening', nfts: nfts),
-                        HorizontalMusicSection(title: 'Recommended station', nfts: nfts),
+                  const SizedBox(height: 20),
+
+                  // Top songs banner
+                  Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                          colors: [Color(0xff4f4138), Color(0xff040404)]),
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          blurRadius: 8,
+                          offset: const Offset(0, 4),
+                        )
                       ],
-                    );
-                  },
-                ),
-                
-                // Bottom banner
-                Stack(
-                  children: [
-                    Container(
-                      width: double.infinity,
-                      height: MediaQuery.of(context).size.width,
-                      color: Colors.teal,
-                      child: Image.asset(
-                        'lib/assets/random_image.png',
-                        fit: BoxFit.cover,
+                    ),
+                    height: 150,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              'Top Songs of the week...',
+                              style: TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          SizedBox(width: 10),
+                          Expanded(
+                            flex: 1,
+                            child: Image.asset('lib/assets/dragons.png',
+                                height: 200, fit: BoxFit.fitHeight),
+                          ),
+                        ],
                       ),
                     ),
-                    Positioned(
-                      top: 20,
-                      left: 20,
-                      right: 20,
-                      child: ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: Image.asset(
-                            'lib/assets/taylor.png',
-                            width: 70,
-                            height: 70,
-                            fit: BoxFit.cover,
-                          ),
+                  ),
+                  const SizedBox(height: 20),
+
+                  // New Releases section
+                  const Text(
+                    'New Releases',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 420,
+                    child: Consumer<NftProvider>(
+                      builder: (context, nftProvider, child) {
+                        // Show loading indicator
+                        if (nftProvider.isLoading && !nftProvider.hasLoaded) {
+                          return const Center(child: CircularProgressIndicator());
+                        }
+
+                        // Show error state
+                        if (nftProvider.error != null) {
+                          return Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.error_outline,
+                                    color: Colors.red, size: 48),
+                                SizedBox(height: 16),
+                                Text('Error loading NFTs',
+                                    style: TextStyle(color: Colors.white)),
+                                SizedBox(height: 8),
+                                Text('${nftProvider.error}',
+                                    style: TextStyle(color: Colors.white70),
+                                    textAlign: TextAlign.center),
+                                SizedBox(height: 16),
+                                ElevatedButton(
+                                  onPressed: () => nftProvider.refreshNfts(),
+                                  child: Text('Retry'),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+
+                        final nfts = nftProvider.nfts;
+                        print('NFTs in provider (list): ${nfts.length}');
+
+                        if (nfts.isEmpty) {
+                          return Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.music_note_outlined,
+                                    color: Colors.white70, size: 64),
+                                SizedBox(height: 16),
+                                Text('No NFTs found',
+                                    style: TextStyle(color: Colors.white70)),
+                              ],
+                            ),
+                          );
+                        }
+
+                        return ListView.builder(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: (nfts.length / 2).ceil(),
+                          itemBuilder: (context, colIndex) {
+                            int firstIndex = colIndex * 2;
+                            int secondIndex = firstIndex + 1;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (firstIndex < nfts.length)
+                                    _buildNFTCardFromMap(nfts[firstIndex]),
+                                  const SizedBox(height: 8),
+                                  if (secondIndex < nfts.length)
+                                    _buildNFTCardFromMap(nfts[secondIndex]),
+                                ],
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                  ),
+
+                  SizedBox(height: 10),
+
+                  // Horizontal music sections
+                  Consumer<NftProvider>(
+                    builder: (context, nftProvider, child) {
+                      final nfts = nftProvider.nfts;
+                      return Column(
+                        children: [
+                          HorizontalMusicSection(title: 'Happy', nfts: nfts),
+                          HorizontalMusicSection(title: 'Party', nfts: nfts),
+                          HorizontalMusicSection(title: 'Recents', nfts: nfts),
+                          HorizontalMusicSection(title: 'Your Top Mixes', nfts: nfts),
+                          HorizontalMusicSection(title: 'Today\'s biggest hits', nfts: nfts),
+                          HorizontalMusicSection(title: 'Throwback', nfts: nfts),
+                          HorizontalMusicSection(title: 'Based on recent listening', nfts: nfts),
+                          HorizontalMusicSection(title: 'Recommended station', nfts: nfts),
+                        ],
+                      );
+                    },
+                  ),
+
+                  // Bottom banner
+                  Stack(
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        height: MediaQuery.of(context).size.width,
+                        color: Colors.teal,
+                        child: Image.asset(
+                          'lib/assets/random_image.png',
+                          fit: BoxFit.cover,
                         ),
-                        title: Text(
-                          'Bollywood Sundowner',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
+                      ),
+                      Positioned(
+                        top: 20,
+                        left: 20,
+                        right: 20,
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: Image.asset(
+                              'lib/assets/taylor.png',
+                              width: 70,
+                              height: 70,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          title: Text(
+                            'Bollywood Sundowner',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.black,
+                            ),
+                          ),
+                          subtitle: Text(
+                            'Playlist WebSonix',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: Colors.black87,
+                            ),
+                          ),
+                          trailing: Icon(
+                            Icons.add_circle_outline,
                             color: Colors.black,
+                            size: 32,
                           ),
-                        ),
-                        subtitle: Text(
-                          'Playlist WebSonix',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: Colors.black87,
-                          ),
-                        ),
-                        trailing: Icon(
-                          Icons.add_circle_outline,
-                          color: Colors.black,
-                          size: 32,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -449,12 +462,12 @@ class _HomepageState extends State<Homepage> {
             String encodedMusicFileUrl = Uri.encodeFull(musicFileUrl);
             print('Trying to play: songName=$songName, musicFileUrl=$encodedMusicFileUrl, imageUrl=$imageUrl, songId=$nftId');
             context.read<MusicPlayerProvider>().playSong(
-                  songName,
-                  stageName,
-                  imageUrl,
-                  encodedMusicFileUrl,
-                  songId: nftId,
-                );
+              songName,
+              stageName,
+              imageUrl,
+              encodedMusicFileUrl,
+              songId: nftId,
+            );
           },
           child: Container(
             width: 140,
@@ -596,8 +609,8 @@ class HorizontalMusicSection extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          const Center(child: Text('No NFTs found', 
-                                 style: TextStyle(color: Colors.white70))),
+          const Center(child: Text('No NFTs found',
+              style: TextStyle(color: Colors.white70))),
           const SizedBox(height: 20),
         ],
       );
@@ -656,7 +669,7 @@ class HorizontalMusicSection extends StatelessWidget {
             width: 140,
             height: 200,
             child: Center(child: Text('Error loading artist',
-                                   style: TextStyle(color: Colors.white70))),
+                style: TextStyle(color: Colors.white70))),
           );
         }
 
@@ -669,12 +682,12 @@ class HorizontalMusicSection extends StatelessWidget {
             String encodedMusicFileUrl = Uri.encodeFull(musicFileUrl);
             print('Trying to play horizontal: songName=$songName, musicFileUrl=$encodedMusicFileUrl, imageUrl=$imageUrl, songId=$nftId');
             context.read<MusicPlayerProvider>().playSong(
-                  songName,
-                  stageName,
-                  imageUrl,
-                  encodedMusicFileUrl,
-                  songId: nftId,
-                );
+              songName,
+              stageName,
+              imageUrl,
+              encodedMusicFileUrl,
+              songId: nftId,
+            );
           },
           child: Container(
             width: 140,
@@ -808,3 +821,4 @@ final List<MusicItemModel> musicItems = [
     imageAsset: "lib/assets/nature.png",
   ),
 ];
+
