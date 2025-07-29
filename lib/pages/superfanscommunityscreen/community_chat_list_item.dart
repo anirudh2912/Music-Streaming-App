@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:intl/intl.dart';
 import 'community_chatroom.dart';
+import 'sfcsscreen.dart';
 
 class CommunityChatListItem extends StatelessWidget {
   final String artistId;
@@ -227,10 +228,19 @@ class _CommunityChatListState extends State<CommunityChatList> {
       lastMessageTime: _lastMessageTime,
       unreadCount: _unreadCount,
       onTap: () {
-        Navigator.push(
+        // Close any open dialogs or bottom sheets
+        Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
+        
+        // Navigate to the SfcsScreen with the chat tab pre-selected
+        Navigator.pushReplacement(
           context,
           MaterialPageRoute(
-            builder: (context) => CommunityChatRoom(artistId: widget.artistId),
+            builder: (context) => SfcsScreen(
+              artistId: widget.artistId,
+              artistName: widget.artistName,
+              artistImage: widget.artistImage,
+              initialTabIndex: 1, // Set to Chatroom tab
+            ),
           ),
         );
       },

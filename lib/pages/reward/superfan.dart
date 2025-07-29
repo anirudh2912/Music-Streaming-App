@@ -30,7 +30,7 @@ class _SuperfanPageState extends State<SuperfanPage> {
           child: Row(
             children: [
               Image.asset(
-                'lib/assets/logo.png',
+                'lib/assets/logo_white bg 1.png',
                 fit: BoxFit.fitHeight, // Replace with your actual logo path
                 // height: 30,
               ),

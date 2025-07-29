@@ -341,7 +341,7 @@ class ProductCard extends StatelessWidget {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Image.asset('lib/assets/coin_logo.png',
+                        Image.asset('lib/assets/coin_logo_white bg 1.png',
                             width: 20, height: 20),
                         const SizedBox(width: 4),
                         Text(

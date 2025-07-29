@@ -1172,6 +1172,8 @@ class VoiceChatView extends StatefulWidget {
 }
 
 class _VoiceChatViewState extends State<VoiceChatView> {
+  bool _isVoting = false;
+String _voteResult = '';
   bool isMicMuted = false;
   bool isSpeakerOn = true;
   final currentUser = FirebaseAuth.instance.currentUser;
@@ -1454,29 +1456,32 @@ void _startLetterRotationTimer() {
   _roundTimer = Timer(const Duration(seconds: 1), () async {
     try {
       final callParticipants = widget.call.state.value.callParticipants;
+      if (callParticipants.isEmpty) return;
+      
+      // Fix: Properly cycle through all participants
+      final currentIndex = callParticipants.indexWhere((p) => p.userId == activeUserId);
+      final nextIndex = (currentIndex + 1) % callParticipants.length;
+      
+      final nextParticipant = callParticipants[nextIndex];
       final random = Random();
-      activeParticipantIndex = (activeParticipantIndex + 1) % callParticipants.length;
       currentRandomLetter = alphabet[random.nextInt(alphabet.length)];
 
       final cosmos = CosmosRestService();
-      
-      // Add partition key header
       final headers = <String, String>{
         'x-ms-documentdb-partitionkey': '["${widget.roomId}"]'
       };
       
       await cosmos.updateOne('voice_chat_rooms', widget.roomId, {
-        'currentActiveUser': callParticipants[activeParticipantIndex].userId,
+        'currentActiveUser': nextParticipant.userId,
         'currentLetter': currentRandomLetter,
         'currentRoundStartTime': DateTime.now().toUtc().toIso8601String(),
-        'votedUsers': [],
+        'votedUsers': [], // Reset votes for new turn
         'updatedAt': DateTime.now().toUtc().toIso8601String(),
       }, extraHeaders: headers);
 
-      print('[GAME][DEBUG] Letter rotation completed - Active user: ${callParticipants[activeParticipantIndex].userId}, Letter: $currentRandomLetter');
-
+      // Update local state immediately
       setState(() {
-        activeUserId = callParticipants[activeParticipantIndex].userId;
+        activeUserId = nextParticipant.userId;
         remainingRoundSeconds = 40;
         hasVoted = false;
       });
@@ -1647,14 +1652,16 @@ void _showFinalScores() {
 }
 
 void _voteOnSinging(bool isCorrect) async {
-  if (hasVoted || activeUserId == currentUser?.uid) return;
+  if (hasVoted || activeUserId == currentUser?.uid || _isVoting) return;
+
+  // Immediate UI feedback
+  setState(() {
+    _isVoting = true;
+    _voteResult = isCorrect ? 'Correct! ✅' : 'Incorrect ❌';
+  });
 
   try {
-    print('[VOTE][DEBUG] Voting: $isCorrect for user: $activeUserId');
-    
     final cosmos = CosmosRestService();
-    
-    // Add partition key header
     final headers = <String, String>{
       'x-ms-documentdb-partitionkey': '["${widget.roomId}"]'
     };
@@ -1662,15 +1669,13 @@ void _voteOnSinging(bool isCorrect) async {
     final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId, extraHeaders: headers);
 
     if (roomDoc == null) {
-      print('[VOTE][ERROR] Room document not found');
-      return;
+      throw Exception('Room not found');
     }
 
     final votedUsers = List<String>.from(roomDoc['votedUsers'] ?? []);
     if (!votedUsers.contains(currentUser?.uid)) {
       votedUsers.add(currentUser!.uid);
 
-      // Update local player scores
       Map<String, dynamic> updatedScores = Map<String, dynamic>.from(roomDoc['playerScores'] ?? {});
       
       if (isCorrect) {
@@ -1683,24 +1688,27 @@ void _voteOnSinging(bool isCorrect) async {
         'updatedAt': DateTime.now().toUtc().toIso8601String(),
       }, extraHeaders: headers);
 
-      print('[VOTE][DEBUG] ✅ Vote recorded successfully');
-
+      // Update local state immediately
       setState(() {
         hasVoted = true;
         playerScores = Map<String, int>.from(updatedScores);
+        _isVoting = false;
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Vote recorded: ${isCorrect ? "Correct! ✅" : "Incorrect ❌"}')),
+        SnackBar(
+          content: Text(_voteResult),
+          backgroundColor: isCorrect ? Colors.green : Colors.orange,
+          duration: Duration(seconds: 2),
+        ),
       );
-    } else {
-      print('[VOTE][DEBUG] User has already voted');
-      setState(() {
-        hasVoted = true;
-      });
     }
   } catch (e) {
-    print('[VOTE][ERROR] Error voting: $e');
+    setState(() {
+      _isVoting = false;
+      _voteResult = '';
+    });
+    
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('Error voting: $e')),
     );
@@ -1746,28 +1754,67 @@ void _voteOnSinging(bool isCorrect) async {
     }
   }
 
-  Future<void> _refreshRoomData() async {
-    try {
-      final cosmos = CosmosRestService();
-      final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
+Future<void> _refreshRoomData() async {
+  try {
+    final cosmos = CosmosRestService();
+    final roomDoc = await cosmos.findOne('voice_chat_rooms', widget.roomId);
 
-      if (roomDoc != null && mounted) {
-        setState(() {
-          isGameStarted = roomDoc['gameStarted'] ?? false;
-          currentRandomLetter = roomDoc['currentLetter'] ?? "";
-          activeUserId = roomDoc['currentActiveUser'] ?? "";
-          playerScores = Map<String, dynamic>.from(roomDoc['playerScores'] ?? {});
-          gameEndTime = roomDoc['gameEndTime'] != null
-              ? DateTime.parse(roomDoc['gameEndTime'])
-              : null;
-          final votedUsers = List<String>.from(roomDoc['votedUsers'] ?? []);
-          hasVoted = votedUsers.contains(currentUser?.uid);
-        });
-      }
-    } catch (e) {
-      debugPrint('[VOICE_CHAT][ERROR] Error refreshing room data: $e');
+    if (roomDoc != null && mounted) {
+      final newPlayerScores = Map<String, dynamic>.from(roomDoc['playerScores'] ?? {});
+      final newActiveUserId = roomDoc['currentActiveUser'] ?? "";
+      final newVotedUsers = List<String>.from(roomDoc['votedUsers'] ?? []);
+      final newHasVoted = newVotedUsers.contains(currentUser?.uid);
+      
+      setState(() {
+        isGameStarted = roomDoc['gameStarted'] ?? false;
+        currentRandomLetter = roomDoc['currentLetter'] ?? "";
+        activeUserId = newActiveUserId;
+        playerScores = Map<String, int>.from(newPlayerScores);
+        gameEndTime = roomDoc['gameEndTime'] != null
+            ? DateTime.parse(roomDoc['gameEndTime'])
+            : null;
+        hasVoted = newHasVoted;
+        
+        // Reset voting state if it's a new turn
+        if (activeUserId != newActiveUserId) {
+          _isVoting = false;
+          _voteResult = '';
+        }
+      });
     }
+  } catch (e) {
+    debugPrint('[VOICE_CHAT][ERROR] Error refreshing room data: $e');
   }
+}
+
+Widget _buildTurnProgress() {
+  final callParticipants = widget.call.state.value.callParticipants;
+  if (callParticipants.isEmpty) return SizedBox.shrink();
+  
+  final currentIndex = callParticipants.indexWhere((p) => p.userId == activeUserId);
+  
+  return Container(
+    margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: callParticipants.asMap().entries.map((entry) {
+        final index = entry.key;
+        final participant = entry.value;
+        final isActive = index == currentIndex;
+        
+        return Container(
+          margin: EdgeInsets.symmetric(horizontal: 4),
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: isActive ? Colors.amber : Colors.white.withOpacity(0.3),
+          ),
+        );
+      }).toList(),
+    ),
+  );
+}
 
   // Generate the deep link for the voice chat room
   String _generateRoomLink() {
@@ -1811,78 +1858,92 @@ void _voteOnSinging(bool isCorrect) async {
     );
   }
 
-  Widget _buildVotingUI() {
+Widget _buildVotingUI() {
+  if (hasVoted) {
     return Container(
       margin: const EdgeInsets.only(top: 20),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.05),
+        color: Colors.green.withOpacity(0.1),
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.green.withOpacity(0.3)),
       ),
-      child: Column(
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Text(
-            "Did they sing with the correct letter?",
+          Icon(Icons.check_circle, color: Colors.green),
+          SizedBox(width: 8),
+          Text(
+            _voteResult.isNotEmpty ? _voteResult : "Vote recorded!",
             style: TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w500,
+              color: Colors.green,
+              fontWeight: FontWeight.bold,
             ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              ElevatedButton.icon(
-                onPressed: () => _voteOnSinging(true),
-                icon: const Icon(Icons.check_circle_outline, color: Colors.green),
-                label: const Text(
-                  "Yes",
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green.withOpacity(0.2),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(
-                      color: Colors.green.withOpacity(0.3),
-                      width: MediaQuery.of(context).size.width * 0.8
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 16),
-              ElevatedButton.icon(
-                onPressed: () => _voteOnSinging(false),
-                icon: const Icon(Icons.cancel_outlined, color: Colors.red),
-                label: const Text(
-                  "No",
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.red.withOpacity(0.2),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(
-                      color: Colors.red.withOpacity(0.3),
-                      width: 1,
-                    ),
-                  ),
-                ),
-              ),
-            ],
           ),
         ],
       ),
     );
   }
+
+  return Container(
+    margin: const EdgeInsets.only(top: 20),
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: Colors.white.withOpacity(0.05),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Column(
+      children: [
+        const Text(
+          "Did they sing with the correct letter?",
+          style: TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            ElevatedButton.icon(
+              onPressed: _isVoting ? null : () => _voteOnSinging(true),
+              icon: _isVoting 
+                ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : Icon(Icons.check_circle_outline, color: Colors.green),
+              label: Text("Yes", style: TextStyle(fontWeight: FontWeight.bold)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green.withOpacity(0.2),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: Colors.green.withOpacity(0.3)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            ElevatedButton.icon(
+              onPressed: _isVoting ? null : () => _voteOnSinging(false),
+              icon: _isVoting 
+                ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : Icon(Icons.cancel_outlined, color: Colors.red),
+              label: Text("No", style: TextStyle(fontWeight: FontWeight.bold)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red.withOpacity(0.2),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: Colors.red.withOpacity(0.3)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
 
   Widget _buildScoreboard() {
     return Container(
@@ -2044,6 +2105,7 @@ void _voteOnSinging(bool isCorrect) async {
           _buildGameInfo(),
           const SizedBox(height: 20),
           _buildCurrentPlayerTurn(),
+          _buildTurnProgress(),
           const SizedBox(height: 20),
           if (activeUserId != currentUser?.uid) _buildVotingUI(),
           const SizedBox(height: 20),

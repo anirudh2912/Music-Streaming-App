@@ -1657,7 +1657,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
       ),
       child: Row(
         children: [
-          Image.asset("lib/assets/coin_logo.png", height: 32),
+          Image.asset("lib/assets/coin_logo_white bg 1.png", height: 32),
           const SizedBox(width: 8),
           const Text(
             "15",

@@ -86,7 +86,7 @@ class PaymentComponent extends StatelessWidget {
       child: Row(
         children: [
           // const Icon(Icons.monetization_on, color: Colors.amber, size: 32),
-          Image.asset("lib/assets/coin_logo.png", height: 32,),
+          Image.asset("lib/assets/coin_logo_white bg 1.png", height: 32,),
           const SizedBox(width: 8),
           const Text("15", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.black)),
           const Spacer(),

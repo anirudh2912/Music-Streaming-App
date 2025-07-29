@@ -24,7 +24,7 @@ class _SuperlistenerScreenState extends State<SuperlistenerScreen> {
           child: Row(
             children: [
               Image.asset(
-                'lib/assets/logo.png',
+                'lib/assets/logo_white bg 1.png',
                 fit: BoxFit.fitHeight, // Replace with your actual logo path
                 // height: 30,
               ),
@@ -210,7 +210,7 @@ class _SuperlistenerScreenState extends State<SuperlistenerScreen> {
                       Row(
                         children: [
                           Image.asset(
-                            'lib/assets/logo.png', // Replace with your actual logo path
+                            'lib/assets/logo_white bg 1.png', // Replace with your actual logo path
                             height: 30,
                           ),
                           SizedBox(width: 10),
@@ -323,7 +323,7 @@ class _SuperlistenerScreenState extends State<SuperlistenerScreen> {
                       Row(
                         children: [
                           Image.asset(
-                            'lib/assets/logo.png', // Replace with your actual logo path
+                            'lib/assets/logo_white bg 1.png', // Replace with your actual logo path
                             height: 30,
                           ),
                           SizedBox(width: 10),
@@ -433,7 +433,7 @@ class _SuperlistenerScreenState extends State<SuperlistenerScreen> {
                       Row(
                         children: [
                           Image.asset(
-                            'lib/assets/logo.png', // Replace with your actual logo path
+                            'lib/assets/logo_white bg 1.png', // Replace with your actual logo path
                             height: 30,
                           ),
                           SizedBox(width: 10),

@@ -18,6 +18,33 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
   String? _joiningRoomId;
   final CosmosRestService _cosmosService = CosmosRestService();
 
+  @override
+  void initState() {
+    super.initState();
+    _debugCollectionStructure(); // Add collection structure debugging
+  }
+
+  /// Debug method to check collection structure
+  Future<void> _debugCollectionStructure() async {
+    try {
+      // Check if the collection exists and what's in it
+      final testQuery = await _cosmosService.find('voice_chat_rooms');
+      print('[JOIN][DEBUG] Collection structure test:');
+      print('  - Collection: voice_chat_rooms');
+      print('  - Total documents: ${testQuery.length}');
+      
+      if (testQuery.isNotEmpty) {
+        final firstDoc = testQuery.first;
+        print('  - Sample document keys: ${firstDoc.keys.toList()}');
+        print('  - Sample document: $firstDoc');
+      } else {
+        print('  - No documents found in collection');
+      }
+    } catch (e) {
+      print('[JOIN][ERROR] Error checking collection structure: $e');
+    }
+  }
+
   /// Helper to display "time ago" for room creation.
   String _getTimeAgo(DateTime dateTime) {
     final now = DateTime.now();
@@ -61,7 +88,9 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
           ),
           child: Center(
             child: Text(
-              participantName.substring(0, 1).toUpperCase(),
+              participantName.isNotEmpty 
+                  ? participantName.substring(0, 1).toUpperCase()
+                  : 'A',
               style: TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
@@ -99,30 +128,70 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
 
   Future<List<Map<String, dynamic>>> _fetchActiveRooms() async {
     try {
-      print('[JOIN][DEBUG] Fetching active rooms with accessType: ${widget.accessType}');
+      print('[JOIN][DEBUG] Fetching rooms...');
+      print('[JOIN][DEBUG] Looking for accessType: "${widget.accessType}"');
+      print('[JOIN][DEBUG] Selected avatar index: ${widget.selectedAvatarIndex}');
       
-      // Fetch ALL rooms without any filter to avoid the boolean query issue
+      // Fetch ALL rooms without any filter
       final allRooms = await _cosmosService.find('voice_chat_rooms');
-      print('[JOIN][DEBUG] Total rooms found: ${allRooms.length}');
+      print('[JOIN][DEBUG] Total rooms in database: ${allRooms.length}');
       
-      // Debug: Print sample rooms to see their structure
-      for (int i = 0; i < allRooms.length && i < 3; i++) {
-        print('[JOIN][DEBUG] Sample room $i: ${allRooms[i]}');
+      // Debug: Print ALL rooms to see their structure
+      for (int i = 0; i < allRooms.length; i++) {
+        final room = allRooms[i];
+        print('[JOIN][DEBUG] Room $i:');
+        print('  - Name: ${room['name']}');
+        print('  - ID: ${room['id']}');
+        print('  - Access Type: "${room['accessType']}" (type: ${room['accessType'].runtimeType})');
+        print('  - Is Active: ${room['isActive']} (type: ${room['isActive'].runtimeType})');
+        print('  - Creator: ${room['creatorName']}');
+        print('  - Created At: ${room['createdAt']}');
+        print('  - Joined Participants: ${room['joinedParticipants']?.length ?? 0}');
+        print('  - Waiting Participants: ${room['waitingParticipants']?.length ?? 0}');
+        print('  - Raw data: $room');
+        print('  ---');
       }
+      
+      // FOR DEBUGGING: Uncomment this line to show ALL rooms temporarily
+      // return allRooms;
       
       // Filter active rooms with matching access type on client side
       final activeRooms = allRooms.where((room) {
         // Handle different boolean representations
         final isActive = _getBooleanValue(room['isActive']);
         final roomAccessType = room['accessType']?.toString() ?? '';
-        final matchesAccessType = roomAccessType == widget.accessType;
+        final matchesAccessType = roomAccessType.toLowerCase() == widget.accessType.toLowerCase(); // Case insensitive
         
-        print('[JOIN][DEBUG] Room: ${room['name']}, isActive: $isActive (raw: ${room['isActive']}), accessType: $roomAccessType, matches: $matchesAccessType');
+        print('[JOIN][DEBUG] Room "${room['name']}":');
+        print('  - isActive: $isActive (raw: ${room['isActive']}, type: ${room['isActive'].runtimeType})');
+        print('  - accessType: "$roomAccessType" vs "${widget.accessType}" = $matchesAccessType');
+        print('  - Final match: ${isActive && matchesAccessType}');
         
         return isActive && matchesAccessType;
       }).toList();
       
       print('[JOIN][DEBUG] ✅ Found ${activeRooms.length} active rooms matching criteria');
+      
+      // Also show which rooms were filtered out and why
+      final filteredOut = allRooms.where((room) {
+        final isActive = _getBooleanValue(room['isActive']);
+        final roomAccessType = room['accessType']?.toString() ?? '';
+        final matchesAccessType = roomAccessType.toLowerCase() == widget.accessType.toLowerCase();
+        return !(isActive && matchesAccessType);
+      }).toList();
+      
+      print('[JOIN][DEBUG] 🚫 Filtered out ${filteredOut.length} rooms:');
+      for (final room in filteredOut) {
+        final isActive = _getBooleanValue(room['isActive']);
+        final roomAccessType = room['accessType']?.toString() ?? '';
+        final reason = !isActive 
+            ? 'not active' 
+            : roomAccessType.toLowerCase() != widget.accessType.toLowerCase() 
+                ? 'wrong access type' 
+                : 'unknown';
+        print('  - ${room['name']}: $reason (isActive=$isActive, accessType="$roomAccessType")');
+      }
+      
       return activeRooms;
       
     } catch (e) {
@@ -131,15 +200,19 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
     }
   }
 
-  // Helper method to handle different boolean representations
+  // Enhanced helper method to handle different boolean representations
   bool _getBooleanValue(dynamic value) {
     if (value == null) return false;
     if (value is bool) return value;
     if (value is String) {
-      return value.toLowerCase() == 'true';
+      final lowercaseValue = value.toLowerCase().trim();
+      return lowercaseValue == 'true' || lowercaseValue == '1' || lowercaseValue == 'yes';
     }
     if (value is int) {
       return value == 1;
+    }
+    if (value is double) {
+      return value == 1.0;
     }
     return false;
   }
@@ -162,6 +235,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
       });
 
       print('[JOIN][DEBUG] Attempting to join room: $roomId');
+      print('[JOIN][DEBUG] User: ${user.uid} (${user.displayName ?? 'Anonymous'})');
 
       // Fetch the current room data (partition key will be handled automatically)
       final roomDoc = await _cosmosService.findOne('voice_chat_rooms', roomId);
@@ -179,17 +253,38 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
       try {
         waitingParticipants = List.from(roomDoc['waitingParticipants'] ?? []);
         joinedParticipants = List.from(roomDoc['joinedParticipants'] ?? []);
+        print('[JOIN][DEBUG] Current waiting participants: ${waitingParticipants.length}');
+        print('[JOIN][DEBUG] Current joined participants: ${joinedParticipants.length}');
       } catch (e) {
         print('[JOIN][DEBUG] Error parsing participants, using empty lists: $e');
         waitingParticipants = [];
         joinedParticipants = [];
       }
       
+      // Get user name from various sources
+      String userName = 'Anonymous';
+      if (user.displayName != null && user.displayName!.isNotEmpty) {
+        userName = user.displayName!;
+      } else {
+        // Try to get name from user document
+        try {
+          final userDoc = await _cosmosService.findOne('users', user.uid);
+          if (userDoc != null && userDoc['name'] != null) {
+            userName = userDoc['name'];
+          }
+        } catch (e) {
+          print('[JOIN][DEBUG] Could not fetch user name from database: $e');
+        }
+      }
+      
       final newParticipant = {
         'uid': user.uid,
-        'name': user.displayName ?? 'Anonymous',
+        'name': userName,
         'avatarIndex': widget.selectedAvatarIndex,
+        'joinedAt': DateTime.now().toIso8601String(),
       };
+
+      print('[JOIN][DEBUG] New participant data: $newParticipant');
 
       // Check if user is already in waiting or joined participants
       bool alreadyWaiting = false;
@@ -204,6 +299,8 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
         print('[JOIN][DEBUG] Error checking existing participants: $e');
       }
 
+      print('[JOIN][DEBUG] Already waiting: $alreadyWaiting, Already joined: $alreadyJoined');
+
       if (alreadyWaiting || alreadyJoined) {
         print('[JOIN][DEBUG] User already in room, navigating to waiting screen');
       } else {
@@ -211,10 +308,12 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
         waitingParticipants.add(newParticipant);
         
         print('[JOIN][DEBUG] Adding user to waiting participants');
+        print('[JOIN][DEBUG] New waiting participants list: $waitingParticipants');
         
         // Update the room in database - simplified update (partition key handled automatically)
         await _cosmosService.updateOne('voice_chat_rooms', roomId, {
           'waitingParticipants': waitingParticipants,
+          'lastUpdated': DateTime.now().toIso8601String(),
         });
         
         print('[JOIN][DEBUG] ✅ Successfully added to waiting participants');
@@ -242,6 +341,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
           SnackBar(
             content: Text('Error joining room: ${e.toString()}'),
             backgroundColor: Colors.red,
+            duration: Duration(seconds: 5),
           ),
         );
       }
@@ -259,14 +359,17 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
     final double screenWidth = MediaQuery.of(context).size.width;
     final bool isSmallScreen = screenWidth < 360;
 
+    print('[JOIN][DEBUG] Building screen with accessType: "${widget.accessType}"');
+    print('[JOIN][DEBUG] Selected avatar index: ${widget.selectedAvatarIndex}');
+
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
         elevation: 0,
         backgroundColor: const Color(0xFF1E1E1E),
-        title: const Text(
-          "Active Antakshari Rooms",
-          style: TextStyle(
+        title: Text(
+          "Active ${widget.accessType} Rooms",
+          style: const TextStyle(
             fontWeight: FontWeight.bold,
             letterSpacing: 0.5,
           ),
@@ -274,8 +377,19 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            onPressed: () => setState(() {}),
+            onPressed: () {
+              print('[JOIN][DEBUG] Manual refresh triggered');
+              setState(() {});
+            },
             tooltip: 'Refresh',
+          ),
+          IconButton(
+            icon: const Icon(Icons.bug_report),
+            onPressed: () {
+              print('[JOIN][DEBUG] Debug info triggered');
+              _debugCollectionStructure();
+            },
+            tooltip: 'Debug Info',
           ),
         ],
       ),
@@ -290,15 +404,41 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
         child: SafeArea(
           child: Column(
             children: [
+              // Add debug info panel
+              Container(
+                margin: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.3),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Looking for: ${widget.accessType} rooms',
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
               Expanded(
                 child: FutureBuilder<List<Map<String, dynamic>>>(
                   future: _fetchActiveRooms(),
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
                       return const Center(
-                                                 child: CircularProgressIndicator(
-                           valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFEC8136)),
-                         ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            CircularProgressIndicator(
+                              valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFEC8136)),
+                            ),
+                            SizedBox(height: 16),
+                            Text(
+                              'Loading rooms...',
+                              style: TextStyle(color: Colors.white70),
+                            ),
+                          ],
+                        ),
                       );
                     }
 
@@ -307,22 +447,28 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.error_outline, color: Colors.red, size: 48),
-                            SizedBox(height: 16),
-                            Text(
+                            const Icon(Icons.error_outline, color: Colors.red, size: 48),
+                            const SizedBox(height: 16),
+                            const Text(
                               "Error loading rooms",
                               style: TextStyle(color: Colors.white, fontSize: 18),
                             ),
-                            SizedBox(height: 8),
+                            const SizedBox(height: 8),
                             Text(
                               snapshot.error.toString(),
-                              style: TextStyle(color: Colors.white70),
+                              style: const TextStyle(color: Colors.white70),
                               textAlign: TextAlign.center,
                             ),
-                            SizedBox(height: 16),
+                            const SizedBox(height: 16),
                             ElevatedButton(
-                              onPressed: () => setState(() {}),
-                              child: Text("Retry"),
+                              onPressed: () {
+                                print('[JOIN][DEBUG] Retry button pressed');
+                                setState(() {});
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFFEC8136),
+                              ),
+                              child: const Text("Retry"),
                             ),
                           ],
                         ),
@@ -330,22 +476,35 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                     }
 
                     final rooms = snapshot.data ?? [];
+                    print('[JOIN][DEBUG] Displaying ${rooms.length} rooms in UI');
+                    
                     if (rooms.isEmpty) {
                       return Center(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.meeting_room_outlined, 
+                            const Icon(Icons.meeting_room_outlined, 
                                  color: Colors.white70, size: 64),
-                            SizedBox(height: 16),
+                            const SizedBox(height: 16),
                             Text(
-                              "No active rooms",
-                              style: TextStyle(color: Colors.white70, fontSize: 18),
+                              "No active ${widget.accessType} rooms",
+                              style: const TextStyle(color: Colors.white70, fontSize: 18),
                             ),
-                            SizedBox(height: 8),
-                            Text(
+                            const SizedBox(height: 8),
+                            const Text(
                               "Create a room to get started!",
                               style: TextStyle(color: Colors.white54),
+                            ),
+                            const SizedBox(height: 16),
+                            ElevatedButton(
+                              onPressed: () {
+                                print('[JOIN][DEBUG] Create room button pressed');
+                                // Add navigation to create room screen here
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFFEC8136),
+                              ),
+                              child: const Text("Create Room"),
                             ),
                           ],
                         ),
@@ -358,6 +517,8 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                       itemBuilder: (context, index) {
                         final room = rooms[index];
                         final roomId = room['id']?.toString() ?? '';
+                        
+                        print('[JOIN][DEBUG] Rendering room $index: ${room['name']} (ID: $roomId)');
                         
                         // Safe parsing of participant data
                         List<dynamic> joinedParticipants = [];
@@ -372,10 +533,21 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                         
                         final totalParticipants = joinedParticipants.length + waitingParticipants.length;
                         
-                        final creationTime = room['createdAt'] is DateTime
-                            ? room['createdAt']
-                            : DateTime.tryParse(room['createdAt']?.toString() ?? '') ??
-                                DateTime.now();
+                        // Enhanced date parsing
+                        DateTime creationTime = DateTime.now();
+                        try {
+                          if (room['createdAt'] is DateTime) {
+                            creationTime = room['createdAt'];
+                          } else if (room['createdAt'] is String) {
+                            creationTime = DateTime.parse(room['createdAt']);
+                          } else if (room['createdAt'] is Map && room['createdAt']['\$date'] != null) {
+                            // Handle MongoDB date format
+                            creationTime = DateTime.parse(room['createdAt']['\$date']);
+                          }
+                        } catch (e) {
+                          print('[JOIN][DEBUG] Error parsing createdAt for room $roomId: $e');
+                        }
+                        
                         final timeAgo = _getTimeAgo(creationTime);
 
                         return Container(
@@ -404,7 +576,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                                 children: [
                                   Row(
                                     children: [
-                                                                             Icon(Icons.equalizer_rounded,
+                                      Icon(Icons.equalizer_rounded,
                                            color: Color(0xFFEC8136),
                                            size: isSmallScreen ? 22 : 24),
                                       SizedBox(width: isSmallScreen ? 8 : 10),
@@ -423,7 +595,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                                             ),
                                             Text(
                                               'Created by ${room['creatorName']?.toString() ?? 'Anonymous'} • $timeAgo',
-                                              style: TextStyle(
+                                              style: const TextStyle(
                                                 color: Colors.white60,
                                                 fontSize: 12,
                                               ),
@@ -435,14 +607,14 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                                         padding: EdgeInsets.symmetric(
                                             horizontal: isSmallScreen ? 8 : 10,
                                             vertical: 5),
-                                                                                 decoration: BoxDecoration(
+                                        decoration: BoxDecoration(
                                            color: Color(0xFFEC8136).withOpacity(0.2),
                                            borderRadius: BorderRadius.circular(12),
                                          ),
                                         child: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                                                                         Icon(
+                                            Icon(
                                                Icons.person,
                                                color: Color(0xFFEC8136),
                                                size: isSmallScreen ? 14 : 16,
@@ -450,7 +622,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                                             SizedBox(width: isSmallScreen ? 2 : 4),
                                             Text(
                                               totalParticipants.toString(),
-                                                                                             style: const TextStyle(
+                                              style: const TextStyle(
                                                  color: Color(0xFFEC8136),
                                                  fontWeight: FontWeight.bold,
                                                ),
@@ -461,12 +633,22 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                                     ],
                                   ),
                                   
+                                  // Show room details
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Access: ${room['accessType']} • Status: ${_getBooleanValue(room['isActive']) ? 'Active' : 'Inactive'}',
+                                    style: const TextStyle(
+                                      color: Colors.white54,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                  
                                   // Show participant avatars if any
                                   if (joinedParticipants.isNotEmpty) ...[
                                     const SizedBox(height: 8),
                                     Row(
                                       children: [
-                                        Text(
+                                        const Text(
                                           'Participants: ',
                                           style: TextStyle(
                                             color: Colors.white70,
@@ -512,7 +694,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                                             fontWeight: FontWeight.bold,
                                             fontSize: isSmallScreen ? 13 : 14),
                                       ),
-                                                                             style: ElevatedButton.styleFrom(
+                                      style: ElevatedButton.styleFrom(
                                          backgroundColor: Color(0xFFEC8136),
                                          foregroundColor: Colors.white,
                                         padding: EdgeInsets.symmetric(

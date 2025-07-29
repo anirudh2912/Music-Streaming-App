@@ -54,7 +54,7 @@ class _RewardPageState extends State<RewardPage> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Image.asset(
-                    'lib/assets/coin_logo.png',
+                    'lib/assets/coin_logo_white bg 1.png',
                     width: 20,
                     height: 20,
                   ),
@@ -95,7 +95,7 @@ class _RewardPageState extends State<RewardPage> {
                   ),
                   SizedBox(width: 4),
                   // Image.asset(
-                  //   'lib/assets/coin_logo.png',
+                  //   'lib/assets/coin_logo_white bg 1.png',
                   //   width: 20,
                   //   height: 20,
                   // ),

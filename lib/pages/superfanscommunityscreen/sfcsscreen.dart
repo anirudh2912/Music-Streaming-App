@@ -374,9 +374,11 @@ Widget build(BuildContext context) {
   return Container(
     color: Colors.black,
     child: SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: double.infinity), // Allow scrolling only when needed
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
           // Community Chat Section
           if (widget.artistId != null)
             Padding(
@@ -623,10 +625,11 @@ Widget build(BuildContext context) {
               ),
             ),
           if (widget.superFanMode) const SizedBox(height: 16),
-], // Closing the Column's children list
-      ), // Closing the SingleChildScrollView
-    ), // Closing the SafeArea
-  ); // Closing the build method return
+],
+        ),
+      ),
+    ),
+  );
 }
 }
 
@@ -2837,72 +2840,115 @@ class _RepliesListState extends State<_RepliesList> {
 }
 
 
-class SfcsBottomNavBar extends StatelessWidget {
+class SfcsBottomNavBar extends StatefulWidget {
   final String artistId;
-  const SfcsBottomNavBar({Key? key, required this.artistId}) : super(key: key);
+  final String? artistName;
+  final String? artistImage;
+  final int initialIndex;
+  
+  const SfcsBottomNavBar({
+    Key? key, 
+    required this.artistId,
+    this.artistName,
+    this.artistImage,
+    this.initialIndex = 1, // Default to Chatroom tab
+  }) : super(key: key);
+
+  @override
+  _SfcsBottomNavBarState createState() => _SfcsBottomNavBarState();
+}
+
+class _SfcsBottomNavBarState extends State<SfcsBottomNavBar> {
+  late int _currentIndex;
+  late final PageController _pageController;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentIndex = widget.initialIndex;
+    _pageController = PageController(initialPage: widget.initialIndex);
+    _pageController.addListener(_onPageChanged);
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  void _onPageChanged() {
+    setState(() {
+      _currentIndex = _pageController.page?.round() ?? 0;
+    });
+  }
+
+  void _onItemTapped(int index) {
+    if (_currentIndex == index) return; // Already on this tab
+    
+    setState(() {
+      _currentIndex = index;
+      _pageController.jumpToPage(index);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    print('[SFCS] Building SfcsBottomNavBar for artistId: $artistId');
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: Colors.grey[300]!)),
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        title: Text(widget.artistName ?? 'Artist'),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        automaticallyImplyLeading: false,
       ),
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
+      body: Column(
         children: [
-          GestureDetector(
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                    builder: (context) =>
-                        AskMeAnythingScreen(artistId: artistId)),
-              );
-            },
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+          // Main content area
+          Expanded(
+            child: PageView(
+              controller: _pageController,
+              physics: const NeverScrollableScrollPhysics(),
               children: [
-                Icon(Icons.add, size: 28),
-                SizedBox(height: 4),
-                Text('Live',
-                    style: TextStyle(fontSize: 12, color: Colors.black)),
+                AskMeAnythingScreen(artistId: widget.artistId, showBottomNav: false),
+                CommunityChatRoom(artistId: widget.artistId),
+                CollectiblesPage(artistId: widget.artistId, showBottomNav: false),
               ],
             ),
           ),
-          GestureDetector(
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                    builder: (context) =>
-                        CommunityChatRoom(artistId: artistId)),
-              );
-            },
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.chat_bubble_outline, size: 28),
-                SizedBox(height: 4),
-                Text('Chatroom',
-                    style: TextStyle(fontSize: 12, color: Colors.black)),
+          
+          // Bottom navigation bar
+          Container(
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: Colors.grey[300]!)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black12,
+                  blurRadius: 4,
+                  offset: const Offset(0, -2),
+                ),
               ],
             ),
-          ),
-          GestureDetector(
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                    builder: (context) => CollectiblesPage(artistId: artistId)),
-              );
-            },
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.card_giftcard, size: 28),
-                SizedBox(height: 4),
-                Text('Collectibles',
-                    style: TextStyle(fontSize: 12, color: Colors.black)),
+            child: BottomNavigationBar(
+              currentIndex: _currentIndex,
+              onTap: _onItemTapped,
+              backgroundColor: Colors.white,
+              selectedItemColor: Colors.pink,
+              unselectedItemColor: Colors.black54,
+              showUnselectedLabels: true,
+              type: BottomNavigationBarType.fixed,
+              items: const [
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.live_tv),
+                  label: 'Live',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.chat_bubble_outline),
+                  label: 'Chatroom',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.collections_outlined),
+                  label: 'Collectibles',
+                ),
               ],
             ),
           ),
@@ -2910,100 +2956,164 @@ class SfcsBottomNavBar extends StatelessWidget {
       ),
     );
   }
-}
+  }
 
-class SfcsScreen extends StatelessWidget {
+  Widget _buildNavItem({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    required bool isActive,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 28, color: isActive ? Colors.pink : Colors.black),
+          SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(fontSize: 12, color: isActive ? Colors.pink : Colors.black),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+
+
+class SfcsScreen extends StatefulWidget {
   final String? artistId;
   final String? artistImage;
   final String? artistName;
-  const SfcsScreen({Key? key, this.artistId, this.artistImage, this.artistName})
-      : super(key: key);
+  final int initialTabIndex;
 
-Future<bool> _isSuperFan(String userId, String artistId,
-    CosmosRestService cosmosRestService) async {
-  try {
-    print('[SFCS][DEBUG] Checking superfan status for user: $userId, artist: $artistId');
-    
-    // First try to find the user document using the user ID as partition key
-    final userDoc = await cosmosRestService.findOne('users', userId, extraHeaders: {
-      'x-ms-documentdb-partitionkey': '["$userId"]'
-    });
-    
-    if (userDoc == null) {
-      print('[SFCS] User not found: $userId');
-      return false;
+  const SfcsScreen({
+    Key? key, 
+    this.artistId, 
+    this.artistImage, 
+    this.artistName,
+    this.initialTabIndex = 0, // Default to first tab
+  }) : super(key: key);
+
+  @override
+  _SfcsScreenState createState() => _SfcsScreenState();
+}
+
+class _SfcsScreenState extends State<SfcsScreen> {
+  bool _isLoading = true;
+  bool _isSuperfan = false;
+  final CosmosRestService _cosmosRestService = CosmosRestService();
+
+  @override
+  void initState() {
+    super.initState();
+    _checkSuperfanStatus();
+  }
+
+  Future<void> _checkSuperfanStatus() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || widget.artistId == null || widget.artistId!.isEmpty) {
+      setState(() {
+        _isLoading = false;
+      });
+      return;
     }
-    
-    // Check if superfans array exists and contains the artistId
-    final superfans = (userDoc['superfans'] as List<dynamic>? ?? []).cast<String>();
-    final isSuperfan = superfans.contains(artistId);
-    
-    print('''[SFCS] Superfan check - 
-          User: $userId, 
-          Artist: $artistId, 
-          Is Superfan: $isSuperfan,
-          Superfans array: $superfans''');
-    
-    return isSuperfan;
-  } catch (e) {
-    print('[SFCS] Error checking superfan status: $e');
-    return false;
-  }
-}
 
+    try {
+      print('[SFCS][DEBUG] Checking superfan status for user: ${user.uid}, artist: ${widget.artistId}');
 
-@override
-Widget build(BuildContext context) {
-  final user = FirebaseAuth.instance.currentUser;
-  final cosmosRestService = CosmosRestService();
+      final headers = <String, String>{
+        'x-ms-documentdb-partitionkey': '["${user.uid}"]'
+      };
 
-  // If user is not logged in or artistId is not provided, show loading
-  if (user == null || artistId == null || artistId!.isEmpty) {
-    return const Scaffold(body: Center(child: CircularProgressIndicator()));
-  }
+      final superfanDoc = await _cosmosRestService.findOne('superfans', user.uid, extraHeaders: headers);
 
-  return FutureBuilder<bool>(
-    future: _isSuperFan(user.uid, artistId!, cosmosRestService),
-    builder: (context, snapshot) {
-      // Show loading while checking superfan status
-      if (!snapshot.hasData) {
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      if (superfanDoc == null || 
+          superfanDoc.containsKey('code') || 
+          superfanDoc.containsKey('message')) {
+        print('[SFCS] Superfan document not found for user: ${user.uid}');
+        _navigateToSuperfanDescription();
+        return;
       }
 
-      // If not a superfan, redirect to SuperfandescriptionPage
-      if (!snapshot.data!) {
-        // Use a post-frame callback to avoid setState during build
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(
-              builder: (context) => SuperfandescriptionPage(
-                artistId: artistId!,
-                artistName: artistName ?? 'Artist',
-                image: '',
-                artistData: {},
-              ),
-            ),
-          );
+      final superfanArtists = List<String>.from(superfanDoc['artistIds'] ?? []);
+      final isSuperfan = superfanArtists.contains(widget.artistId);
+
+      print('''[SFCS] Superfan check - 
+            User: ${user.uid}, 
+            Artist: ${widget.artistId}, 
+            Is Superfan: $isSuperfan,
+            Superfan artists: $superfanArtists''');
+
+      if (!mounted) return;
+
+      setState(() {
+        _isSuperfan = isSuperfan;
+        _isLoading = false;
+      });
+
+      if (!isSuperfan) {
+        _navigateToSuperfanDescription();
+      }
+    } catch (e, stackTrace) {
+      print('[SFCS] Error checking superfan status: $e');
+      print('[SFCS] Stack trace: $stackTrace');
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
         });
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        // Still navigate to description on error to avoid blocking user
+        _navigateToSuperfanDescription();
       }
+    }
+  }
 
-      // If superfan, show the SfcsContent
-      print('[SFCS] User is a superfan, showing SfcsContent with bottom navigation');
-      return Scaffold(
-        backgroundColor: Colors.white,
-        body: SfcsContent(
-          artistId: artistId,
-          artistImage: artistImage,
-          artistName: artistName,
-          superFanMode: true,
+  void _navigateToSuperfanDescription() {
+    if (widget.artistId == null) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (context) => SuperfandescriptionPage(
+            artistId: widget.artistId!,
+            artistName: widget.artistName ?? 'Artist',
+            image: widget.artistImage ?? '',
+            artistData: {},
+          ),
         ),
-        bottomNavigationBar: SfcsBottomNavBar(artistId: artistId!),
       );
-    },
-  );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    if (!_isSuperfan) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    print('[SFCS] User is a superfan, showing SfcsContent with top Community option');
+    return WillPopScope(
+      onWillPop: () async {
+        // Prevent going back to a previous instance of this screen
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        return false;
+      },
+      child: SfcsBottomNavBar(
+        artistId: widget.artistId!,
+        artistName: widget.artistName,
+        artistImage: widget.artistImage,
+        initialIndex: widget.initialTabIndex,
+      ),
+    );
+  }
 }
-}
+
 
 class GalleryPage extends StatelessWidget {
   final List<String> mediaUrls;

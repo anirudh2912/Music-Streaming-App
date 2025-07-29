@@ -180,8 +180,8 @@ class _SuperfanPaymentScreenState extends State<SuperfanPaymentScreen> {
                 ),
               ),
               SizedBox(height: screenHeight * 0.01),
-              _cardOption('Visa', 'lib/assets/visa_logo.png'),
-              _cardOption('Mastercard', 'lib/assets/mastercard_logo.png'),
+              _cardOption('Visa', 'lib/assets/visa_logo_white bg 1.png'),
+              _cardOption('Mastercard', 'lib/assets/mastercard_logo_white bg 1.png'),
             ],
             
             SizedBox(height: screenHeight * 0.04),

@@ -114,8 +114,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
               SizedBox(height: screenHeight * 0.02), // 2% of screen height
               const Text('Debit/Credit Card',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              _cardOption('Visa', 'lib/assets/visa_logo.png'),
-              _cardOption('Mastercard', 'lib/assets/mastercard_logo.png'),
+              _cardOption('Visa', 'lib/assets/visa_logo_white bg 1.png'),
+              _cardOption('Mastercard', 'lib/assets/mastercard_logo_white bg 1.png'),
             ],
             SizedBox(height: screenHeight * 0.03), // 3% of screen height
             SizedBox(

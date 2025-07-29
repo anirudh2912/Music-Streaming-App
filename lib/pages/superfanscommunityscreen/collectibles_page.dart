@@ -9,9 +9,15 @@ import 'package:websonix/services/cosmos_rest_service.dart';
 class CollectiblesPage extends StatefulWidget {
   final int initialTab;
   final String artistId;
-  const CollectiblesPage(
-      {Key? key, this.initialTab = 0, required this.artistId})
-      : super(key: key);
+  final bool showBottomNav;
+  
+  const CollectiblesPage({
+    Key? key,
+    this.initialTab = 0,
+    required this.artistId,
+    this.showBottomNav = true,
+  }) : super(key: key);
+  
   @override
   _CollectiblesPageState createState() => _CollectiblesPageState();
 }
@@ -36,13 +42,12 @@ class _CollectiblesPageState extends State<CollectiblesPage> {
       final userId = FirebaseAuth.instance.currentUser?.uid;
       if (userId == null) {
         print('[Collectibles] No user logged in');
+        setState(() => claimedCollectibles = []);
         return;
       }
       
-      // Use findOne with partition key for more efficient querying
-      final userDoc = await _cosmosService.findOne('users', userId, extraHeaders: {
-        'x-ms-documentdb-partitionkey': '["$userId"]'
-      });
+      // Use findOne without manual partition key - let the service handle it
+      final userDoc = await _cosmosService.findOne('users', userId);
       
       if (userDoc != null) {
         setState(() {
@@ -55,43 +60,130 @@ class _CollectiblesPageState extends State<CollectiblesPage> {
       }
     } catch (e) {
       print('[Collectibles] Error fetching claimed collectibles: $e');
-      // Optionally show an error message to the user
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to load your collectibles. Please try again.')),
-      );
-    }
-  }
-
-  Future<void> fetchArtistCollectibles() async {
-    try {
-      setState(() => isLoading = true);
+      setState(() => claimedCollectibles = []);
       
-      // Use find with a simple query for artist's collectibles
-      final docs = await _cosmosService.find('collectibles', {
-        'artistId': widget.artistId,
-      });
-      
-      setState(() {
-        artistCollectibles = docs.map<Map<String, dynamic>>((doc) {
-          final data = Map<String, dynamic>.from(doc);
-          // Ensure we have a proper ID field
-          data['id'] = doc['id'] ?? doc['_id']?.toString() ?? '';
-          return data;
-        }).toList();
-        print('[Collectibles] Fetched ${artistCollectibles.length} collectibles for artist ${widget.artistId}');
-      });
-    } catch (e) {
-      print('[Collectibles] Error fetching artist collectibles: $e');
-      // Show error to user
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to load collectibles. Please try again.')),
-      );
-    } finally {
       if (mounted) {
-        setState(() => isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Failed to load your collectibles. Please try again.'),
+            backgroundColor: Colors.red,
+          ),
+        );
       }
     }
   }
+
+Future<void> fetchArtistCollectibles() async {
+  try {
+    setState(() => isLoading = true);
+    
+    // Get all collectibles and filter by artistId
+    final allCollectibles = await _cosmosService.find('collectibles');
+    
+    print('[Collectibles] Total collectibles found: ${allCollectibles.length}');
+    
+    // Filter for this specific artist
+    final filteredCollectibles = allCollectibles.where((doc) {
+      final docArtistId = doc['artistId'];
+      final matches = docArtistId == widget.artistId;
+      if (matches) {
+        print('[Collectibles] Found matching collectible: ${doc['name']} for artist: $docArtistId');
+      }
+      return matches;
+    }).toList();
+    
+    print('[Collectibles] Filtered collectibles for artist ${widget.artistId}: ${filteredCollectibles.length}');
+    
+    setState(() {
+      artistCollectibles = filteredCollectibles.map<Map<String, dynamic>>((doc) {
+        final data = Map<String, dynamic>.from(doc);
+        // Ensure we have a proper ID field
+        data['id'] = doc['id'] ?? doc['_id']?.toString() ?? '';
+        
+        // Handle dropTime - support both string and MongoDB date object formats
+        if (data['dropTime'] != null) {
+          if (data['dropTime'] is String) {
+            try {
+              data['dropTime'] = DateTime.parse(data['dropTime']);
+            } catch (e) {
+              print('[Collectibles] Error parsing dropTime string: $e');
+              data['dropTime'] = null;
+            }
+          } else if (data['dropTime'] is Map<String, dynamic>) {
+            // Handle MongoDB-style date: {"$date": "2025-07-01T15:32:00.000Z"}
+            final dateMap = data['dropTime'] as Map<String, dynamic>;
+            if (dateMap.containsKey('\$date') && dateMap['\$date'] is String) {
+              try {
+                data['dropTime'] = DateTime.parse(dateMap['\$date']);
+                print('[Collectibles] Parsed MongoDB dropTime: ${data['dropTime']}');
+              } catch (e) {
+                print('[Collectibles] Error parsing MongoDB dropTime: $e');
+                data['dropTime'] = null;
+              }
+            } else {
+              data['dropTime'] = null;
+            }
+          }
+        }
+        
+        // Handle createdAt - support both string and MongoDB date object formats
+        if (data['createdAt'] != null) {
+          if (data['createdAt'] is String) {
+            try {
+              data['createdAt'] = DateTime.parse(data['createdAt']);
+            } catch (e) {
+              print('[Collectibles] Error parsing createdAt string: $e');
+              data['createdAt'] = DateTime.now();
+            }
+          } else if (data['createdAt'] is Map<String, dynamic>) {
+            // Handle MongoDB-style date: {"$date": "2025-06-30T15:32:14.141Z"}
+            final dateMap = data['createdAt'] as Map<String, dynamic>;
+            if (dateMap.containsKey('\$date') && dateMap['\$date'] is String) {
+              try {
+                data['createdAt'] = DateTime.parse(dateMap['\$date']);
+                print('[Collectibles] Parsed MongoDB createdAt: ${data['createdAt']}');
+              } catch (e) {
+                print('[Collectibles] Error parsing MongoDB createdAt: $e');
+                data['createdAt'] = DateTime.now();
+              }
+            } else {
+              data['createdAt'] = DateTime.now();
+            }
+          }
+        } else {
+          data['createdAt'] = DateTime.now();
+        }
+        
+        return data;
+      }).toList();
+      
+      print('[Collectibles] Processed ${artistCollectibles.length} collectibles for artist ${widget.artistId}');
+      
+      // Debug: Print each collectible's details
+      for (int i = 0; i < artistCollectibles.length; i++) {
+        final item = artistCollectibles[i];
+        print('[Collectibles] Item $i: ${item['name']} - ID: ${item['id']} - Artist: ${item['artistId']}');
+      }
+    });
+  } catch (e) {
+    print('[Collectibles] Error fetching artist collectibles: $e');
+    setState(() => artistCollectibles = []);
+    
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Failed to load collectibles. Please try again.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  } finally {
+    if (mounted) {
+      setState(() => isLoading = false);
+    }
+  }
+}
+
 
   Future<void> _handleBuyNow(Map<String, dynamic> item) async {
     try {
@@ -116,34 +208,43 @@ class _CollectiblesPageState extends State<CollectiblesPage> {
           throw Exception('User not logged in');
         }
 
-        // Prepare the update operation
-        final updateData = {
-          r'$addToSet': {'claimed_collectibles': item['id']},
-          r'$set': {
-            'claimed_collectibles_details.${item['id']}': {
-              'claimedAt': DateTime.now().toIso8601String(),
-              'price': item['price'],
-              'editionType': item['editionType'],
-              'name': item['name'],
-              'mediaUrl': item['mediaUrl'],
-              'artistId': item['artistId'],
-              'dropTime': item['dropTime'],
-              'createdAt': item['createdAt'] ?? DateTime.now().toIso8601String(),
-              'lastUpdated': DateTime.now().toIso8601String(),
-            }
-          }
+        // Get the current user document first
+        final currentUserDoc = await _cosmosService.findOne('users', userId);
+        if (currentUserDoc == null) {
+          throw Exception('User document not found');
+        }
+
+        // Update claimed collectibles list
+        final currentClaimedList = List<String>.from(currentUserDoc['claimed_collectibles'] ?? []);
+        if (!currentClaimedList.contains(item['id'])) {
+          currentClaimedList.add(item['id']);
+        }
+
+        // Update claimed collectibles details
+        final currentClaimedDetails = Map<String, dynamic>.from(currentUserDoc['claimed_collectibles_details'] ?? {});
+        currentClaimedDetails[item['id']] = {
+          'claimedAt': DateTime.now().toIso8601String(),
+          'price': item['price'],
+          'editionType': item['editionType'],
+          'name': item['name'],
+          'mediaUrl': item['mediaUrl'],
+          'artistId': item['artistId'],
+          'dropTime': item['dropTime']?.toIso8601String(),
+          'createdAt': item['createdAt']?.toIso8601String() ?? DateTime.now().toIso8601String(),
+          'lastUpdated': DateTime.now().toIso8601String(),
         };
 
-        // Update the user document
-await _cosmosService.updateOne(
-  'users',
-  userId,
-  updateData,
-  extraHeaders: {
-    'x-ms-documentdb-partitionkey': '["$userId"]'
-  },
-);
+        // Prepare the complete update data - using direct field updates instead of MongoDB operators
+        final updateData = {
+          'claimed_collectibles': currentClaimedList,
+          'claimed_collectibles_details': currentClaimedDetails,
+          'lastUpdated': DateTime.now().toIso8601String(),
+        };
 
+        print('[Collectibles] Updating user document with: $updateData');
+
+        // Update the user document
+        await _cosmosService.updateOne('users', userId, updateData);
 
         // Refresh the UI
         await fetchClaimedCollectibles();
@@ -151,7 +252,10 @@ await _cosmosService.updateOne(
         // Show success message
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Collectible claimed successfully!')),
+            const SnackBar(
+              content: Text('Collectible claimed successfully!'),
+              backgroundColor: Colors.green,
+            ),
           );
         }
       }
@@ -159,7 +263,10 @@ await _cosmosService.updateOne(
       print('[Collectibles] Error claiming collectible: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to claim collectible: ${e.toString()}')),
+          SnackBar(
+            content: Text('Failed to claim collectible: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     }
@@ -167,24 +274,36 @@ await _cosmosService.updateOne(
 
   Future<Map<String, dynamic>> getClaimedCollectibleDetails(
       String collectibleId, Map<String, dynamic> claimedDoc) async {
+    // If we already have the necessary details, return them
     if (claimedDoc.containsKey('name') && claimedDoc.containsKey('mediaUrl')) {
       return claimedDoc;
     }
-    final docs =
-        await _cosmosService.find('collectibles', {'_id': collectibleId});
-    if (docs.isNotEmpty) {
-      return {...docs.first, ...claimedDoc};
+    
+    try {
+      // Try to find the collectible details
+      final allCollectibles = await _cosmosService.find('collectibles');
+      final collectibleDoc = allCollectibles.firstWhere(
+        (doc) => doc['id'] == collectibleId || doc['_id'] == collectibleId,
+        orElse: () => <String, dynamic>{},
+      );
+      
+      if (collectibleDoc.isNotEmpty) {
+        return {...collectibleDoc, ...claimedDoc};
+      }
+    } catch (e) {
+      print('[Collectibles] Error fetching collectible details: $e');
     }
+    
     return claimedDoc;
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Colors.grey[50],
       appBar: AppBar(
         backgroundColor: Colors.white,
-        elevation: 0,
+        elevation: 1,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.black),
           onPressed: () => Navigator.of(context).pushReplacement(
@@ -197,259 +316,310 @@ await _cosmosService.updateOne(
             ),
           ),
         ),
-        title: const Text('Collectibles',
-            style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Collectibles',
+          style: TextStyle(
+            color: Colors.black,
+            fontWeight: FontWeight.bold,
+            fontSize: 20,
+          ),
+        ),
         centerTitle: true,
       ),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8),
+          // Tab selector
+          Container(
+            margin: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.grey[200],
+              borderRadius: BorderRadius.circular(25),
+            ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 _buildTabButton('Normal Collectibles', 0),
-                const SizedBox(width: 8),
                 _buildTabButton('Artist Collectibles', 1),
               ],
             ),
           ),
+          
+          // Content
           Expanded(
             child: isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : Padding(
-                    padding: const EdgeInsets.all(12.0),
-                    child: GridView.builder(
-                      padding: const EdgeInsets.all(0),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        crossAxisSpacing: 12,
-                        mainAxisSpacing: 12,
-                        childAspectRatio: 0.65,
-                      ),
-                      itemCount:
-                          selectedTab == 0 ? 0 : artistCollectibles.length,
-                      itemBuilder: (context, index) {
-                        if (selectedTab == 0) {
-                          // TODO: Implement Normal Collectibles logic if needed
-                          return const SizedBox();
-                        }
-                        final item = artistCollectibles[index];
-                        final editionType = item['editionType'] ?? '';
-                        final badge =
-                            editionType == 'Platinum' ? 'Rare' : 'Common';
-                        final isClaimed =
-                            claimedCollectibles.contains(item['id']);
-                        final dropTime = (item['dropTime'] is DateTime)
-                            ? item['dropTime']
-                            : null;
-                        final createdAt = (item['createdAt'] is DateTime)
-                            ? item['createdAt']
-                            : null;
-                        final now = DateTime.now();
-                        final isAvailable =
-                            dropTime != null && now.isAfter(dropTime);
-                        return Container(
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: Colors.grey[300]!),
-                          ),
-                          margin: const EdgeInsets.all(0),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Stack(
-                                children: [
-                                  ClipRRect(
-                                    borderRadius: const BorderRadius.only(
-                                      topLeft: Radius.circular(8),
-                                      topRight: Radius.circular(8),
-                                    ),
-                                    child: item['mediaUrl'] != null &&
-                                            item['mediaUrl']
-                                                .toString()
-                                                .isNotEmpty
-                                        ? Image.network(
-                                            item['mediaUrl'],
-                                            height: 80,
-                                            width: double.infinity,
-                                            fit: BoxFit.cover,
-                                          )
-                                        : Container(
-                                            height: 80,
-                                            width: double.infinity,
-                                            color: Colors.grey[300],
-                                          ),
-                                  ),
-                                  Positioned(
-                                    top: 8,
-                                    left: 8,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 10, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: badge == 'Rare'
-                                            ? Colors.pink
-                                            : Colors.grey,
-                                        borderRadius: BorderRadius.circular(14),
-                                      ),
-                                      child: Text(
-                                        badge,
-                                        style: const TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 10),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 8.0),
-                                child: Text(item['name'] ?? '',
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 15)),
-                              ),
-                              const SizedBox(height: 4),
-                              Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 8.0),
-                                child: dropTime != null && !isAvailable
-                                    ? Text('Available ${_formatDate(dropTime)}',
-                                        style: const TextStyle(
-                                            fontSize: 13,
-                                            color: Colors.black54))
-                                    : createdAt != null
-                                        ? Text(
-                                            'Created on ${_formatDate(createdAt)}',
-                                            style: const TextStyle(
-                                                fontSize: 13,
-                                                color: Colors.black54))
-                                        : const SizedBox(),
-                              ),
-                              if (dropTime != null)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8.0, vertical: 2),
-                                  child: Text(
-                                    'Drop Time: ${_formatDate(dropTime)}',
-                                    style: const TextStyle(
-                                        fontSize: 12, color: Colors.black87),
-                                  ),
-                                ),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8.0, vertical: 2),
-                                child: Text(
-                                  'Redemption: ${item['redemptionPeriod'] == true ? 'Yes' : 'No'}',
-                                  style: const TextStyle(
-                                      fontSize: 12, color: Colors.black87),
-                                ),
-                              ),
-                              const Spacer(),
-                              Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 8.0),
-                                child: SizedBox(
-                                  height: 36,
-                                  width: double.infinity,
-                                  child: isClaimed
-                                      ? FutureBuilder<Map<String, dynamic>>(
-                                          future: getClaimedCollectibleDetails(
-                                              item['id'], item),
-                                          builder: (context, snapshot) {
-                                            if (!snapshot.hasData) {
-                                              return Center(
-                                                  child:
-                                                      CircularProgressIndicator());
-                                            }
-                                            final claimedItem = snapshot.data!;
-                                            final editionType =
-                                                claimedItem['editionType'] ??
-                                                    '';
-                                            final badge =
-                                                editionType == 'Platinum'
-                                                    ? 'Rare'
-                                                    : 'Common';
-                                            final dropTime =
-                                                (claimedItem['dropTime']
-                                                        is DateTime)
-                                                    ? claimedItem['dropTime']
-                                                    : null;
-                                            final createdAt =
-                                                (claimedItem['createdAt']
-                                                        is DateTime)
-                                                    ? claimedItem['createdAt']
-                                                    : null;
-                                            return ElevatedButton(
-                                              onPressed: null,
-                                              style: ElevatedButton.styleFrom(
-                                                backgroundColor: Colors.grey,
-                                                shape: RoundedRectangleBorder(
-                                                  borderRadius:
-                                                      BorderRadius.circular(22),
-                                                ),
-                                                elevation: 0,
-                                                padding: EdgeInsets.zero,
-                                              ),
-                                              child: Text(
-                                                'Claimed',
-                                                style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontWeight: FontWeight.bold,
-                                                    fontSize: 15),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            );
-                                          },
-                                        )
-                                      : ElevatedButton(
-                                          onPressed: isAvailable
-                                              ? () => _handleBuyNow(item)
-                                              : null,
-                                          style: ElevatedButton.styleFrom(
-                                            backgroundColor: Colors.pink,
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(22),
-                                            ),
-                                            elevation: 0,
-                                            padding: EdgeInsets.zero,
-                                          ),
-                                          child: Text(
-                                              isAvailable
-                                                  ? 'Buy Now'
-                                                  : 'Buy Now',
-                                              style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: 15),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis),
-                                        ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
+                ? const Center(
+                    child: CircularProgressIndicator(
+                      valueColor: AlwaysStoppedAnimation<Color>(Colors.pink),
                     ),
-                  ),
+                  )
+                : _buildContent(),
           ),
         ],
       ),
-      bottomNavigationBar:
-          _BottomNavBar(selectedIndex: 2, artistId: widget.artistId!),
+      bottomNavigationBar: widget.showBottomNav
+          ? _BottomNavBar(selectedIndex: 2, artistId: widget.artistId!)
+          : null,
+    );
+  }
+
+  Widget _buildContent() {
+    if (selectedTab == 0) {
+      // Normal Collectibles - empty for now
+      return const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.card_giftcard,
+              size: 64,
+              color: Colors.grey,
+            ),
+            SizedBox(height: 16),
+            Text(
+              'No normal collectibles available',
+              style: TextStyle(
+                fontSize: 18,
+                color: Colors.grey,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Artist Collectibles
+    if (artistCollectibles.isEmpty) {
+      return const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.card_giftcard,
+              size: 64,
+              color: Colors.grey,
+            ),
+            SizedBox(height: 16),
+            Text(
+              'No artist collectibles available',
+              style: TextStyle(
+                fontSize: 18,
+                color: Colors.grey,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: GridView.builder(
+        padding: const EdgeInsets.only(bottom: 16),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+          childAspectRatio: 0.68,
+        ),
+        itemCount: artistCollectibles.length,
+        itemBuilder: (context, index) {
+          final item = artistCollectibles[index];
+          final editionType = item['editionType'] ?? '';
+          final badge = editionType == 'Platinum' ? 'Rare' : 'Common';
+          final isClaimed = claimedCollectibles.contains(item['id']);
+          final dropTime = item['dropTime'] as DateTime?;
+          final createdAt = item['createdAt'] as DateTime?;
+          final now = DateTime.now();
+          final isAvailable = dropTime == null || now.isAfter(dropTime);
+
+          return Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.1),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Image with badge
+                Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: const BorderRadius.only(
+                        topLeft: Radius.circular(12),
+                        topRight: Radius.circular(12),
+                      ),
+                      child: item['mediaUrl'] != null && item['mediaUrl'].toString().isNotEmpty
+                          ? Image.network(
+                              item['mediaUrl'],
+                              height: 100,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) {
+                                return Container(
+                                  height: 100,
+                                  color: Colors.grey[300],
+                                  child: const Icon(Icons.image_not_supported, size: 40),
+                                );
+                              },
+                            )
+                          : Container(
+                              height: 100,
+                              width: double.infinity,
+                              color: Colors.grey[300],
+                              child: const Icon(Icons.image, size: 40),
+                            ),
+                    ),
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: badge == 'Rare' ? Colors.purple : Colors.grey[600],
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          badge,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                // Content
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Name
+                        Text(
+                          item['name'] ?? 'Unnamed Collectible',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        
+                        const SizedBox(height: 6),
+                        
+                        // Date info
+                        if (dropTime != null && !isAvailable)
+                          Text(
+                            'Available ${_formatDate(dropTime)}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.orange[700],
+                              fontWeight: FontWeight.w500,
+                            ),
+                          )
+                        else if (createdAt != null)
+                          Text(
+                            'Created ${_formatDate(createdAt)}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey[600],
+                            ),
+                          ),
+                        
+                        if (dropTime != null) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Drop: ${_formatDate(dropTime)}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.black87,
+                            ),
+                          ),
+                        ],
+                        
+                        // Price
+                        if (item['price'] != null) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            '\$${item['price']}',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.green,
+                            ),
+                          ),
+                        ],
+                        
+                        const Spacer(),
+                        
+                        // Action button
+                        SizedBox(
+                          width: double.infinity,
+                          height: 36,
+                          child: isClaimed
+                              ? ElevatedButton(
+                                  onPressed: null,
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.grey[400],
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                    ),
+                                    elevation: 0,
+                                  ),
+                                  child: const Text(
+                                    'Claimed',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                )
+                              : ElevatedButton(
+                                  onPressed: isAvailable ? () => _handleBuyNow(item) : null,
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: isAvailable ? Colors.pink : Colors.grey[400],
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                    ),
+                                    elevation: 0,
+                                  ),
+                                  child: Text(
+                                    isAvailable ? 'Buy Now' : 'Coming Soon',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 
   Widget _buildTabButton(String label, int tabIndex) {
+    final isSelected = selectedTab == tabIndex;
     return Expanded(
       child: GestureDetector(
         onTap: () {
@@ -459,16 +629,18 @@ await _cosmosService.updateOne(
         },
         child: Container(
           height: 40,
+          margin: const EdgeInsets.all(2),
           decoration: BoxDecoration(
-            color: selectedTab == tabIndex ? Colors.pink : Colors.grey[200],
+            color: isSelected ? Colors.pink : Colors.transparent,
             borderRadius: BorderRadius.circular(20),
           ),
           child: Center(
             child: Text(
               label,
               style: TextStyle(
-                color: selectedTab == tabIndex ? Colors.white : Colors.black,
-                fontWeight: FontWeight.bold,
+                color: isSelected ? Colors.white : Colors.black,
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
               ),
             ),
           ),
@@ -483,18 +655,8 @@ await _cosmosService.updateOne(
 
   String _monthName(int month) {
     const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec'
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
     ];
     return months[month - 1];
   }
@@ -503,6 +665,7 @@ await _cosmosService.updateOne(
 class _BottomNavBar extends StatelessWidget {
   final int selectedIndex;
   final String artistId;
+  
   const _BottomNavBar({required this.selectedIndex, required this.artistId});
 
   @override
@@ -510,21 +673,27 @@ class _BottomNavBar extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        border: Border(top: BorderSide(color: Colors.grey[300]!)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.1),
+            blurRadius: 10,
+            offset: const Offset(0, -2),
+          ),
+        ],
       ),
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
           _NavBarItem(
-            icon: Icons.add,
+            icon: Icons.live_tv,
             label: 'Live',
             selected: selectedIndex == 0,
             onTap: () {
               Navigator.of(context).pushReplacement(
                 MaterialPageRoute(
-                    builder: (context) =>
-                        AskMeAnythingScreen(artistId: artistId)),
+                  builder: (context) => AskMeAnythingScreen(artistId: artistId),
+                ),
               );
             },
           ),
@@ -535,8 +704,8 @@ class _BottomNavBar extends StatelessWidget {
             onTap: () {
               Navigator.of(context).pushReplacement(
                 MaterialPageRoute(
-                    builder: (context) =>
-                        CommunityChatRoom(artistId: artistId)),
+                  builder: (context) => CommunityChatRoom(artistId: artistId),
+                ),
               );
             },
           ),
@@ -557,31 +726,43 @@ class _NavBarItem extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback? onTap;
-  const _NavBarItem(
-      {required this.icon,
-      required this.label,
-      this.selected = false,
-      this.onTap});
+  
+  const _NavBarItem({
+    required this.icon,
+    required this.label,
+    this.selected = false,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: selected
             ? BoxDecoration(
-                color: Colors.black12,
-                borderRadius: BorderRadius.circular(8),
+                color: Colors.pink[50],
+                borderRadius: BorderRadius.circular(12),
               )
             : null,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 28, color: Colors.black),
+            Icon(
+              icon,
+              size: 24,
+              color: selected ? Colors.pink : Colors.grey[600],
+            ),
             const SizedBox(height: 4),
-            Text(label,
-                style: const TextStyle(fontSize: 12, color: Colors.black)),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                color: selected ? Colors.pink : Colors.grey[600],
+                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
           ],
         ),
       ),
