@@ -15,6 +15,7 @@ import 'package:websonix/pages/found_a_voice_page.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import 'package:provider/provider.dart';
 import 'package:websonix/providers/user_provider.dart';
+import 'package:websonix/pages/report.dart';
 
 class Customdrawer extends StatefulWidget {
   const Customdrawer({super.key});
@@ -273,6 +274,21 @@ class _CustomdrawerState extends State<Customdrawer> {
                     MaterialPageRoute(
                       builder: (context) => const FoundAVoicePage(),
                     ));
+              },
+            ),
+            ListTile(
+              title: const Text("Report",
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 25,
+                      fontWeight: FontWeight.w700)),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const ReportFullScreen(),
+                  ),
+                );
               },
             ),
             ListTile(

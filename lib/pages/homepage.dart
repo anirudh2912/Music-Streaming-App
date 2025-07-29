@@ -435,8 +435,13 @@ class _HomepageState extends State<Homepage> {
       imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
     }
 
+    // Parse artist names - split by comma and trim whitespace
+    List<String> artistNames = username.split(',').map((name) => name.trim()).toList();
+    String firstArtistName = artistNames.isNotEmpty ? artistNames[0] : 'Unknown Artist';
+    String remainingArtists = artistNames.length > 1 ? artistNames.skip(1).join(', ') : '';
+
     return FutureBuilder<Map<String, dynamic>>(
-      future: _fetchArtistData(username),
+      future: _fetchArtistData(firstArtistName),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return Container(
@@ -454,7 +459,7 @@ class _HomepageState extends State<Homepage> {
         }
 
         final artistData = snapshot.data!;
-        String stageName = artistData['stageName'] ?? username;
+        String stageName = artistData['stageName'] ?? firstArtistName;
         String profilePic = artistData['profilePicture'] ?? 'lib/assets/default_artist.png';
 
         return GestureDetector(
@@ -462,12 +467,12 @@ class _HomepageState extends State<Homepage> {
             String encodedMusicFileUrl = Uri.encodeFull(musicFileUrl);
             print('Trying to play: songName=$songName, musicFileUrl=$encodedMusicFileUrl, imageUrl=$imageUrl, songId=$nftId');
             context.read<MusicPlayerProvider>().playSong(
-              songName,
-              stageName,
-              imageUrl,
-              encodedMusicFileUrl,
-              songId: nftId,
-            );
+                  songName,
+                  username, // Use full username with all artists instead of stageName
+                  imageUrl,
+                  encodedMusicFileUrl,
+                  songId: nftId,
+                );
           },
           child: Container(
             width: 140,
@@ -525,28 +530,55 @@ class _HomepageState extends State<Homepage> {
                         ),
                       if (profilePic.isNotEmpty) SizedBox(width: 6),
                       Expanded(
-                        child: GestureDetector(
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => ArtistDetails(
-                                  artistName: stageName,
-                                  artistImage: profilePic,
-                                  artistData: artistData,
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              // First artist name - clickable
+                              WidgetSpan(
+                                child: GestureDetector(
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) => ArtistDetails(
+                                          artistName: stageName,
+                                          artistImage: profilePic,
+                                          artistData: artistData,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  child: Text(
+                                    stageName,
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 12,
+                                    ),
+                                  ),
                                 ),
                               ),
-                            );
-                          },
-                          child: Text(
-                            stageName,
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                              // Comma separator
+                              if (remainingArtists.isNotEmpty)
+                                TextSpan(
+                                  text: ', ',
+                                  style: const TextStyle(
+                                    color: Colors.white54,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              // Remaining artists - static text
+                              if (remainingArtists.isNotEmpty)
+                                TextSpan(
+                                  text: remainingArtists,
+                                  style: const TextStyle(
+                                    color: Colors.white54,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                            ],
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],
@@ -654,8 +686,13 @@ class HorizontalMusicSection extends StatelessWidget {
       imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
     }
 
+    // Parse artist names - split by comma and trim whitespace
+    List<String> artistNames = username.split(',').map((name) => name.trim()).toList();
+    String firstArtistName = artistNames.isNotEmpty ? artistNames[0] : 'Unknown Artist';
+    String remainingArtists = artistNames.length > 1 ? artistNames.skip(1).join(', ') : '';
+
     return FutureBuilder<Map<String, dynamic>>(
-      future: _fetchArtistData(username),
+      future: _fetchArtistData(firstArtistName),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return Container(
@@ -674,7 +711,7 @@ class HorizontalMusicSection extends StatelessWidget {
         }
 
         final artistData = snapshot.data!;
-        String stageName = artistData['stageName'] ?? username;
+        String stageName = artistData['stageName'] ?? firstArtistName;
         String profilePic = artistData['profilePicture'] ?? 'lib/assets/default_artist.png';
 
         return GestureDetector(
@@ -682,12 +719,12 @@ class HorizontalMusicSection extends StatelessWidget {
             String encodedMusicFileUrl = Uri.encodeFull(musicFileUrl);
             print('Trying to play horizontal: songName=$songName, musicFileUrl=$encodedMusicFileUrl, imageUrl=$imageUrl, songId=$nftId');
             context.read<MusicPlayerProvider>().playSong(
-              songName,
-              stageName,
-              imageUrl,
-              encodedMusicFileUrl,
-              songId: nftId,
-            );
+                  songName,
+                  username, // Use full username with all artists instead of stageName
+                  imageUrl,
+                  encodedMusicFileUrl,
+                  songId: nftId,
+                );
           },
           child: Container(
             width: 140,
@@ -742,28 +779,89 @@ class HorizontalMusicSection extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         maxLines: 1,
                       ),
-                      GestureDetector(
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => ArtistDetails(
-                                artistName: stageName,
-                                artistImage: profilePic,
-                                artistData: artistData,
+                      Row(
+                        children: [
+                          // First artist name - clickable
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => ArtistDetails(
+                                      artistName: stageName,
+                                      artistImage: profilePic,
+                                      artistData: artistData,
+                                    ),
+                                  ),
+                                );
+                              },
+                              child: Text.rich(
+                                TextSpan(
+                                  children: [
+                                    // First artist name - clickable
+                                    WidgetSpan(
+                                      child: GestureDetector(
+                                        onTap: () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) => ArtistDetails(
+                                                artistName: stageName,
+                                                artistImage: profilePic,
+                                                artistData: artistData,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                        child: Text(
+                                          stageName,
+                                          style: const TextStyle(
+                                            color: Color(0xFF706687),
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    // Comma separator
+                                    if (remainingArtists.isNotEmpty)
+                                      TextSpan(
+                                        text: ', ',
+                                        style: const TextStyle(
+                                          color: Color(0xFF5A5A5A),
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    // Remaining artists - static text
+                                    if (remainingArtists.isNotEmpty)
+                                      TextSpan(
+                                        text: remainingArtists,
+                                        style: const TextStyle(
+                                          color: Color(0xFF5A5A5A),
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                          );
-                        },
-                        child: Text(
-                          stageName,
-                          style: const TextStyle(
-                            color: Color(0xFF706687),
-                            fontSize: 14,
                           ),
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
-                        ),
+                          // Remaining artists - static text (only if there are remaining artists)
+                          if (remainingArtists.isNotEmpty)
+                            Expanded(
+                              child: Text(
+                                ', $remainingArtists',
+                                style: const TextStyle(
+                                  color: Color(0xFF5A5A5A),
+                                  fontSize: 13,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                                maxLines: 1,
+                              ),
+                            ),
+                        ],
                       ),
                     ],
                   ),

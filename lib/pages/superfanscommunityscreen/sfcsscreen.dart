@@ -14,6 +14,7 @@ import 'dart:math' as math;
 import '../buy_superfan/superfandescription.dart';
 import 'comment_cache_service.dart';
 import 'community_chat_list_item.dart';
+import '../report.dart';
 
 class SfcsContent extends StatefulWidget {
   final String? artistId;
@@ -1842,31 +1843,28 @@ Widget build(BuildContext context) {
                                           children: [
                                             Row(
                                               children: [
-                                                Text(data['username'] ?? 'User',
-                                                    style: TextStyle(
-                                                        color: Colors.white,
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        fontSize: 14)),
-                                                SizedBox(width: 8),
-                                                Text(
-                                                    _formatCommentTime(
-                                                        data['timestamp']),
-                                                    style: TextStyle(
-                                                        color: Colors.white54,
-                                                        fontSize: 11)),
-                                              ],
-                                            ),
-                                            Text(data['text'] ?? '',
-                                                style: TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 14)),
-                                            Row(
-                                              children: [
-                                                Wrap(
-                                                  spacing: 4,
-                                                  crossAxisAlignment:
-                                                      WrapCrossAlignment.center,
+                                                Expanded(
+                                                  child: Row(
+                                                    children: [
+                                                      Text(data['username'] ?? 'User',
+                                                          style: TextStyle(
+                                                              color: Colors.white,
+                                                              fontWeight:
+                                                                  FontWeight.bold,
+                                                              fontSize: 14)),
+                                                      SizedBox(width: 8),
+                                                      Text(
+                                                          _formatCommentTime(
+                                                              data['timestamp']),
+                                                          style: TextStyle(
+                                                              color: Colors.white54,
+                                                              fontSize: 11)),
+                                                    ],
+                                                  ),
+                                                ),
+                                                // Likes moved to the right end of username line
+                                                Row(
+                                                  mainAxisSize: MainAxisSize.min,
                                                   children: [
                                                     IconButton(
                                                       icon: Icon(
@@ -1890,7 +1888,7 @@ Widget build(BuildContext context) {
                                                                       r'$pull':
                                                                           {
                                                                         'likes':
-                                                                            user.uid
+                                                                          user.uid
                                                                       }
                                                                     });
                                                               } else {
@@ -1902,7 +1900,7 @@ Widget build(BuildContext context) {
                                                                       r'$push':
                                                                           {
                                                                         'likes':
-                                                                            user.uid
+                                                                          user.uid
                                                                       }
                                                                     });
                                                               }
@@ -1923,7 +1921,17 @@ Widget build(BuildContext context) {
                                                             fontSize: 13)),
                                                   ],
                                                 ),
-                                                SizedBox(width: 12),
+                                              ],
+                                            ),
+                                            Text(data['text'] ?? '',
+                                                style: TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 14)),
+                                            Wrap(
+                                              spacing: 8,
+                                              runSpacing: 4,
+                                              crossAxisAlignment: WrapCrossAlignment.center,
+                                              children: [
                                                 TextButton(
                                                   onPressed: user == null
                                                       ? null
@@ -1942,7 +1950,6 @@ Widget build(BuildContext context) {
                                                           fontSize: 13)),
                                                 ),
                                                 if (isOwn) ...[
-                                                  SizedBox(width: 8),
                                                   IconButton(
                                                     icon: Icon(Icons.edit,
                                                         color: Colors.white54,
@@ -1957,35 +1964,62 @@ Widget build(BuildContext context) {
                                                     },
                                                     tooltip: 'Edit',
                                                   ),
-IconButton(
-  icon: Icon(Icons.delete, color: Colors.red[300], size: 18),
-  onPressed: () async {
-    // Show confirmation dialog
-    final shouldDelete = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Delete Comment'),
-        content: Text('Are you sure you want to delete this comment?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text('Delete', style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
-    );
-    
-    if (shouldDelete == true) {
-      await _deleteComment(postId, commentId);
-      setState(() {}); // Refresh UI
-    }
-  },
-  tooltip: 'Delete',
-),
+                                                  IconButton(
+                                                    icon: Icon(Icons.delete, color: Colors.red[300], size: 18),
+                                                    onPressed: () async {
+                                                      // Show confirmation dialog
+                                                      final shouldDelete = await showDialog<bool>(
+                                                        context: context,
+                                                        builder: (context) => AlertDialog(
+                                                          title: Text('Delete Comment'),
+                                                          content: Text('Are you sure you want to delete this comment?'),
+                                                          actions: [
+                                                            TextButton(
+                                                              onPressed: () => Navigator.pop(context, false),
+                                                              child: Text('Cancel'),
+                                                            ),
+                                                            TextButton(
+                                                              onPressed: () => Navigator.pop(context, true),
+                                                              child: Text('Delete', style: TextStyle(color: Colors.red)),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      );
+                                                      
+                                                      if (shouldDelete == true) {
+                                                        await _deleteComment(postId, commentId);
+                                                        setState(() {}); // Refresh UI
+                                                      }
+                                                    },
+                                                    tooltip: 'Delete',
+                                                  ),
+                                                  PopupMenuButton<String>(
+                                                    icon: Icon(Icons.more_vert, color: Colors.white54, size: 18),
+                                                    onSelected: (value) async {
+                                                      if (value == 'report') {
+                                                        // Show report bottom sheet
+                                                        showReportBottomSheet(
+                                                          context,
+                                                          commentId: commentId,
+                                                          postId: widget.postData['id'],
+                                                          reportedUserId: data['userId'],
+                                                          reportedContent: data['text'],
+                                                        );
+                                                      }
+                                                    },
+                                                    itemBuilder: (context) => [
+                                                      PopupMenuItem<String>(
+                                                        value: 'report',
+                                                        child: Row(
+                                                          children: [
+                                                            Icon(Icons.flag, color: Colors.orange[300], size: 16),
+                                                            SizedBox(width: 8),
+                                                            Text('Report', style: TextStyle(color: Colors.orange[300])),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
                                                 ],
                                               ],
                                             ),
