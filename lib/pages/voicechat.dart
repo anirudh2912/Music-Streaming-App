@@ -1456,37 +1456,94 @@ void _startLetterRotationTimer() {
   _roundTimer = Timer(const Duration(seconds: 1), () async {
     try {
       final callParticipants = widget.call.state.value.callParticipants;
-      if (callParticipants.isEmpty) return;
+      if (callParticipants.isEmpty) {
+        print('[GAME][ERROR] No participants available for turn rotation');
+        return;
+      }
       
-      // Fix: Properly cycle through all participants
-      final currentIndex = callParticipants.indexWhere((p) => p.userId == activeUserId);
-      final nextIndex = (currentIndex + 1) % callParticipants.length;
+      print('[GAME][DEBUG] Current active user: $activeUserId');
+      print('[GAME][DEBUG] Available participants: ${callParticipants.map((p) => '${p.name}(${p.userId})').toList()}');
       
-      final nextParticipant = callParticipants[nextIndex];
+      // Find current participant index
+      int currentIndex = -1;
+      for (int i = 0; i < callParticipants.length; i++) {
+        if (callParticipants[i].userId == activeUserId) {
+          currentIndex = i;
+          break;
+        }
+      }
+      
+      // If current user not found, start from 0
+      if (currentIndex == -1) {
+        print('[GAME][DEBUG] Current active user not found in participants, starting from index 0');
+        currentIndex = 0;
+      } else {
+        // Move to next participant
+        currentIndex = (currentIndex + 1) % callParticipants.length;
+      }
+      
+      final nextParticipant = callParticipants[currentIndex];
       final random = Random();
-      currentRandomLetter = alphabet[random.nextInt(alphabet.length)];
+      final newLetter = alphabet[random.nextInt(alphabet.length)];
+
+      print('[GAME][DEBUG] Next participant: ${nextParticipant.name}(${nextParticipant.userId})');
+      print('[GAME][DEBUG] New letter: $newLetter');
 
       final cosmos = CosmosRestService();
       final headers = <String, String>{
         'x-ms-documentdb-partitionkey': '["${widget.roomId}"]'
       };
       
+      // Update the database with new turn information
       await cosmos.updateOne('voice_chat_rooms', widget.roomId, {
         'currentActiveUser': nextParticipant.userId,
-        'currentLetter': currentRandomLetter,
+        'currentLetter': newLetter,
         'currentRoundStartTime': DateTime.now().toUtc().toIso8601String(),
         'votedUsers': [], // Reset votes for new turn
         'updatedAt': DateTime.now().toUtc().toIso8601String(),
       }, extraHeaders: headers);
 
-      // Update local state immediately
-      setState(() {
-        activeUserId = nextParticipant.userId;
-        remainingRoundSeconds = 40;
-        hasVoted = false;
-      });
+      print('[GAME][DEBUG] ✅ Database updated successfully');
+
+      // Update local state immediately for better UX
+      if (mounted) {
+        setState(() {
+          activeUserId = nextParticipant.userId;
+          currentRandomLetter = newLetter;
+          remainingRoundSeconds = 40;
+          hasVoted = false;
+          _isVoting = false;
+          _voteResult = '';
+        });
+        
+        print('[GAME][DEBUG] ✅ Local state updated successfully');
+        
+        // Show notification about turn change
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              nextParticipant.userId == currentUser?.uid 
+                ? "Your turn! Sing with letter '$newLetter'"
+                : "${nextParticipant.name.split('@').first}'s turn with letter '$newLetter'",
+            ),
+            backgroundColor: nextParticipant.userId == currentUser?.uid 
+              ? Colors.green 
+              : Colors.blue,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+      
     } catch (e) {
       print('[GAME][ERROR] Error in letter rotation: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error changing turn: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   });
 }
@@ -1517,6 +1574,9 @@ void _startGame() async {
     activeParticipantIndex = random.nextInt(callParticipants.length);
     final activeParticipant = callParticipants[activeParticipantIndex];
     currentRandomLetter = alphabet[random.nextInt(alphabet.length)];
+
+    print('[GAME][DEBUG] First player: ${activeParticipant.name}(${activeParticipant.userId})');
+    print('[GAME][DEBUG] First letter: $currentRandomLetter');
 
     // Initialize player scores for all participants
     Map<String, int> initialScores = {};
@@ -1553,7 +1613,22 @@ void _startGame() async {
         activeUserId = activeParticipant.userId;
         playerScores = initialScores;
         hasVoted = false;
+        _isVoting = false;
+        _voteResult = '';
       });
+      
+      // Show game start notification
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            activeParticipant.userId == currentUser?.uid 
+              ? "Game started! Your turn with letter '$currentRandomLetter'"
+              : "Game started! ${activeParticipant.name.split('@').first}'s turn with letter '$currentRandomLetter'",
+          ),
+          backgroundColor: Colors.green,
+          duration: const Duration(seconds: 3),
+        ),
+      );
     }
 
     _startGameTimer();
@@ -1762,12 +1837,21 @@ Future<void> _refreshRoomData() async {
     if (roomDoc != null && mounted) {
       final newPlayerScores = Map<String, dynamic>.from(roomDoc['playerScores'] ?? {});
       final newActiveUserId = roomDoc['currentActiveUser'] ?? "";
+      final newCurrentLetter = roomDoc['currentLetter'] ?? "";
       final newVotedUsers = List<String>.from(roomDoc['votedUsers'] ?? []);
       final newHasVoted = newVotedUsers.contains(currentUser?.uid);
+      final newIsGameStarted = roomDoc['gameStarted'] ?? false;
+      
+      // Check if there's a change in active user (new turn)
+      final isNewTurn = activeUserId != newActiveUserId && newActiveUserId.isNotEmpty;
+      
+      if (isNewTurn) {
+        print('[GAME][DEBUG] New turn detected: $activeUserId -> $newActiveUserId');
+      }
       
       setState(() {
-        isGameStarted = roomDoc['gameStarted'] ?? false;
-        currentRandomLetter = roomDoc['currentLetter'] ?? "";
+        isGameStarted = newIsGameStarted;
+        currentRandomLetter = newCurrentLetter;
         activeUserId = newActiveUserId;
         playerScores = Map<String, int>.from(newPlayerScores);
         gameEndTime = roomDoc['gameEndTime'] != null
@@ -1776,14 +1860,22 @@ Future<void> _refreshRoomData() async {
         hasVoted = newHasVoted;
         
         // Reset voting state if it's a new turn
-        if (activeUserId != newActiveUserId) {
+        if (isNewTurn) {
           _isVoting = false;
           _voteResult = '';
+          remainingRoundSeconds = 40; // Reset round timer
         }
+        
+        // Update waiting participants count
+        final waitingParticipants = List<Map<String, dynamic>>.from(
+            roomDoc['waitingParticipants'] ?? []);
+        _waitingParticipantsCount = waitingParticipants.length;
       });
+      
+      print('[GAME][DEBUG] Room data refreshed - Active: $activeUserId, Letter: $currentRandomLetter');
     }
   } catch (e) {
-    debugPrint('[VOICE_CHAT][ERROR] Error refreshing room data: $e');
+    print('[VOICE_CHAT][ERROR] Error refreshing room data: $e');
   }
 }
 

@@ -59,15 +59,9 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
         break;
       case AppLifecycleState.paused:
       case AppLifecycleState.inactive:
-        print('[BLEND][DEBUG] 📱 App paused/inactive - setting inLocationPage to false');
-        _setLocationPageStatus(false);
-        break;
       case AppLifecycleState.detached:
-        print('[BLEND][DEBUG] 📱 App detached - setting inLocationPage to false');
-        _setLocationPageStatus(false);
-        break;
       case AppLifecycleState.hidden:
-        print('[BLEND][DEBUG] 📱 App hidden - setting inLocationPage to false');
+        print('[BLEND][DEBUG] 📱 App paused/inactive/detached/hidden - setting inLocationPage to false');
         _setLocationPageStatus(false);
         break;
     }
@@ -276,6 +270,7 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
       print('[BLEND][DEBUG] 🔍 Querying "location" collection for nearby users...');
       print('[BLEND][DEBUG] 📍 My location: ${_currentLocation!.latitude}, ${_currentLocation!.longitude}');
       print('[BLEND][DEBUG] 📏 Search radius: ${_radiusMeters} meters');
+      print('[BLEND][DEBUG] 👤 Current user ID: ${_currentUser!.uid}');
       
       // Get all users from "location" collection
       final users = await _cosmosService.find('location');
@@ -284,23 +279,40 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
       List<NearbyUser> nearby = [];
       int activeUsersCount = 0;
       int totalProcessedUsers = 0;
+      int skippedCurrentUser = 0;
       
       for (var user in users) {
         totalProcessedUsers++;
         final userId = user['id'] ?? user['userId'];
+        final userIdString = userId?.toString();
         
-        print('[BLEND][DEBUG] 🔍 Processing user $totalProcessedUsers: $userId');
-        print('[BLEND][DEBUG] 📄 User inLocationPage: ${user['inLocationPage']}');
+        print('[BLEND][DEBUG] 🔍 Processing user $totalProcessedUsers: $userIdString');
         
-        // Skip current user
-        if (userId == _currentUser!.uid) {
-          print('[BLEND][DEBUG] ⏭️ Skipping current user: $userId');
+        // ENHANCED: Skip current user with multiple checks
+        if (userIdString == _currentUser!.uid || 
+            userId == _currentUser!.uid ||
+            user['email'] == _currentUser!.email ||
+            (user['username'] == _currentUser!.displayName && _currentUser!.displayName != null)) {
+          print('[BLEND][DEBUG] ⏭️ Skipping current user: $userIdString (reason: matches current user)');
+          skippedCurrentUser++;
+          continue;
+        }
+        
+        // Additional safety check - if username matches exactly and it's not a generic username
+        final username = user['username']?.toString() ?? '';
+        final currentUsername = _currentUser!.displayName ?? '';
+        if (username.isNotEmpty && 
+            currentUsername.isNotEmpty && 
+            username == currentUsername && 
+            !username.startsWith('User-')) {
+          print('[BLEND][DEBUG] ⏭️ Skipping user with same username: $username');
+          skippedCurrentUser++;
           continue;
         }
         
         // Check if user is in location page
         if (user['inLocationPage'] != true) {
-          print('[BLEND][DEBUG] 👤 User $userId not in location page - skipping');
+          print('[BLEND][DEBUG] 👤 User $userIdString not in location page - skipping');
           continue;
         }
         
@@ -321,18 +333,23 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
           print('[BLEND][DEBUG] 📏 User ${user['username']} distance: ${distance.toStringAsFixed(1)}m (limit: ${_radiusMeters}m)');
           
           if (distance <= _radiusMeters) {
-            nearby.add(NearbyUser(
-              id: userId,
-              username: user['username'] ?? 'Unknown',
-              distance: distance,
-              location: loc,
-            ));
-            print('[BLEND][DEBUG] ✅ Added nearby user: ${user['username']} (${distance.toStringAsFixed(1)}m)');
+            // Final check before adding to ensure it's not the current user
+            if (userIdString != _currentUser!.uid) {
+              nearby.add(NearbyUser(
+                id: userIdString ?? '',
+                username: user['username'] ?? 'Unknown',
+                distance: distance,
+                location: loc,
+              ));
+              print('[BLEND][DEBUG] ✅ Added nearby user: ${user['username']} (${distance.toStringAsFixed(1)}m)');
+            } else {
+              print('[BLEND][DEBUG] ⚠️ Final check prevented adding current user to nearby list');
+            }
           } else {
             print('[BLEND][DEBUG] ❌ User too far: ${user['username']} (${distance.toStringAsFixed(1)}m)');
           }
         } else {
-          print('[BLEND][DEBUG] ❌ User has no location data: $userId');
+          print('[BLEND][DEBUG] ❌ User has no location data: $userIdString');
         }
       }
       
@@ -340,6 +357,7 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
       
       print('[BLEND][DEBUG] 📊 Summary:');
       print('[BLEND][DEBUG] 📊 Total users processed: $totalProcessedUsers');
+      print('[BLEND][DEBUG] 👤 Current user instances skipped: $skippedCurrentUser');
       print('[BLEND][DEBUG] 🎯 Active users in location page: $activeUsersCount');
       print('[BLEND][DEBUG] 📍 Found ${nearby.length} nearby users within ${_radiusMeters}m');
       
@@ -372,13 +390,20 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
   Future<void> _sendJoinRequest(String targetUserId, String targetUsername) async {
     if (_currentUser == null) return;
     
+    // Additional safety check - don't allow sending request to yourself
+    if (targetUserId == _currentUser!.uid) {
+      print('[BLEND][ERROR] ⚠️ Attempted to send join request to self - blocking');
+      _showSnackBar("Cannot send request to yourself");
+      return;
+    }
+    
     try {
       String requesterId = _currentUser!.uid;
       String requesterName = _currentUser!.displayName ?? "User-${requesterId.substring(0, 5)}";
       String requestId = '${requesterId}_${targetUserId}_${DateTime.now().millisecondsSinceEpoch}';
       
       final requestData = {
-        'id': requestId, // More unique ID combining both user IDs
+        'id': requestId,
         'targetUserId': targetUserId,
         'requesterId': requesterId,
         'requesterName': requesterName,
@@ -595,16 +620,20 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
   }
 
   void _showSnackBar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: Duration(seconds: 3),
-      ),
-    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: Duration(seconds: 3),
+        ),
+      );
+    }
   }
 
   @override
   void dispose() {
+    print('[BLEND][DEBUG] 🏁 LocationUpdatePage disposing...');
+    
     // Remove observer
     WidgetsBinding.instance.removeObserver(this);
     
@@ -613,141 +642,169 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
     _pollingTimer?.cancel();
     _nearbyUsersTimer?.cancel();
     
-    // Set location page status to false when leaving page
+    // ENHANCED: Set location page status to false when leaving page
     if (_currentUser != null) {
-      _setLocationPageStatus(false);
+      // Use a fire-and-forget approach for dispose to ensure it executes
+      _setLocationPageStatusSync(false);
     }
     
     super.dispose();
   }
 
+  // NEW: Fire-and-forget version for dispose
+  void _setLocationPageStatusSync(bool isOnPage) {
+    if (_currentUser == null) return;
+    
+    print('[BLEND][DEBUG] 🔄 Setting inLocationPage to $isOnPage synchronously...');
+    
+    // Fire and forget - don't await in dispose
+    _cosmosService.updateOne('location', _currentUser!.uid, {
+      'inLocationPage': isOnPage,
+      'lastUpdated': DateTime.now().toIso8601String(),
+    }, extraHeaders: {
+      'x-ms-documentdb-partitionkey': '["${_currentUser!.uid}"]'
+    }).then((_) {
+      print('[BLEND][DEBUG] ✅ Successfully set inLocationPage to $isOnPage');
+    }).catchError((e) {
+      print('[BLEND][ERROR] ❌ Error setting inLocationPage to $isOnPage: $e');
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Center(child: AnimatedRippleEffect()),
-          const SizedBox(height: 20),
-          Column(
-            children: [
-              Text(
-                _isLoadingLocation ? "Getting your location..." : "Searching for nearby users...",
-                style: TextStyle(
-                    fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black),
-              ),
-              SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    _isLocationSavedInDb ? Icons.cloud_done : Icons.cloud_off,
-                    color: _isLocationSavedInDb ? Colors.green : Colors.red,
-                    size: 16,
-                  ),
-                  SizedBox(width: 4),
-                  Text(
-                    _isLocationSavedInDb ? "Location saved to DB" : "Location not saved",
-                    style: TextStyle(
-                      fontSize: 12,
+    return WillPopScope(
+      onWillPop: () async {
+        // Handle back button press
+        print('[BLEND][DEBUG] 🔙 Back button pressed - setting inLocationPage to false');
+        await _setLocationPageStatus(false);
+        return true;
+      },
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        body: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Center(child: AnimatedRippleEffect()),
+            const SizedBox(height: 20),
+            Column(
+              children: [
+                Text(
+                  _isLoadingLocation ? "Getting your location..." : "Searching for nearby users...",
+                  style: TextStyle(
+                      fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black),
+                ),
+                SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      _isLocationSavedInDb ? Icons.cloud_done : Icons.cloud_off,
                       color: _isLocationSavedInDb ? Colors.green : Colors.red,
+                      size: 16,
                     ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          SizedBox(
-            width: 300,
-            height: 150,
-            child: _nearbyUsers.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.location_searching, 
-                             color: Colors.black54, size: 32),
-                        SizedBox(height: 8),
-                        Text("No nearby users found.",
-                            style: TextStyle(color: Colors.black54)),
-                        Text("Scanning every 5 seconds...",
-                            style: TextStyle(color: Colors.black38, fontSize: 12)),
-                      ],
-                    ))
-                : ListView.builder(
-                    itemCount: _nearbyUsers.length,
-                    itemBuilder: (context, index) {
-                      final user = _nearbyUsers[index];
-                      return ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: Color(0xFFE04DD6),
-                          child: Text(
-                            user.username.isNotEmpty 
-                                ? user.username[0].toUpperCase() 
-                                : "U",
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
+                    SizedBox(width: 4),
+                    Text(
+                      _isLocationSavedInDb ? "Connected" : "Not connected",
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: _isLocationSavedInDb ? Colors.green : Colors.red,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: 300,
+              height: 150,
+              child: _nearbyUsers.isEmpty
+                  ? Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.location_searching, 
+                               color: Colors.black54, size: 32),
+                          SizedBox(height: 8),
+                          Text("No nearby users found.",
+                              style: TextStyle(color: Colors.black54)),
+                          Text("Scanning every 5 seconds...",
+                              style: TextStyle(color: Colors.black38, fontSize: 12)),
+                        ],
+                      ))
+                  : ListView.builder(
+                      itemCount: _nearbyUsers.length,
+                      itemBuilder: (context, index) {
+                        final user = _nearbyUsers[index];
+                        return ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: Color(0xFFE04DD6),
+                            child: Text(
+                              user.username.isNotEmpty 
+                                  ? user.username[0].toUpperCase() 
+                                  : "U",
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
-                        ),
-                        title: Text(user.username,
-                            style: TextStyle(color: Colors.black, fontWeight: FontWeight.w500)),
-                        subtitle: Text(
-                            "Distance: ${user.distance.toStringAsFixed(1)} m",
-                            style: TextStyle(color: Colors.black54)),
-                        onTap: () => _sendJoinRequest(user.id, user.username),
-                        trailing: Icon(Icons.music_note, color: Color(0xFFE04DD6)),
-                      );
-                    },
-                  ),
-          ),
-          const SizedBox(height: 30),
-          Row(
-            children: const [
-              Expanded(child: Divider(thickness: 1, indent: 40, endIndent: 10)),
-              Text(
-                "or",
-                style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.black),
-              ),
-              Expanded(child: Divider(thickness: 1, indent: 10, endIndent: 40)),
-            ],
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            "Invite Friends Through Link Sharing",
-            style: TextStyle(
-                fontSize: 14, fontWeight: FontWeight.w500, color: Colors.black),
-          ),
-          const SizedBox(height: 20),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(30),
-                side: const BorderSide(color: Colors.purple),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 10),
+                          title: Text(user.username,
+                              style: TextStyle(color: Colors.black, fontWeight: FontWeight.w500)),
+                          subtitle: Text(
+                              "Distance: ${user.distance.toStringAsFixed(1)} m",
+                              style: TextStyle(color: Colors.black54)),
+                          onTap: () => _sendJoinRequest(user.id, user.username),
+                          trailing: Icon(Icons.music_note, color: Color(0xFFE04DD6)),
+                        );
+                      },
+                    ),
             ),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const BlendScreen(),
+            const SizedBox(height: 30),
+            Row(
+              children: const [
+                Expanded(child: Divider(thickness: 1, indent: 40, endIndent: 10)),
+                Text(
+                  "or",
+                  style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: Colors.black),
                 ),
-              );
-            },
-            child: const Text(
-              "Share Link",
-              style: TextStyle(color: Colors.purple, fontSize: 16),
+                Expanded(child: Divider(thickness: 1, indent: 10, endIndent: 40)),
+              ],
             ),
-          ),
-        ],
+            const SizedBox(height: 10),
+            const Text(
+              "Invite Friends Through Link Sharing",
+              style: TextStyle(
+                  fontSize: 14, fontWeight: FontWeight.w500, color: Colors.black),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(30),
+                  side: const BorderSide(color: Colors.purple),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 10),
+              ),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const BlendScreen(),
+                  ),
+                );
+              },
+              child: const Text(
+                "Share Link",
+                style: TextStyle(color: Colors.purple, fontSize: 16),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

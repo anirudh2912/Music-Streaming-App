@@ -20,65 +20,71 @@ class _BlendScreenState extends State<BlendScreen> {
   void initState() {
     super.initState();
     _prepareInviteLink();
-    // Removing the automatic dialog on screen load
-    // This was causing a second dialog to appear and was confusing
-    // WidgetsBinding.instance.addPostFrameCallback((_) {
-    //   _generateInviteLink(context);
-    // });
   }
 
-  void _prepareInviteLink() {
+  void _prepareInviteLink() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
-      final cosmos = CosmosRestService();
-      cosmos.find('users', {'_id': user.uid}).then((docs) {
-        final doc = docs.isNotEmpty ? docs.first : null;
-        if (doc != null && doc.containsKey('username')) {
-          String username = doc['username'];
+      try {
+        print('[BLEND] Preparing invite link for user: ${user.uid}');
+        final cosmos = CosmosRestService();
+        
+        // FIXED: Use findOne instead of find with query
+        final userDoc = await cosmos.findOne('users', user.uid);
+        
+        if (userDoc != null && userDoc.containsKey('username')) {
+          String username = userDoc['username'];
+          print('[BLEND] Found username: $username');
           _inviteLink = 'https://websonix.world/joinblend?username=$username';
           setState(() {}); // Store the link for later use
+          print('[BLEND] Invite link prepared: $_inviteLink');
         } else {
-          print("User document doesn't exist or doesn't have username field");
+          print('[BLEND] User document not found or username field missing');
+          print('[BLEND] User doc: $userDoc');
         }
-      }).catchError((error) {
-        print("Error fetching user data: $error");
-      });
+      } catch (error) {
+        print('[BLEND] Error fetching user data: $error');
+      }
     }
   }
 
-  void _showInviteDialog(BuildContext context) {
+  void _showInviteDialog(BuildContext context) async {
     // If link isn't ready yet, prepare it and show dialog when ready
     if (_inviteLink == null) {
       final user = FirebaseAuth.instance.currentUser;
       if (user != null) {
         // Show loading indicator
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Preparing invite link...')),
+          const SnackBar(content: Text('Preparing invite link...')),
         );
 
-        // Get username and show dialog when ready
-        final cosmos = CosmosRestService();
-        cosmos.find('users', {'_id': user.uid}).then((docs) {
-          final doc = docs.isNotEmpty ? docs.first : null;
-          if (doc != null && doc.containsKey('username')) {
-            String username = doc['username'];
+        try {
+          // FIXED: Use findOne instead of find with query
+          final cosmos = CosmosRestService();
+          final userDoc = await cosmos.findOne('users', user.uid);
+          
+          if (userDoc != null && userDoc.containsKey('username')) {
+            String username = userDoc['username'];
             setState(() {
-              _inviteLink =
-                  'https://websonix.world/joinblend?username=$username';
+              _inviteLink = 'https://websonix.world/joinblend?username=$username';
             });
             // Now show the dialog with the link
             _displayInviteLinkDialog(context);
           } else {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Could not find your username.')),
+              );
+            }
+          }
+        } catch (error) {
+          if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Could not find your username.')),
+              const SnackBar(content: Text('Error: Could not prepare invite link.')),
             );
           }
-        }).catchError((error) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Error: Could not prepare invite link.')),
-          );
-          print("Error: $error");
-        });
+          print('[BLEND] Error: $error');
+        }
         return;
       }
     } else {
@@ -93,14 +99,14 @@ class _BlendScreenState extends State<BlendScreen> {
       context: context,
       builder: (BuildContext context) {
         return AlertDialog(
-          title: Text('Your Invite Link'),
+          title: const Text('Your Invite Link'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Share this link to invite friends to your blend:'),
-              SizedBox(height: 16),
+              const Text('Share this link to invite friends to your blend:'),
+              const SizedBox(height: 16),
               Container(
-                padding: EdgeInsets.all(12),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: Colors.grey[200],
                   borderRadius: BorderRadius.circular(8),
@@ -110,7 +116,7 @@ class _BlendScreenState extends State<BlendScreen> {
                     Expanded(
                       child: Text(
                         _inviteLink!,
-                        style: TextStyle(fontWeight: FontWeight.w500),
+                        style: const TextStyle(fontWeight: FontWeight.w500),
                       ),
                     ),
                     IconButton(
@@ -118,7 +124,7 @@ class _BlendScreenState extends State<BlendScreen> {
                       onPressed: () {
                         Clipboard.setData(ClipboardData(text: _inviteLink!));
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Link copied to clipboard!')),
+                          const SnackBar(content: Text('Link copied to clipboard!')),
                         );
                       },
                     ),
@@ -129,14 +135,14 @@ class _BlendScreenState extends State<BlendScreen> {
           ),
           actions: [
             TextButton(
-              child: Text('Close'),
+              child: const Text('Close'),
               onPressed: () {
                 Navigator.of(context).pop();
               },
             ),
             ElevatedButton.icon(
-              icon: Icon(Icons.share, size: 18),
-              label: Text('Share'),
+              icon: const Icon(Icons.share, size: 18),
+              label: const Text('Share'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.pink[300],
                 foregroundColor: Colors.white,
@@ -144,7 +150,6 @@ class _BlendScreenState extends State<BlendScreen> {
               onPressed: () {
                 // Close the dialog first
                 Navigator.of(context).pop();
-
                 // Then directly share the link without navigating to preview
                 _shareInviteLink();
               },
@@ -178,7 +183,7 @@ class _BlendScreenState extends State<BlendScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: Text("Create a Blend"),
+        title: const Text("Create a Blend"),
         centerTitle: true,
       ),
       body: Container(
@@ -220,7 +225,7 @@ class _BlendScreenState extends State<BlendScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              Text(
+              const Text(
                 "Invite friends to",
                 style: TextStyle(
                   fontSize: 30,
@@ -228,7 +233,7 @@ class _BlendScreenState extends State<BlendScreen> {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              Text(
+              const Text(
                 "Blend",
                 style: TextStyle(
                   fontSize: 30,
@@ -237,7 +242,7 @@ class _BlendScreenState extends State<BlendScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              Text(
+              const Text(
                 "Blend gives you social recommendations based on the music tastes.",
                 style: TextStyle(
                   fontSize: 15,
@@ -246,40 +251,38 @@ class _BlendScreenState extends State<BlendScreen> {
                   fontWeight: FontWeight.w400,
                 ),
               ),
-              SizedBox(height: 20),
-              Row(
+              const SizedBox(height: 20),
+              const Row(
                 children: [
                   Icon(
                     Icons.play_arrow,
                     size: 30,
                     color: Color(0xFFEC8136),
                   ),
-                  SizedBox(
-                      width: 8), // Add some spacing between the icon and text
+                  SizedBox(width: 8),
                   Text(
                     "Invite up to 10 friends to a Blend",
                     style: TextStyle(
                       color: Colors.white,
-                      fontSize: 15, // Match the font size to the icon size
+                      fontSize: 15,
                     ),
                   ),
                 ],
               ),
-              Row(
+              const Row(
                 children: [
                   Icon(
                     Icons.play_arrow,
                     size: 30,
                     color: Color(0xFFEC8136),
                   ),
-                  SizedBox(
-                      width: 8), // Add some spacing between the icon and text
+                  SizedBox(width: 8),
                   Flexible(
                     child: Text(
                       "Your friends will be able to add their friends",
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 15, // Match the font size to the icon size
+                        fontSize: 15,
                       ),
                     ),
                   ),
@@ -289,12 +292,12 @@ class _BlendScreenState extends State<BlendScreen> {
               GestureDetector(
                 onTap: () => _shareInviteDirectly(context),
                 child: Container(
-                  padding: EdgeInsets.symmetric(horizontal: 30, vertical: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 10),
                   decoration: BoxDecoration(
-                    color: Color(0xFFEC8136),
+                    color: const Color(0xFFEC8136),
                     borderRadius: BorderRadius.circular(25),
                   ),
-                  child: Text(
+                  child: const Text(
                     "Invite",
                     style: TextStyle(
                       color: Colors.white,
@@ -312,38 +315,43 @@ class _BlendScreenState extends State<BlendScreen> {
   }
 
   // New method to directly share without showing a dialog first
-  void _shareInviteDirectly(BuildContext context) {
+  void _shareInviteDirectly(BuildContext context) async {
     if (_inviteLink == null) {
       // Show loading indicator
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Preparing invite link...')),
+        const SnackBar(content: Text('Preparing invite link...')),
       );
 
       // Prepare link and share when ready
       final user = FirebaseAuth.instance.currentUser;
       if (user != null) {
-        final cosmos = CosmosRestService();
-        cosmos.find('users', {'_id': user.uid}).then((docs) {
-          final doc = docs.isNotEmpty ? docs.first : null;
-          if (doc != null && doc.containsKey('username')) {
-            String username = doc['username'];
+        try {
+          final cosmos = CosmosRestService();
+          // FIXED: Use findOne instead of find with query
+          final userDoc = await cosmos.findOne('users', user.uid);
+          
+          if (userDoc != null && userDoc.containsKey('username')) {
+            String username = userDoc['username'];
             setState(() {
-              _inviteLink =
-                  'https://websonix.world/joinblend?username=$username';
+              _inviteLink = 'https://websonix.world/joinblend?username=$username';
             });
             // Now share the prepared link
             _shareInviteLink();
           } else {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Could not find your username.')),
+              );
+            }
+          }
+        } catch (error) {
+          if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Could not find your username.')),
+              const SnackBar(content: Text('Error: Could not prepare invite link.')),
             );
           }
-        }).catchError((error) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Error: Could not prepare invite link.')),
-          );
-          print("Error: $error");
-        });
+          print('[BLEND] Error: $error');
+        }
       }
     } else {
       // Link is already prepared, share directly
@@ -351,30 +359,31 @@ class _BlendScreenState extends State<BlendScreen> {
     }
   }
 
-  void _generateInviteLink(BuildContext context) {
+  void _generateInviteLink(BuildContext context) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
-      final cosmos = CosmosRestService();
-      cosmos.find('users', {'_id': user.uid}).then((docs) {
-        final doc = docs.isNotEmpty ? docs.first : null;
-        if (doc != null) {
-          String username = doc['username'];
-          final inviteLink =
-              'https://websonix.world/joinblend?username=$username';
+      try {
+        final cosmos = CosmosRestService();
+        // FIXED: Use findOne instead of find with query
+        final userDoc = await cosmos.findOne('users', user.uid);
+        
+        if (userDoc != null && userDoc.containsKey('username')) {
+          String username = userDoc['username'];
+          final inviteLink = 'https://websonix.world/joinblend?username=$username';
 
           // Show dialog instead of directly copying to clipboard
           showDialog(
             context: context,
             builder: (BuildContext context) {
               return AlertDialog(
-                title: Text('Your Invite Link'),
+                title: const Text('Your Invite Link'),
                 content: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('Share this link to invite friends to your blend:'),
-                    SizedBox(height: 16),
+                    const Text('Share this link to invite friends to your blend:'),
+                    const SizedBox(height: 16),
                     Container(
-                      padding: EdgeInsets.all(12),
+                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: Colors.grey[200],
                         borderRadius: BorderRadius.circular(8),
@@ -384,17 +393,15 @@ class _BlendScreenState extends State<BlendScreen> {
                           Expanded(
                             child: Text(
                               inviteLink,
-                              style: TextStyle(fontWeight: FontWeight.w500),
+                              style: const TextStyle(fontWeight: FontWeight.w500),
                             ),
                           ),
                           IconButton(
                             icon: Icon(Icons.copy, color: Colors.pink[300]),
                             onPressed: () {
-                              Clipboard.setData(
-                                  ClipboardData(text: inviteLink));
+                              Clipboard.setData(ClipboardData(text: inviteLink));
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                    content: Text('Link copied to clipboard!')),
+                                const SnackBar(content: Text('Link copied to clipboard!')),
                               );
                             },
                           ),
@@ -405,14 +412,14 @@ class _BlendScreenState extends State<BlendScreen> {
                 ),
                 actions: [
                   TextButton(
-                    child: Text('Close'),
+                    child: const Text('Close'),
                     onPressed: () {
                       Navigator.of(context).pop();
                     },
                   ),
                   ElevatedButton.icon(
-                    icon: Icon(Icons.share, size: 18),
-                    label: Text('Share'),
+                    icon: const Icon(Icons.share, size: 18),
+                    label: const Text('Share'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.pink[300],
                       foregroundColor: Colors.white,
@@ -436,10 +443,12 @@ class _BlendScreenState extends State<BlendScreen> {
               );
             },
           );
+        } else {
+          print('[BLEND] User document not found or username missing');
         }
-      }).catchError((error) {
-        print("Error generating invite link: $error");
-      });
+      } catch (error) {
+        print('[BLEND] Error generating invite link: $error');
+      }
     }
   }
 }
