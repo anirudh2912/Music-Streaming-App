@@ -47,16 +47,23 @@ class _ArtistBioState extends State<ArtistBio> {
       // Use proper Cosmos DB find method with username filter
       final allNfts = await _cosmosService.find('nfts');
 
-      // Filter songs by username
+      // Filter songs by username or artist
       final userSongs = allNfts.where((nft) {
         final nftUsername = nft['username']?.toString().toLowerCase() ?? '';
         final nftArtist = nft['artist']?.toString().toLowerCase() ?? '';
         final nftCreator = nft['creator']?.toString().toLowerCase() ?? '';
         final targetUsername = username.toLowerCase();
 
-        return nftUsername == targetUsername ||
+        // Check direct matches
+        final directMatch = nftUsername == targetUsername ||
             nftArtist == targetUsername ||
             nftCreator == targetUsername;
+
+        // Check if the username is part of a comma-separated list of artists
+        final artistsInNft = nftArtist.split(',').map((a) => a.trim().toLowerCase()).toList();
+        final isInArtistList = artistsInNft.any((artist) => artist == targetUsername);
+
+        return directMatch || isInArtistList;
       }).toList();
 
       print('[SONGS][DEBUG] Found ${userSongs.length} songs for user $username');

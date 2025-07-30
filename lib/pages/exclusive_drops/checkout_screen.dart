@@ -126,7 +126,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                           height: 70,
                                           color: Colors.transparent, // Removed dark purple background
                                           child: Image.asset(
-                                            'lib/assets/logo_white bg 1.png', // Using white logo
+                                            'lib/assets/logo_without bg.png', // Using white logo
                                             fit: BoxFit.contain,
                                             errorBuilder: (context, error, stackTrace) {
                                               return Icon(Icons.music_note, 

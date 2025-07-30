@@ -316,7 +316,7 @@ class _UnlockExclusiveDropsScreenState
                     height: 80,
                     color: const Color(0xFF1A0933),
                     child: Image.asset(
-                      'lib/assets/logo_white bg 1.png',
+                      'lib/assets/logo_without bg.png',
                       fit: BoxFit.contain,
                     ),
                   ),

@@ -60,7 +60,6 @@ class _JoinBlendScreenState extends State<JoinBlendScreen> {
       context,
       MaterialPageRoute(
         builder: (context) => MagnifyingScreen(
-          matchPercentage: matchPercentage,
           senderUsername: widget.username ?? 'Unknown User',
           currentUserEmail: senderEmail,
         ),

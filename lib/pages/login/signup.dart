@@ -36,8 +36,8 @@ class _SignupPageState extends State<SignupPage> {
       final cosmos = CosmosRestService(); // Use .env config
       final query = 'SELECT * FROM c WHERE c.id = "$userId"';
       print('[LOGIN] Cosmos SQL Query: $query');
-      final url =
-          '${cosmos.baseUrl}dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/users/docs';
+final url =
+    '${cosmos.baseUrl}/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/users/docs';
       final users = await cosmos.queryCosmos(
         url: url,
         method: 'POST',
@@ -63,7 +63,7 @@ class _SignupPageState extends State<SignupPage> {
       final query = 'SELECT * FROM c WHERE c.id = "$userId"';
       print('[LOGIN] Cosmos SQL Query: $query');
       final url =
-          '${cosmos.baseUrl}dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/preferences/docs';
+          '${cosmos.baseUrl}/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/preferences/docs';
       final prefs = await cosmos.queryCosmos(
         url: url,
         method: 'POST',

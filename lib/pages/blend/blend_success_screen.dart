@@ -19,71 +19,78 @@ class BlendSuccessScreen extends StatefulWidget {
 
 class _BlendSuccessScreenState extends State<BlendSuccessScreen> {
   double _matchPercentage = 0.0;
-  String _commonSong = "Chaleya";
-  String _senderEmail = '';
+  String _commonArtist = "Chaleya";
+  String _senderDisplayName = '';
+  String _receiverDisplayName = '';
+  List<String> _commonArtists = [];
 
   @override
   void initState() {
     super.initState();
-    _calculateMatchPercentage();
-    Future.delayed(const Duration(seconds: 5), () {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => BlendPlaylistScreen()),
-      );
-    });
+    _loadAndCompute();
   }
 
-  Future<void> _calculateMatchPercentage() async {
-    // Get sender's email
+  Future<void> _loadAndCompute() async {
     final cosmos = CosmosRestService();
-    final senderQuery =
-        await cosmos.find('users', {'username': widget.senderUsername});
 
-    if (senderQuery.isNotEmpty) {
-      _senderEmail = senderQuery.first['_id'];
+    // Fetch sender's user doc by username
+    final senderUsers = await cosmos.find('users', {'username': widget.senderUsername});
+    if (senderUsers.isEmpty) {
+      setState(() => _senderDisplayName = widget.senderUsername);
+      return;
     }
+    final senderDoc = senderUsers.first;
+    final senderId = senderDoc['id'] ?? senderDoc['_id'] ?? '';
+    _senderDisplayName = senderDoc['username'] ?? senderDoc['name'] ?? widget.senderUsername;
 
-    // Get both users' preferences
-    final senderPrefsList =
-        await cosmos.find('preferences', {'_id': _senderEmail});
-    final senderPrefs =
-        senderPrefsList.isNotEmpty ? senderPrefsList.first : null;
+    // Fetch preferences for sender and current user
+    final senderPrefsList = await cosmos.find('preferences', {'id': senderId});
+    final currentUserPrefsList = await cosmos.find('preferences', {'id': widget.currentUserEmail});
+    Map<String, dynamic>? senderPrefs = senderPrefsList.isNotEmpty ? senderPrefsList.first : null;
+    Map<String, dynamic>? currentUserPrefs = currentUserPrefsList.isNotEmpty ? currentUserPrefsList.first : null;
 
-    final currentUserPrefsList =
-        await cosmos.find('preferences', {'_id': widget.currentUserEmail});
-    final currentUserPrefs =
-        currentUserPrefsList.isNotEmpty ? currentUserPrefsList.first : null;
+    _receiverDisplayName = FirebaseAuth.instance.currentUser?.displayName ?? widget.currentUserEmail;
 
-    // Extract artists and genres
-    final senderArtists =
-        List<String>.from(senderPrefs?['selectedArtists'] ?? []);
-    final senderGenres =
-        List<String>.from(senderPrefs?['selectedGenres'] ?? []);
+    final senderArtists = List<String>.from(senderPrefs?['selectedArtists'] ?? []);
+    final senderGenres = List<String>.from(senderPrefs?['selectedGenres'] ?? []);
+    final currentUserArtists = List<String>.from(currentUserPrefs?['selectedArtists'] ?? []);
+    final currentUserGenres = List<String>.from(currentUserPrefs?['selectedGenres'] ?? []);
 
-    final currentUserArtists =
-        List<String>.from(currentUserPrefs?['selectedArtists'] ?? []);
-    final currentUserGenres =
-        List<String>.from(currentUserPrefs?['selectedGenres'] ?? []);
+    _commonArtists = senderArtists.toSet().intersection(currentUserArtists.toSet()).toList();
 
-    // Calculate matches
     final artistMatches = _calculateMatch(senderArtists, currentUserArtists);
     final genreMatches = _calculateMatch(senderGenres, currentUserGenres);
 
-    // Calculate weighted average (60% artists, 40% genres)
     final totalMatch = (artistMatches * 0.6) + (genreMatches * 0.4);
 
-    setState(() {
-      _matchPercentage = totalMatch;
-    });
+    _commonArtist = _commonArtists.isNotEmpty
+        ? _commonArtists.first
+        : (senderArtists.isNotEmpty ? senderArtists.first : "Chaleya");
+
+    if (mounted) {
+      setState(() {
+        _matchPercentage = totalMatch;
+      });
+
+      Future.delayed(const Duration(seconds: 3), () {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => BlendPlaylistScreen(
+              user1: _senderDisplayName,
+              user2: _receiverDisplayName,
+              commonArtists: _commonArtists,
+            ),
+          ),
+        );
+      });
+    }
   }
 
   double _calculateMatch(List<String> list1, List<String> list2) {
-    if (list1.isEmpty && list2.isEmpty) return 0.0;
-
+    if (list1.isEmpty || list2.isEmpty) return 0.0;
     final commonItems = list1.toSet().intersection(list2.toSet()).length;
     final maxLength = list1.length > list2.length ? list1.length : list2.length;
-
     return (commonItems / maxLength) * 100;
   }
 
@@ -91,21 +98,12 @@ class _BlendSuccessScreenState extends State<BlendSuccessScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF362551),
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF1A0C2C), Color(0xFF120A22)],
-          ),
-        ),
+      body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(
-              "${widget.senderUsername} + ${FirebaseAuth.instance.currentUser?.displayName ?? 'You'}",
+              "$_senderDisplayName + $_receiverDisplayName",
               style: const TextStyle(
                 fontSize: 28,
                 fontWeight: FontWeight.bold,
@@ -133,7 +131,7 @@ class _BlendSuccessScreenState extends State<BlendSuccessScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 50),
               child: Text(
-                'The Song That Brings You Two Together Is "$_commonSong"',
+                'The Artist That Brings You Two Together: "$_commonArtist"',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 14,

@@ -41,7 +41,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
         'viewerCount': 0,
         'createdAt': FieldValue.serverTimestamp(),
         'songTitle': 'Millionaire',
-        'songUrl': 'https://websonix.blob.core.windows.net/websonix/musicuploaded/undefined/songs/Millionaire.mp3',
+        'songUrl': 'https://websonix.blob.core.windows.net/websonix/musicuploaded/undefined/songs/TeraAsar.mp3',
       });
 
       // Use the connected Stream Video client
@@ -74,7 +74,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
         // Create and initialize the music bot service
         Future.delayed(Duration(seconds: 10), () async {
           // Create and initialize the music bot service
-          final songUrl = 'https://websonix.blob.core.windows.net/websonix/musicuploaded/undefined/songs/Millionaire.mp3';
+          final songUrl = 'https://websonix.blob.core.windows.net/websonix/musicuploaded/undefined/songs/TeraAsar.mp3';
           final botService = MusicBotService(roomId: roomRef.id, songUrl: songUrl);
           await botService.initialize();
         });

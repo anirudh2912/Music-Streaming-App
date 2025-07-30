@@ -711,7 +711,7 @@ final url = (baseUrl.endsWith('/') ? baseUrl : baseUrl + '/') +
           child: Row(
             children: [
               Image.asset(
-                'lib/assets/logo_white bg 1.png',
+                'lib/assets/logo_without bg.png',
                 fit: BoxFit.fitHeight,
                 // height: 30,
               ),

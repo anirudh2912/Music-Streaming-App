@@ -178,7 +178,7 @@ class JamScreen extends StatelessWidget {
         'viewerCount': 0,
         'createdAt': FieldValue.serverTimestamp(),
         'audioUrl':
-            'https://websonix.blob.core.windows.net/websonix/musicuploaded/undefined/songs/Millionaire.mp3',
+            'https://websonix.blob.core.windows.net/websonix/musicuploaded/undefined/songs/TeraAsar.mp3',
         'audioStartTime': currentTime,
         'isPlaying': true,
         'currentPosition': 0,

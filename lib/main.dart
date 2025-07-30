@@ -34,8 +34,8 @@ import 'package:websonix/providers/artist_provider.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'services/cosmos_rest_service.dart';
 
-// Global online status service
-class OnlineStatusService {
+// Global online status service with app lifecycle integration
+class OnlineStatusService with WidgetsBindingObserver {
   static final OnlineStatusService _instance = OnlineStatusService._internal();
   factory OnlineStatusService() => _instance;
   OnlineStatusService._internal();
@@ -44,6 +44,8 @@ class OnlineStatusService {
   Timer? _heartbeatTimer;
 
   void initialize() {
+    WidgetsBinding.instance.addObserver(this);
+
     final user = firebase_auth.FirebaseAuth.instance.currentUser;
     if (user != null) {
       _currentUserId = user.uid;
@@ -51,7 +53,6 @@ class OnlineStatusService {
       _startHeartbeat();
     }
 
-    // Listen for auth state changes
     firebase_auth.FirebaseAuth.instance.authStateChanges().listen((user) {
       if (user != null) {
         _currentUserId = user.uid;
@@ -65,24 +66,30 @@ class OnlineStatusService {
     });
   }
 
-  void _setOnlineStatus(bool isOnline) async {
+  void dispose() {
+    _setOnlineStatus(false);
+    _stopHeartbeat();
+    WidgetsBinding.instance.removeObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
     if (_currentUserId == null) return;
 
-    try {
-      final cosmos = CosmosRestService();
-      await cosmos.updateOne('users', _currentUserId!, {
-        'lastLogin': DateTime.now().toIso8601String(),
-      }, extraHeaders: {
-        'x-ms-documentdb-partitionkey': '["$_currentUserId"]'
-      });
-    } catch (e) {
-      print('Error setting online status: $e');
+    if (state == AppLifecycleState.resumed) {
+      _setOnlineStatus(true);
+      _startHeartbeat();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      _setOnlineStatus(false);
+      _stopHeartbeat();
     }
   }
 
   void _startHeartbeat() {
-    _stopHeartbeat(); // Stop any existing timer
-    _heartbeatTimer = Timer.periodic(Duration(seconds: 30), (timer) {
+    _stopHeartbeat();
+    _heartbeatTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       _setOnlineStatus(true);
     });
   }
@@ -92,9 +99,25 @@ class OnlineStatusService {
     _heartbeatTimer = null;
   }
 
-  void dispose() {
-    _setOnlineStatus(false);
-    _stopHeartbeat();
+  Future<void> _setOnlineStatus(bool isOnline) async {
+    if (_currentUserId == null) return;
+
+    try {
+      final cosmos = CosmosRestService();
+      await cosmos.updateOne(
+        'users',
+        _currentUserId!,
+        {
+          'online': isOnline,
+          'lastActive': DateTime.now().toUtc().toIso8601String(),
+        },
+        extraHeaders: {
+          'x-ms-partitionkey': '["$_currentUserId"]',
+        },
+      );
+    } catch (e) {
+      print('Error setting online status: $e');
+    }
   }
 }
 
@@ -102,16 +125,13 @@ class OnlineStatusService {
 final AppLinks appLinks = AppLinks();
 bool _isHandlingDeepLink = false;
 
-// Setup deep link handling
 void setupDeepLinkHandling() {
-  // Listen for links while app is already running
   appLinks.uriLinkStream.listen((Uri? uri) {
     if (uri != null) {
       handleDeepLink(uri);
     }
   });
 
-  // Handle initial link (app opened from link)
   appLinks.getInitialLink().then((Uri? initialLink) {
     if (initialLink != null) {
       handleDeepLink(initialLink);
@@ -129,7 +149,7 @@ class MusicPlayerWrapper extends StatelessWidget {
     return Scaffold(
       body: Stack(
         children: [
-          child, // Your main screen content
+          child,
         ],
       ),
     );
@@ -149,49 +169,37 @@ void navigateToAudioRoomView(String roomId) {
   }
 }
 
-// Handle deep links
 void handleDeepLink(Uri uri) {
   if (_isHandlingDeepLink) return;
   _isHandlingDeepLink = true;
 
   try {
-    // Handle 'websonix://joinaudio' scheme
     if (uri.scheme == 'websonix' && uri.host == 'joinaudio') {
       final roomId = uri.queryParameters['roomId'];
       if (roomId != null) {
         navigateToAudioRoom(roomId);
       }
-    }
-    // Handle 'websonix://antakshari' scheme
-    else if (uri.scheme == 'websonix' && uri.host == 'antakshari') {
+    } else if (uri.scheme == 'websonix' && uri.host == 'antakshari') {
       final roomId = uri.queryParameters['roomId'];
       if (roomId != null) {
         navigateToAudioRoomView(roomId);
       }
-    }
-    // Handle 'websonix://joinblend' scheme
-    else if (uri.scheme == 'websonix' && uri.host == 'joinblend') {
+    } else if (uri.scheme == 'websonix' && uri.host == 'joinblend') {
       final username = uri.queryParameters['username'];
       if (username != null) {
         navigateToBlendProfile(username);
       }
-    }
-    // Handle 'websonix://profile' scheme
-    else if (uri.scheme == 'websonix' && uri.host == 'profile') {
+    } else if (uri.scheme == 'websonix' && uri.host == 'profile') {
       final username = uri.queryParameters['username'];
       if (username != null) {
         navigateToUserProfile(username);
       }
-    }
-    // Handle 'websonix://playlist' scheme
-    else if (uri.scheme == 'websonix' && uri.host == 'playlist') {
+    } else if (uri.scheme == 'websonix' && uri.host == 'playlist') {
       final playlistId = uri.queryParameters['playlistId'];
       if (playlistId != null) {
         navigateToPlaylist(playlistId);
       }
-    }
-    // Handle http/https links
-    else if ((uri.scheme == 'http' || uri.scheme == 'https') &&
+    } else if ((uri.scheme == 'http' || uri.scheme == 'https') &&
         uri.host == 'websonix.world') {
       if (uri.path.startsWith('/joinaudio')) {
         final roomId = uri.queryParameters['roomId'];
@@ -216,13 +224,12 @@ void handleDeepLink(Uri uri) {
       }
     }
   } finally {
-    Future.delayed(Duration(milliseconds: 500), () {
+    Future.delayed(const Duration(milliseconds: 500), () {
       _isHandlingDeepLink = false;
     });
   }
 }
 
-// Navigate to audio room
 void navigateToAudioRoom(String roomId) {
   print("Navigating to audio room with ID: $roomId");
   final user = firebase_auth.FirebaseAuth.instance.currentUser;
@@ -237,7 +244,6 @@ void navigateToAudioRoom(String roomId) {
   }
 }
 
-// Add this new function to navigate to blend profile
 void navigateToBlendProfile(String username) {
   final user = firebase_auth.FirebaseAuth.instance.currentUser;
   if (user != null) {
@@ -251,7 +257,6 @@ void navigateToBlendProfile(String username) {
   }
 }
 
-// Add a new function to navigate to user profile
 void navigateToUserProfile(String username) {
   final user = firebase_auth.FirebaseAuth.instance.currentUser;
   if (user != null) {
@@ -273,13 +278,11 @@ void navigateToPlaylist(String playlistId) {
   );
 }
 
-// Simplified preferences for storing pending deep link
-// Improved preferences for storing pending deep links
 class SimplePreferences {
   static String? _pendingAudioRoomId;
   static String? _pendingBlendUsername;
   static String? _pendingProfileUsername;
-  static String? _pendingAudioRoomIdForView; // New field for joinaudioroom
+  static String? _pendingAudioRoomIdForView;
 
   String? getString(String key) {
     switch (key) {
@@ -342,9 +345,8 @@ final SimplePreferences prefs = SimplePreferences();
 
 class MyApp extends StatefulWidget {
   static FirebaseAnalytics analytics = FirebaseAnalytics.instance;
-  static FirebaseAnalyticsObserver observer = FirebaseAnalyticsObserver(
-    analytics: analytics,
-  );
+  static FirebaseAnalyticsObserver observer =
+      FirebaseAnalyticsObserver(analytics: analytics);
   const MyApp({super.key});
 
   @override
@@ -352,26 +354,32 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
+  final OnlineStatusService _onlineStatusService = OnlineStatusService();
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _onlineStatusService.initialize();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _onlineStatusService.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      // setUserOnlineStatusInPreferences(true); // Removed Firestore call
+      _onlineStatusService._setOnlineStatus(true);
+      _onlineStatusService._startHeartbeat();
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.detached) {
-      // setUserOnlineStatusInPreferences(false); // Removed Firestore call
+      _onlineStatusService._setOnlineStatus(false);
+      _onlineStatusService._stopHeartbeat();
     }
   }
 
@@ -392,7 +400,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           titleTextStyle: TextStyle(color: Colors.white),
           iconTheme: IconThemeData(color: Colors.white),
         ),
-        colorScheme: ColorScheme.fromSeed(seedColor: Color(0xFFEC8136)),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFEC8136)),
         useMaterial3: true,
       ),
       debugShowCheckedModeBanner: false,
@@ -402,12 +410,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         );
       },
       home: FutureBuilder<Widget>(
-        future: _getInitialScreen(), // Call the async method here
+        future: _getInitialScreen(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(
               child: CircularProgressIndicator(),
-            ); // Show loading indicator
+            );
           } else if (snapshot.hasError) {
             return const Center(child: Text('Error loading screen'));
           } else {
@@ -488,7 +496,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     }
   }
 
-  // Helper function to map URI to the corresponding screen
   Widget _getScreenFromLink(Uri uri) {
     if (uri.scheme == 'websonix' && uri.host == 'joinaudio') {
       final roomId = uri.queryParameters['roomId'];
@@ -513,7 +520,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     String userId = user.uid;
     String userName = user.displayName ?? 'Test User';
 
-    // Generate a valid custom JWT
     final customToken = StreamTokenService.generateStreamToken(
       userId: userId,
       apiKey: '4qn5ju5appyz',
@@ -522,7 +528,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       role: role,
     );
 
-    // Initialize Stream Video client using constructor
     try {
       final client = stream_video.StreamVideo(
         '4qn5ju5appyz',
@@ -536,11 +541,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       );
     } catch (e) {
       print('Error initializing Stream Video: $e');
-      rethrow; // Rethrow to handle in _getInitialScreen if needed
+      rethrow;
     }
   }
 
-  // New method to refresh token with a specific role
   Future<void> refreshStreamToken(
     String userId,
     String userName,
@@ -555,7 +559,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     );
 
     final client = stream_video.StreamVideo.instance;
-    // Disconnect and reinitialize to apply new token
     await client.disconnect();
     stream_video.StreamVideo(
       '4qn5ju5appyz',

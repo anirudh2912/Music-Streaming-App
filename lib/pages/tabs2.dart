@@ -32,7 +32,7 @@ bool _isBuzzCardShowing = false;
 class TabsScreen extends StatefulWidget {
   final int selectedIndex;
 
-  const TabsScreen({super.key, this.selectedIndex = 0}); // default is 0
+  const TabsScreen({super.key, this.selectedIndex = 0});
 
   @override
   State<TabsScreen> createState() => _TabsScreenState();
@@ -40,9 +40,9 @@ class TabsScreen extends StatefulWidget {
 
 class _TabsScreenState extends State<TabsScreen> {
   late int _selectedIndex;
-  Set<String> _processedUserIds = {};
   Set<String> _buzzedUserIds = {}; // Track buzzed users
   bool _alreadyBuzzedToday = false;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   @override
   void initState() {
@@ -67,77 +67,126 @@ class _TabsScreenState extends State<TabsScreen> {
     super.dispose();
   }
 
+  /// Returns true if the user is not currently in or waiting for a Buzz session.
+  Future<bool> _isUserFreeForBuzz(String userId) async {
+    try {
+      // Active sessions where this user participates and chat not ended
+      final sessions = await _cosmosService.find('buzz_sessions', {
+        'users': userId,
+        'ended': false,
+      });
+      if (sessions.isNotEmpty) return false;
+
+      // Optional waiting flag on user document
+      final users = await _cosmosService.find('users', {'uid': userId});
+      if (users.isNotEmpty && (users.first['waitingForBuzz'] as bool?) == true) {
+        return false;
+      }
+      return true;
+    } catch (e) {
+      // On error, be conservative – treat as busy
+      print('[BUZZ][ERROR] _isUserFreeForBuzz failed: $e');
+      return false;
+    }
+  }
+
   void _startBuzzListener() {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
     final userId = user.uid;
 
-    // Poll every 5 seconds (simulate stream)
-    Stream.periodic(Duration(seconds: 5)).asyncMap((_) async {
-      // Query all preferences
-      final sql = "SELECT * FROM c";
-      final url =
-          "${CosmosRestService().baseUrl}/dbs/musicAppDB/colls/preferences/docs";
-      final result = await CosmosRestService().queryCosmos(
-        url: url,
-        method: 'POST',
-        body: {'query': sql},
-      );
-      final docs = (result['Documents'] ?? []) as List<dynamic>;
-      return docs.cast<Map<String, dynamic>>();
-    }).listen((snapshot) async {
-      // snapshot is List<Map<String, dynamic>>
-      final userDocs = snapshot.where((doc) => doc['uid'] == userId).toList();
-      if (userDocs.isEmpty) return;
-      final userData = userDocs.first;
-      final List<dynamic> myArtists = userData['selectedArtists'] ?? [];
-      final List<dynamic> myGenres = userData['selectedGenres'] ?? [];
-      if (myArtists.length < 3 || myGenres.length < 3) return;
+    print('[BUZZ][DEBUG] Starting buzz listener for user: $userId');
 
-      for (final doc in snapshot) {
-        if (doc['uid'] == userId || _buzzedUserIds.contains(doc['uid']))
-          continue;
-        final data = doc;
-        final List<dynamic> otherArtists = data['selectedArtists'] ?? [];
-        final List<dynamic> otherGenres = data['selectedGenres'] ?? [];
-        if (otherArtists.length < 3 || otherGenres.length < 3) continue;
-        final artistMatches =
-            myArtists.toSet().intersection(otherArtists.toSet()).length;
-        final genreMatches =
-            myGenres.toSet().intersection(otherGenres.toSet()).length;
-        if (artistMatches >= 3 && genreMatches >= 3) {
-          // Fetch name using CosmosRestService
-          String otherName = 'Another user';
-          bool isOnline = false;
+    // Poll every 30 seconds instead of 5 seconds for better performance
+    Stream.periodic(Duration(seconds: 30)).asyncMap((_) async {
+      try {
+        print('[BUZZ][DEBUG] Polling for potential buzz matches...');
+        
+        // Get all users from the users collection using proper CosmosRestService
+        final allUsers = await _cosmosService.find('users');
+        print('[BUZZ][DEBUG] Found ${allUsers.length} total users');
+        
+        return allUsers;
+      } catch (e) {
+        print('[BUZZ][ERROR] Error fetching users: $e');
+        return <Map<String, dynamic>>[];
+      }
+    }).listen((allUsers) async {
+      try {
+        // Filter out invalid/offline users, current user, and already buzzed users
+        final potentialMatches = allUsers.where((userDoc) {
           try {
-            final userSql = "SELECT * FROM c WHERE c.uid = @uid";
-            final userUrl =
-                "${CosmosRestService().baseUrl}/dbs/musicAppDB/colls/users/docs";
-            final userResult = await CosmosRestService().queryCosmos(
-              url: userUrl,
-              method: 'POST',
-              body: {
-                'query': userSql,
-                'parameters': [
-                  {'name': '@uid', 'value': doc['uid']}
-                ]
-              },
-            );
-            final userDocs = (userResult['Documents'] ?? []) as List<dynamic>;
-            if (userDocs.isNotEmpty) {
-              final userData = userDocs.first as Map<String, dynamic>;
-              otherName =
-                  userData['username'] ?? userData['email'] ?? 'Another user';
+            final otherUserId = userDoc['id'] ?? userDoc['uid'];
+            if (otherUserId == userId || _buzzedUserIds.contains(otherUserId)) {
+              return false;
             }
-          } catch (e) {}
-          if (!isOnline) continue;
+            
+            // Check if user has a valid name (not empty or whitespace)
+            final name = (userDoc['name'] ?? userDoc['username'] ?? '').toString().trim();
+            if (name.isEmpty) {
+              print('[BUZZ][DEBUG] Skipping user ${userDoc['id']} - no valid name');
+              return false;
+            }
+            
+            // Check if user is online (matches main.dart implementation)
+            final lastActiveStr = userDoc['lastActive']?.toString();
+            final lastActive = lastActiveStr != null ? DateTime.tryParse(lastActiveStr) : null;
+            final isOnline = userDoc['online'] == true && 
+                           lastActive != null &&
+                           lastActive.isAfter(DateTime.now().subtract(Duration(seconds: 30)));
+                 
+            if (!isOnline) {
+              final lastSeen = lastActive != null 
+                  ? 'last active ${DateTime.now().difference(lastActive).inSeconds}s ago'
+                  : 'never active';
+              print('[BUZZ][DEBUG] Skipping user ${userDoc['id']} - offline ($lastSeen)');
+              return false;
+            }
+            
+            return true;
+          } catch (e) {
+            print('[BUZZ][ERROR] Error processing user: $e');
+            return false;
+          }
+        }).toList();
+
+        print('[BUZZ][DEBUG] Found ${potentialMatches.length} valid online matches');
+
+        // Process valid matches
+        for (final userDoc in potentialMatches) {
+          final otherUserId = userDoc['id'] ?? userDoc['uid'];
+          
+          // Double-check availability
+          final meFree = await _isUserFreeForBuzz(userId);
+          final otherFree = await _isUserFreeForBuzz(otherUserId);
+          if (!meFree || !otherFree) {
+            print('[BUZZ][DEBUG] Skipping match - one or both users busy');
+            continue;
+          }
+          // otherUserId already determined above; proceed to create card
+
+          // Build a friendly display name for the OTHER user (from Cosmos)
+          String otherName = userDoc['name'] ??
+                             userDoc['username'] ??
+                             userDoc['displayName'] ??
+                             userDoc['email']?.split('@')[0] ??
+                             'User-${otherUserId.toString().substring(0, 5)}';
+
+          print('[BUZZ][DEBUG] Creating buzz card for: $otherName (ID: $otherUserId)');
+
           if (mounted) {
             Future.delayed(Duration.zero, () {
-              showSlidingBuzzCard(context, otherName, doc['uid']);
+              showSlidingBuzzCard(context, otherName, otherUserId.toString());
             });
           }
-          _buzzedUserIds.add(doc['uid']); // Mark as buzzed
+          
+          _buzzedUserIds.add(otherUserId.toString()); // Mark as buzzed and stop further checks
+          
+          // Only show one buzz card per polling cycle
+          break;
         }
+      } catch (e) {
+        print('[BUZZ][ERROR] Error processing potential matches: $e');
       }
     });
   }
@@ -185,7 +234,7 @@ class _TabsScreenState extends State<TabsScreen> {
                   VibeComponents(
                     title: 'Playlist',
                     onTap: () {
-                      Navigator.pop(context); // Close the modal
+                      Navigator.pop(context);
                       Navigator.push(
                         context,
                         MaterialPageRoute(
@@ -274,44 +323,48 @@ class _TabsScreenState extends State<TabsScreen> {
             toolbarHeight: 70,
             backgroundColor: Colors.transparent,
             elevation: 0,
-        leading: Padding(
-          padding: const EdgeInsets.only(top: 8, bottom: 8, left: 8),
-          child: Row(
-            children: [
-              Image.asset(
-                'lib/assets/logo_without bg.png',
-                fit: BoxFit.fitHeight,
-                height: 40,
+            leading: Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 8, left: 8),
+              child: Row(
+                children: [
+                  Image.asset(
+                    'lib/assets/logo_without bg.png',
+                    fit: BoxFit.fitHeight,
+                  ),
+                  Image.asset(
+                    'lib/assets/websonix.png',
+                    fit: BoxFit.contain,
+                    height: 14,
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              PremiumButton(),
+              SizedBox(width: 10),
+              IconButton(
+                  onPressed: () {
+                    Navigator.push(context,
+                        MaterialPageRoute(builder: (context) => RewardPage()));
+                  },
+                  icon: Icon(Icons.card_giftcard_outlined)),
+              Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: Builder(builder: (context) {
+                  return IconButton(
+                    onPressed: () {
+                      Scaffold.of(context).openEndDrawer();
+                      print("prs");
+                    },
+                    icon: Icon(
+                      Icons.person,
+                      color: Colors.white,
+                      size: 32,
+                    ),
+                  );
+                }),
               ),
             ],
-          ),
-        ),
-        actions: [
-          PremiumButton(),
-          SizedBox(width: 10),
-          IconButton(
-              onPressed: () {
-                Navigator.push(context,
-                    MaterialPageRoute(builder: (context) => RewardPage()));
-              },
-              icon: Icon(Icons.card_giftcard_outlined)),
-          Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: Builder(builder: (context) {
-              return IconButton(
-                onPressed: () {
-                  Scaffold.of(context).openEndDrawer();
-                  print("prs");
-                },
-                icon: Icon(
-                  Icons.person,
-                  color: Colors.white,
-                  size: 32,
-                ),
-              );
-            }),
-          ),
-        ],
           ),
         ),
       ),
@@ -355,60 +408,60 @@ class _TabsScreenState extends State<TabsScreen> {
         child: BottomNavigationBar(
           backgroundColor: Colors.transparent,
           elevation: 0,
-        currentIndex: _selectedIndex,
-        onTap: _onItemTapped,
-        items: [
-          BottomNavigationBarItem(
-            icon: Image.asset(
-              'lib/assets/icons/home.png',
-              height: 24,
-              width: 24,
+          currentIndex: _selectedIndex,
+          onTap: _onItemTapped,
+          items: [
+            BottomNavigationBarItem(
+              icon: Image.asset(
+                'lib/assets/icons/home.png',
+                height: 24,
+                width: 24,
+              ),
+              activeIcon: Image.asset(
+                'lib/assets/icons/home_active.png',
+                height: 24,
+                width: 24,
+              ),
+              backgroundColor: Colors.transparent,
+              label: 'Home',
             ),
-            activeIcon: Image.asset(
-              'lib/assets/icons/home_active.png',
-              height: 24,
-              width: 24,
+            BottomNavigationBarItem(
+              icon: Icon(
+                Icons.search,
+                color: const Color(0xFF786F8C),
+              ),
+              activeIcon: Icon(
+                Icons.search,
+              ),
+              backgroundColor: Colors.transparent,
+              label: 'Search',
             ),
-            backgroundColor: Colors.transparent,
-            label: 'Home',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(
-              Icons.search,
-              color: const Color(0xFF786F8C),
+            BottomNavigationBarItem(
+              icon: Image.asset(
+                'lib/assets/icons/vibe.png',
+                height: 24,
+                width: 24,
+              ),
+              activeIcon: Image.asset(
+                'lib/assets/icons/vibe_active.png',
+                height: 24,
+                width: 24,
+              ),
+              backgroundColor: Color(0xFF362551),
+              label: 'Vibe',
             ),
-            activeIcon: Icon(
-              Icons.search,
+            BottomNavigationBarItem(
+              icon: Icon(
+                Icons.library_add,
+                color: const Color(0xFF786F8C),
+              ),
+              activeIcon: Icon(
+                Icons.library_add,
+              ),
+              backgroundColor: Colors.transparent,
+              label: 'Library',
             ),
-            backgroundColor: Colors.transparent,
-            label: 'Search',
-          ),
-          BottomNavigationBarItem(
-            icon: Image.asset(
-              'lib/assets/icons/vibe.png',
-              height: 24,
-              width: 24,
-            ),
-            activeIcon: Image.asset(
-              'lib/assets/icons/vibe_active.png',
-              height: 24,
-              width: 24,
-            ),
-            backgroundColor: Color(0xFF362551),
-            label: 'Vibe',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(
-              Icons.library_add,
-              color: const Color(0xFF786F8C),
-            ),
-            activeIcon: Icon(
-              Icons.library_add,
-            ),
-            backgroundColor: Colors.transparent,
-            label: 'Library',
-          ),
-        ],
+          ],
         ),
       ),
     );
@@ -488,6 +541,7 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard>
   bool _loadingLastMessage = true;
   List<String> _genres = [];
   bool _loadingGenres = true;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   @override
   void initState() {
@@ -508,27 +562,31 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard>
   void _fetchGenres() async {
     setState(() => _loadingGenres = true);
     try {
-      final prefsDoc = await CosmosRestService().queryCosmos(
-        url:
-            "https://${CosmosRestService().baseUrl}/dbs/musicAppDB/colls/preferences/docs",
-        method: 'POST',
-        body: {
-          'query': "SELECT * FROM c WHERE c.uid = @uid",
-          'parameters': [
-            {'name': '@uid', 'value': widget.matchedUserId}
-          ]
-        },
-      );
-      final userDocs = (prefsDoc['Documents'] ?? []) as List<dynamic>;
-      final data =
-          userDocs.isNotEmpty ? userDocs.first as Map<String, dynamic> : {};
-      final genres =
-          (data['selectedGenres'] as List<dynamic>?)?.cast<String>() ?? [];
-      setState(() {
-        _genres = genres;
-        _loadingGenres = false;
-      });
+      print('[BUZZ][DEBUG] Fetching genres for user: ${widget.matchedUserId}');
+      
+      // Try to get user preferences using proper CosmosRestService
+      final preferences = await _cosmosService.find('preferences');
+      final userPrefs = preferences.where((pref) => 
+        pref['uid'] == widget.matchedUserId || pref['id'] == widget.matchedUserId
+      ).toList();
+      
+      if (userPrefs.isNotEmpty) {
+        final userPref = userPrefs.first;
+        final genres = (userPref['selectedGenres'] as List<dynamic>?)?.cast<String>() ?? [];
+        setState(() {
+          _genres = genres;
+          _loadingGenres = false;
+        });
+        print('[BUZZ][DEBUG] Found genres: $genres');
+      } else {
+        setState(() {
+          _genres = [];
+          _loadingGenres = false;
+        });
+        print('[BUZZ][DEBUG] No preferences found for user');
+      }
     } catch (e) {
+      print('[BUZZ][ERROR] Error fetching genres: $e');
       setState(() {
         _genres = [];
         _loadingGenres = false;
@@ -543,32 +601,38 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard>
       final ids = [currentUserId, widget.matchedUserId]..sort();
       final sessionId = 'session_${ids[0]}_${ids[1]}';
 
-      final messagesSnap = await CosmosRestService().queryCosmos(
-        url:
-            "https://${CosmosRestService().baseUrl}/dbs/musicAppDB/colls/buzz_sessions/docs",
-        method: 'POST',
-        body: {
-          'query': "SELECT * FROM c WHERE c.sessionId = @sessionId",
-          'parameters': [
-            {'name': '@sessionId', 'value': sessionId}
-          ]
-        },
-      );
-      final messagesDocs = (messagesSnap['Documents'] ?? []) as List<dynamic>;
+      print('[BUZZ][DEBUG] Fetching last message for session: $sessionId');
+
+      // Fetch recent messages for this session, newest first
+      final messages = await _cosmosService.find('buzz_messages', {
+        'sessionId': sessionId
+      });
+      // Sort by timestamp descending (assumes ISO string)
+      messages.sort((a, b) {
+        final at = a['timestamp'];
+        final bt = b['timestamp'];
+        if (at is String && bt is String) {
+          return bt.compareTo(at);
+        }
+        return 0;
+      });
 
       String? lastMsgText;
-      for (final doc in messagesDocs) {
-        final data = doc as Map<String, dynamic>;
-        if (data['senderId'] == widget.matchedUserId) {
-          lastMsgText = data['text'] ?? '';
+      for (final msg in messages) {
+        if (msg['senderId'] == widget.matchedUserId && (msg['text'] ?? '').toString().isNotEmpty) {
+          lastMsgText = msg['text'];
           break;
         }
       }
+      
       setState(() {
         lastMessageText = lastMsgText;
         _loadingLastMessage = false;
       });
+      
+      print('[BUZZ][DEBUG] Last message: $lastMsgText');
     } catch (e) {
+      print('[BUZZ][ERROR] Error fetching last message: $e');
       setState(() {
         lastMessageText = null;
         _loadingLastMessage = false;
@@ -628,27 +692,32 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard>
                               style: TextStyle(
                                   fontSize: 20,
                                   fontWeight: FontWeight.bold,
-                                  letterSpacing: 2),
+                                  letterSpacing: 2,
+                                  color: Colors.white),
                             ),
                             SizedBox(height: 8),
                             // Time
                             Text(
                               '10:00',
                               style: TextStyle(
-                                  fontSize: 18, fontWeight: FontWeight.bold),
+                                  fontSize: 18, 
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white),
                             ),
                             SizedBox(height: 4),
                             Text(
                               'The session will be missed after 10 min',
                               style: TextStyle(
-                                  fontSize: 12, color: Colors.black54),
+                                  fontSize: 12, color: Colors.white54),
                             ),
                             SizedBox(height: 12),
                             // You've Been Buzzed!
                             Text(
                               "You've Been Buzzed!",
                               style: TextStyle(
-                                  fontSize: 16, fontWeight: FontWeight.bold),
+                                  fontSize: 16, 
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white),
                             ),
                             SizedBox(height: 12),
                             // Profile image
@@ -665,21 +734,22 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard>
                               style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.black),
+                                  color: Colors.white),
                             ),
                             SizedBox(height: 4),
                             Text(
-                              'is recommended based on your interests.',
+                              'wants to connect with you.',
                               style: TextStyle(
-                                  fontSize: 12, color: Colors.black54),
+                                  fontSize: 12, color: Colors.white54),
                               textAlign: TextAlign.center,
                             ),
                             SizedBox(height: 12),
-                            // Tags
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Container(
+                            // Tags - show actual genres if available
+                            if (!_loadingGenres && _genres.isNotEmpty)
+                              Wrap(
+                                alignment: WrapAlignment.center,
+                                spacing: 6,
+                                children: _genres.take(2).map((genre) => Container(
                                   padding: EdgeInsets.symmetric(
                                       horizontal: 8, vertical: 4),
                                   decoration: BoxDecoration(
@@ -687,25 +757,42 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard>
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: Text(
-                                    '#bollywood',
-                                    style: TextStyle(fontSize: 11),
+                                    '#$genre',
+                                    style: TextStyle(fontSize: 11, color: Colors.black),
                                   ),
-                                ),
-                                SizedBox(width: 6),
-                                Container(
-                                  padding: EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: Color(0xFFE3E3E3),
-                                    borderRadius: BorderRadius.circular(12),
+                                )).toList(),
+                              )
+                            else
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    padding: EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: Color(0xFFE3E3E3),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Text(
+                                      '#music',
+                                      style: TextStyle(fontSize: 11, color: Colors.black),
+                                    ),
                                   ),
-                                  child: Text(
-                                    '#Romantic',
-                                    style: TextStyle(fontSize: 11),
+                                  SizedBox(width: 6),
+                                  Container(
+                                    padding: EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: Color(0xFFE3E3E3),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Text(
+                                      '#connect',
+                                      style: TextStyle(fontSize: 11, color: Colors.black),
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
+                                ],
+                              ),
                             SizedBox(height: 16),
                             // LAST MESSAGE FLASH CARD
                             if (_loadingLastMessage)
@@ -773,7 +860,7 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard>
                                     border: Border.all(color: Colors.white24),
                                   ),
                                   child: Text(
-                                    'No feedback from previous users yet.',
+                                    'No previous conversations yet.',
                                     style: TextStyle(
                                         fontSize: 14,
                                         color: Colors.white,
@@ -821,7 +908,7 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard>
                                     child: Text(
                                       'Dismiss',
                                       style: TextStyle(
-                                          fontSize: 14, color: Colors.black87),
+                                          fontSize: 14, color: Colors.white),
                                     ),
                                   ),
                                 ),
@@ -858,6 +945,7 @@ class TimeWindowBuzzCardManager {
   DateTime? _lastCardTime;
   List<DateTime> _scheduledFlashTimes = [];
   int _flashesScheduled = 0;
+  final CosmosRestService _cosmosService = CosmosRestService();
 
   // Callback for UI
   void Function(bool buzzed)? _buzzedCallback;
@@ -872,7 +960,7 @@ class TimeWindowBuzzCardManager {
     if (_isActive) return;
     _isActive = true;
     _loadDailyBuzzedUsers();
-    print('TimeWindowBuzzCardManager: Starting');
+    print('[BUZZ][DEBUG] TimeWindowBuzzCardManager: Starting');
     _delayedShowTimer?.cancel();
     _delayedShowTimer = Timer(const Duration(seconds: 30), () {
       _showRandomCard(context);
@@ -887,18 +975,18 @@ class TimeWindowBuzzCardManager {
     _delayedShowTimer = null;
     _repeatShowTimer?.cancel();
     _repeatShowTimer = null;
-    print('TimeWindowBuzzCardManager: Stopped');
+    print('[BUZZ][DEBUG] TimeWindowBuzzCardManager: Stopped');
   }
 
   void addAvailableCard(_BuzzCardData card) {
     if (_dailyBuzzedUsers.contains(card.matchedUserId)) {
       print(
-          'TimeWindowBuzzCardManager: Skipping ${card.otherName} - already buzzed today');
+          '[BUZZ][DEBUG] TimeWindowBuzzCardManager: Skipping ${card.otherName} - already buzzed today');
       return;
     }
     _availableCards.add(card);
     print(
-        'TimeWindowBuzzCardManager: Added available card for ${card.otherName} (Total: ${_availableCards.length})');
+        '[BUZZ][DEBUG] TimeWindowBuzzCardManager: Added available card for ${card.otherName} (Total: ${_availableCards.length})');
   }
 
   void _loadDailyBuzzedUsers() async {
@@ -906,26 +994,22 @@ class TimeWindowBuzzCardManager {
     if (user == null) return;
     try {
       final today = DateTime.now().toIso8601String().split('T')[0];
-      final doc = await CosmosRestService().queryCosmos(
-        url:
-            "https://${CosmosRestService().baseUrl}/dbs/musicAppDB/colls/daily_buzz_history/docs",
-        method: 'POST',
-        body: {
-          'query': "SELECT * FROM c WHERE c.uid = @uid AND c.date = @date",
-          'parameters': [
-            {'name': '@uid', 'value': user.uid},
-            {'name': '@date', 'value': today}
-          ]
-        },
-      );
-      final historyDocs = (doc['Documents'] ?? []) as List<dynamic>;
-      _dailyBuzzedUsers =
-          historyDocs.map((doc) => doc['userId'] as String).toSet();
+      
+      print('[BUZZ][DEBUG] Loading daily buzzed users for date: $today');
+      
+      // Use proper CosmosRestService to get daily buzz history
+      final dailyHistory = await _cosmosService.find('daily_buzz_history');
+      final userHistory = dailyHistory.where((history) => 
+        history['uid'] == user.uid && history['date'] == today
+      ).toList();
+      
+      _dailyBuzzedUsers = userHistory.map((doc) => doc['userId'] as String).toSet();
+      
       print(
-          'TimeWindowBuzzCardManager: Loaded ${_dailyBuzzedUsers.length} daily buzzed users');
+          '[BUZZ][DEBUG] TimeWindowBuzzCardManager: Loaded ${_dailyBuzzedUsers.length} daily buzzed users');
       _buzzedCallback?.call(_dailyBuzzedUsers.isNotEmpty);
     } catch (e) {
-      print('TimeWindowBuzzCardManager: Error loading daily history: $e');
+      print('[BUZZ][ERROR] TimeWindowBuzzCardManager: Error loading daily history: $e');
       _buzzedCallback?.call(false);
     }
   }
@@ -936,39 +1020,38 @@ class TimeWindowBuzzCardManager {
     _dailyBuzzedUsers.add(userId);
     try {
       final today = DateTime.now().toIso8601String().split('T')[0];
-      final doc = await CosmosRestService().queryCosmos(
-        url:
-            "https://${CosmosRestService().baseUrl}/dbs/musicAppDB/colls/daily_buzz_history/docs",
-        method: 'POST',
-        body: {
-          'query': "SELECT * FROM c WHERE c.uid = @uid AND c.date = @date",
-          'parameters': [
-            {'name': '@uid', 'value': currentUser.uid},
-            {'name': '@date', 'value': today}
-          ]
-        },
-      );
-      final historyDocs = (doc['Documents'] ?? []) as List<dynamic>;
-      final historyDoc = historyDocs.first as Map<String, dynamic>;
-      print('TimeWindowBuzzCardManager: Marked $userId as buzzed today');
+      
+      // Create buzz history record using proper CosmosRestService
+      final buzzHistoryData = {
+        'id': '${currentUser.uid}_${userId}_$today',
+        'uid': currentUser.uid,
+        'userId': userId,
+        'date': today,
+        'timestamp': DateTime.now().toIso8601String(),
+      };
+      
+      // Insert the history record
+      await _cosmosService.insertOne('daily_buzz_history', buzzHistoryData);
+      
+      print('[BUZZ][DEBUG] TimeWindowBuzzCardManager: Marked $userId as buzzed today');
       _buzzedCallback?.call(true);
     } catch (e) {
-      print('TimeWindowBuzzCardManager: Error marking user as buzzed: $e');
+      print('[BUZZ][ERROR] TimeWindowBuzzCardManager: Error marking user as buzzed: $e');
     }
   }
 
   void _showRandomCard(BuildContext context) {
     if (_isCardShowing) {
-      print('TimeWindowBuzzCardManager: Card already showing, skipping flash');
+      print('[BUZZ][DEBUG] TimeWindowBuzzCardManager: Card already showing, skipping flash');
       return;
     }
     if (_availableCards.isEmpty) {
-      print('TimeWindowBuzzCardManager: No cards available');
+      print('[BUZZ][DEBUG] TimeWindowBuzzCardManager: No cards available');
       return;
     }
     if (_dailyBuzzedUsers.isNotEmpty) {
       print(
-          'TimeWindowBuzzCardManager: User already buzzed today, not showing more cards');
+          '[BUZZ][DEBUG] TimeWindowBuzzCardManager: User already buzzed today, not showing more cards');
       return;
     }
     final random = Random();
@@ -979,7 +1062,7 @@ class TimeWindowBuzzCardManager {
     _lastCardTime = DateTime.now();
     _cardsShownInCurrentWindow++;
     print(
-        'TimeWindowBuzzCardManager: Flashing card for ${selectedCard.otherName}');
+        '[BUZZ][DEBUG] TimeWindowBuzzCardManager: Flashing card for ${selectedCard.otherName}');
     _showCard(selectedCard);
   }
 
@@ -1008,7 +1091,7 @@ class TimeWindowBuzzCardManager {
             entry.remove();
             _isCardShowing = false;
             print(
-                'TimeWindowBuzzCardManager: User dismissed  [36mcard.otherName [0m');
+                '[BUZZ][DEBUG] TimeWindowBuzzCardManager: User dismissed ${card.otherName}');
             // Schedule next card after 30 minutes
             _repeatShowTimer?.cancel();
             _repeatShowTimer = Timer(const Duration(minutes: 30), () {
@@ -1025,12 +1108,12 @@ class TimeWindowBuzzCardManager {
 
   void clearCards() {
     _availableCards.clear();
-    print('TimeWindowBuzzCardManager: Cleared all cards');
+    print('[BUZZ][DEBUG] TimeWindowBuzzCardManager: Cleared all cards');
   }
 
   void printStatus() {
     final now = DateTime.now();
-    print('TimeWindowBuzzCardManager Status:');
+    print('[BUZZ][DEBUG] TimeWindowBuzzCardManager Status:');
     print('  Active: $_isActive');
     print('  Card showing: $_isCardShowing');
     print('  Available cards: ${_availableCards.length}');

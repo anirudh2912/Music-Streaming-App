@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'buzz_session_screen.dart';
@@ -5,8 +6,7 @@ import 'package:websonix/services/cosmos_rest_service.dart';
 
 class BuzzWaitingScreen extends StatefulWidget {
   final String matchedUserId;
-  const BuzzWaitingScreen({Key? key, required this.matchedUserId})
-      : super(key: key);
+  const BuzzWaitingScreen({Key? key, required this.matchedUserId}) : super(key: key);
 
   @override
   State<BuzzWaitingScreen> createState() => _BuzzWaitingScreenState();
@@ -20,23 +20,128 @@ class _BuzzWaitingScreenState extends State<BuzzWaitingScreen> {
   String matchedUserName = '';
   final CosmosRestService _cosmosService = CosmosRestService();
 
+  Timer? _sessionCheckTimer;
+
   @override
   void initState() {
     super.initState();
     currentUserId = FirebaseAuth.instance.currentUser!.uid;
     final ids = [currentUserId, widget.matchedUserId]..sort();
     sessionId = 'session_${ids[0]}_${ids[1]}';
-    _joinSession();
-    _setActiveStatus(true);
-    _setReadyForChat(true);
     _screenOpenedAt = DateTime.now();
     _fetchMatchedUserName();
+    _initializeSession();
+  }
+
+  Future<void> _initializeSession() async {
+    try {
+      await _joinSession();
+      await Future.wait([
+        _setActiveStatus(true),
+        _setReadyForChat(true),
+      ]);
+      _startSessionCheck();
+    } catch (e) {
+      print('[BUZZ][ERROR] Error initializing session: $e');
+      // Retry after delay if mounted
+      await Future.delayed(const Duration(seconds: 2));
+      if (mounted) _initializeSession();
+    }
+  }
+
+  void _startSessionCheck() {
+    print('[BUZZ] Starting session check for session: $sessionId');
+    _sessionCheckTimer?.cancel();
+    _sessionCheckTimer = Timer.periodic(const Duration(seconds: 2), (timer) async {
+      if (_navigated) {
+        print('[BUZZ] Navigation already in progress, stopping timer');
+        timer.cancel();
+        return;
+      }
+
+      try {
+        print('[BUZZ] Checking session status...');
+        final sessionDocs = await _cosmosService.find('buzz_sessions', {'id': sessionId});
+
+        if (sessionDocs.isEmpty) {
+          print('[BUZZ] No session found with id: $sessionId, recreating...');
+          await _initializeSession();
+          return;
+        }
+
+        final sessionData = sessionDocs.first;
+        print('[BUZZ] Session data: $sessionData');
+
+        final joined = List<String>.from(sessionData['joined'] ?? []);
+        print('[BUZZ] Joined users: $joined');
+
+        if (joined.length == 2) {
+          final user1 = joined[0];
+          final user2 = joined[1];
+
+          final user1Ready = sessionData['readyForChat.$user1'] == true;
+          final user2Ready = sessionData['readyForChat.$user2'] == true;
+          final user1Active = sessionData['active.$user1'] == true;
+          final user2Active = sessionData['active.$user2'] == true;
+
+          bool allReady = user1Ready && user2Ready;
+          bool allActive = user1Active && user2Active;
+
+          // Fix flags if any missing or false or status not ready
+          if (!allReady || !allActive || sessionData['status'] != 'ready') {
+            print('[BUZZ] Flags incomplete or status not ready, updating session...');
+            await _cosmosService.updateOne(
+              'buzz_sessions',
+              sessionData['id'],
+              {
+                r'$set': {
+                  'readyForChat.$user1': true,
+                  'readyForChat.$user2': true,
+                  'active.$user1': true,
+                  'active.$user2': true,
+                  'status': 'ready',
+                  'lastUpdated': DateTime.now().toIso8601String(),
+                },
+              },
+            );
+            print('[BUZZ] Updated ready, active, and status flags.');
+            return; // Wait for next tick to check again
+          }
+
+          // If all flags are set and ready
+          if (allReady && mounted && !_navigated) {
+            print('[BUZZ] Both users ready and active, navigating to session screen');
+            _navigated = true;
+            timer.cancel();
+
+            // Small delay to ensure UI updates
+            await Future.delayed(const Duration(milliseconds: 100));
+
+            if (mounted) {
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => BuzzSessionScreen(sessionId: sessionId),
+                ),
+              );
+            }
+          }
+        } else {
+          print('[BUZZ] Waiting for both users to join. Joined: $joined');
+        }
+      } catch (e) {
+        print('[BUZZ][ERROR] Error checking session status: $e');
+        if (e.toString().contains('not found') || e.toString().contains('404')) {
+          print('[BUZZ] Session not found, attempting to reinitialize...');
+          await _initializeSession();
+        }
+      }
+    });
   }
 
   Future<void> _fetchMatchedUserName() async {
     try {
-      final userDocs =
-          await _cosmosService.find('users', {'uid': widget.matchedUserId});
+      final userDocs = await _cosmosService.find('users', {'uid': widget.matchedUserId});
       if (userDocs.isNotEmpty) {
         setState(() {
           matchedUserName = userDocs.first['username'] ?? 'Unknown User';
@@ -52,71 +157,157 @@ class _BuzzWaitingScreenState extends State<BuzzWaitingScreen> {
 
   @override
   void dispose() {
+    _sessionCheckTimer?.cancel();
     _setActiveStatus(false);
+    _setReadyForChat(false);
     super.dispose();
   }
 
   Future<void> _joinSession() async {
-    final sessionDocs =
-        await _cosmosService.find('buzz_sessions', {'_id': sessionId});
-    if (sessionDocs.isNotEmpty) {
-      final sessionDoc = sessionDocs.first;
-      List<dynamic> joined = sessionDoc['joined'] ?? [];
-      if (!joined.contains(currentUserId)) {
-        joined.add(currentUserId);
-      }
-      await _cosmosService.updateOne('buzz_sessions', sessionDoc['id'], {
-        r'$set': {
-          'users': [currentUserId, widget.matchedUserId],
-          'joined': joined
+    try {
+      print('[BUZZ] Joining session: $sessionId');
+
+      final sessionDocs = await _cosmosService.find('buzz_sessions', {'id': sessionId});
+
+      if (sessionDocs.isNotEmpty) {
+        final sessionDoc = sessionDocs.first;
+        List<dynamic> users = List<dynamic>.from(sessionDoc['users'] ?? []);
+        List<dynamic> joined = List<dynamic>.from(sessionDoc['joined'] ?? []);
+
+        if (!users.contains(currentUserId)) {
+          users.add(currentUserId);
+          users = users.toSet().toList();
         }
-      }, extraHeaders: {
-        'x-ms-documentdb-partitionkey': '["${sessionDoc['id']}"]'
-      });
-    } else {
-      await _cosmosService.insertOne('buzz_sessions', {
-        '_id': sessionId,
-        'users': [currentUserId, widget.matchedUserId],
-        'joined': [currentUserId]
-      });
+
+        if (!joined.contains(currentUserId)) {
+          joined.add(currentUserId);
+          print('[BUZZ] Adding user $currentUserId to joined list');
+          await _cosmosService.updateOne(
+            'buzz_sessions',
+            sessionDoc['id'],
+            {
+              r'$set': {
+                'users': users,
+                'joined': joined,
+                'status': joined.length == 2 ? 'ready' : 'waiting',
+                'lastUpdated': DateTime.now().toIso8601String(),
+              }
+            },
+          );
+          print('[BUZZ] Successfully updated session with joined user');
+        } else {
+          print('[BUZZ] User $currentUserId already in joined list');
+        }
+      } else {
+        print('[BUZZ] Creating new session with id: $sessionId');
+        await _cosmosService.insertOne('buzz_sessions', {
+          'id': sessionId,
+          'users': [currentUserId, widget.matchedUserId],
+          'joined': [currentUserId],
+          'createdAt': DateTime.now().toIso8601String(),
+          'lastUpdated': DateTime.now().toIso8601String(),
+          'status': 'waiting',
+          'readyForChat.$currentUserId': false,
+        });
+        print('[BUZZ] Successfully created new session');
+      }
+    } catch (e) {
+      print('[BUZZ][ERROR] Error in _joinSession: $e');
+      print(e.toString());
+      rethrow; // To be handled in caller
     }
   }
 
   Future<void> _setActiveStatus(bool isActive) async {
-    final sessionDocs =
-        await _cosmosService.find('buzz_sessions', {'_id': sessionId});
-    if (sessionDocs.isNotEmpty) {
+    try {
+      print('[BUZZ] Setting active status to $isActive for user: $currentUserId');
+
+      final sessionDocs = await _cosmosService.find('buzz_sessions', {'id': sessionId});
+      if (sessionDocs.isEmpty) {
+        print('[BUZZ][WARNING] No session found to update active status');
+        await _joinSession();
+        return;
+      }
       final sessionDoc = sessionDocs.first;
       final updateKey = 'active.$currentUserId';
-      await _cosmosService.updateOne('buzz_sessions', sessionDoc['id'], {
-        r'$set': {updateKey: isActive},
-      }, extraHeaders: {
-        'x-ms-documentdb-partitionkey': '["${sessionDoc['id']}"]'
-      });
+      print('[BUZZ] Updating session ${sessionDoc['id']} with $updateKey=$isActive');
+
+      await _cosmosService.updateOne(
+        'buzz_sessions',
+        sessionDoc['id'],
+        {r'$set': {updateKey: isActive}},
+      );
+
+      print('[BUZZ] Successfully updated active status');
+    } catch (e) {
+      print('[BUZZ][ERROR] Error updating active status: $e');
+      print(e.toString());
+
+      if (e.toString().contains('not found') || e.toString().contains('404')) {
+        print('[BUZZ] Session not found, attempting to recreate...');
+        await _joinSession();
+        await Future.delayed(const Duration(seconds: 1));
+        await _setActiveStatus(isActive);
+      }
     }
   }
 
   Future<void> _setReadyForChat(bool isReady) async {
-    final sessionDocs =
-        await _cosmosService.find('buzz_sessions', {'_id': sessionId});
-    if (sessionDocs.isNotEmpty) {
+    try {
+      print('[BUZZ] Setting readyForChat=$isReady for user: $currentUserId');
+
+      final sessionDocs = await _cosmosService.find('buzz_sessions', {'id': sessionId});
+      if (sessionDocs.isEmpty) {
+        print('[BUZZ][WARNING] No session found to update ready status');
+        await _joinSession();
+        return;
+      }
       final sessionDoc = sessionDocs.first;
       final updateKey = 'readyForChat.$currentUserId';
-      await _cosmosService.updateOne('buzz_sessions', sessionDoc['id'], {
-        r'$set': {updateKey: isReady},
-      }, extraHeaders: {
-        'x-ms-documentdb-partitionkey': '["${sessionDoc['id']}"]'
-      });
+      print('[BUZZ] Updating session ${sessionDoc['id']} with $updateKey=$isReady');
+
+      await _cosmosService.updateOne(
+        'buzz_sessions',
+        sessionDoc['id'],
+        {r'$set': {updateKey: isReady}},
+      );
+
+      print('[BUZZ] Successfully updated ready status');
+    } catch (e) {
+      print('[BUZZ][ERROR] Error setting ready status: $e');
+      print(e.toString());
+
+      if (e.toString().contains('not found') || e.toString().contains('404')) {
+        print('[BUZZ] Session not found, attempting to recreate...');
+        await _joinSession();
+        await Future.delayed(const Duration(seconds: 1));
+        await _setReadyForChat(isReady);
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    // TODO: Replace with FutureBuilder or polling for session state from CosmosDbService.
-    // For now, show a loading indicator.
     return Scaffold(
       backgroundColor: Colors.white,
-      body: Center(child: CircularProgressIndicator()),
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const AnimatedRingsLoader(),
+            const SizedBox(height: 24),
+            Text(
+              'Waiting for ${matchedUserName.isNotEmpty ? matchedUserName : 'user'} to join...',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Waiting for the other player to join buzz, this may take a moment',
+              style: TextStyle(color: Colors.grey[600]),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -128,8 +319,7 @@ class AnimatedRingsLoader extends StatefulWidget {
   State<AnimatedRingsLoader> createState() => _AnimatedRingsLoaderState();
 }
 
-class _AnimatedRingsLoaderState extends State<AnimatedRingsLoader>
-    with SingleTickerProviderStateMixin {
+class _AnimatedRingsLoaderState extends State<AnimatedRingsLoader> with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _animation;
 
@@ -175,9 +365,9 @@ class _RingsPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final List<Color> ringColors = [
-      Color(0xFF1976D2), // Deep blue
-      Color(0xFF42A5F5), // Lighter blue
-      Color(0xFF90CAF9), // Lightest blue
+      const Color(0xFF1976D2), // Deep blue
+      const Color(0xFF42A5F5), // Lighter blue
+      const Color(0xFF90CAF9), // Lightest blue
     ];
     final double baseRadius = size.width / 2 * 0.85;
     final double ringWidth = size.width * 0.10;

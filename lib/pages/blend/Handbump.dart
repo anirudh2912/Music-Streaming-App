@@ -5,7 +5,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:location/location.dart';
 import 'package:permission_handler/permission_handler.dart' as perm;
 import 'package:websonix/components/nearby_Search.dart';
-import 'package:websonix/pages/blend/join_blend_screen.dart';
 import 'package:websonix/pages/blend/magnifying_screen.dart';
 import 'package:websonix/pages/blend/blend_screen.dart';
 import 'package:websonix/services/cosmos_rest_service.dart';
@@ -26,18 +25,20 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
   bool _isLoadingLocation = false;
   bool _isLocationSavedInDb = false;
 
-  // Increased radius for testing - change back to 50 for production
-  final double _radiusMeters = 500;
+  final double _radiusMeters = 500; // Adjust as needed
 
   List<NearbyUser> _nearbyUsers = [];
   StreamSubscription? _locationSubscription;
   Timer? _pollingTimer;
   Timer? _nearbyUsersTimer;
 
-  // Set to track processed request IDs to avoid processing the same request multiple times
   final Set<String> _processedRequestIds = {};
 
   final CosmosRestService _cosmosService = CosmosRestService();
+
+  // Track sent requests and their statuses
+  final Map<String, String> _sentRequestStatus = {};
+  bool _hasNavigatedToMagnifyingForRequest = false;
 
   @override
   void initState() {
@@ -49,9 +50,9 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
-    
+
     if (_currentUser == null) return;
-    
+
     switch (state) {
       case AppLifecycleState.resumed:
         print('[BLEND][DEBUG] 📱 App resumed - setting inLocationPage to true');
@@ -69,17 +70,17 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
 
   Future<void> _setLocationPageStatus(bool isOnPage) async {
     if (_currentUser == null) return;
-    
+
     try {
       final headers = <String, String>{
         'x-ms-documentdb-partitionkey': '["${_currentUser!.uid}"]'
       };
-      
+
       await _cosmosService.updateOne('location', _currentUser!.uid, {
         'inLocationPage': isOnPage,
         'lastUpdated': DateTime.now().toIso8601String(),
       }, extraHeaders: headers);
-      
+
       print('[BLEND][DEBUG] ✅ Updated inLocationPage status to: $isOnPage');
     } catch (e) {
       print('[BLEND][ERROR] ❌ Error updating location page status: $e');
@@ -100,14 +101,9 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
     await _clearExistingJoinRequests();
     await _requestLocationPermission();
     await _getCurrentLocation();
-    
-    // Start location tracking
+
     _startLocationTracking();
-    
-    // Start polling for nearby users every 5 seconds
     _startNearbyUsersPolling();
-    
-    // Start polling for join requests every 3 seconds
     _startPollingForJoinRequests();
   }
 
@@ -122,10 +118,8 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
   }
 
   void _startNearbyUsersPolling() {
-    // Query immediately
     _queryNearbyLocations();
-    
-    // Then query every 5 seconds for real-time updates
+
     _nearbyUsersTimer = Timer.periodic(Duration(seconds: 5), (timer) {
       print('[BLEND][DEBUG] 🔄 5-second polling for nearby users...');
       _queryNearbyLocations();
@@ -136,10 +130,9 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
     if (_currentUser == null) return;
     try {
       print('[BLEND][DEBUG] Clearing existing join requests for user: ${_currentUser!.uid}');
-      
-      // Find all requests for this user
+
       final requests = await _cosmosService.find('join_requests');
-      
+
       int clearedCount = 0;
       for (var req in requests) {
         if (req['requesterId'] == _currentUser!.uid || req['targetUserId'] == _currentUser!.uid) {
@@ -152,12 +145,12 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
               await _cosmosService.deleteOne('join_requests', requestId.toString(), extraHeaders: deleteHeaders);
               clearedCount++;
             } catch (e) {
-              print('[BLEND][ERROR] Error deleting request ${requestId}: $e');
+              print('[BLEND][ERROR] Error deleting request $requestId: $e');
             }
           }
         }
       }
-      
+
       print('[BLEND][DEBUG] Cleared $clearedCount existing join requests');
     } catch (e) {
       print('[BLEND][ERROR] Error clearing existing join requests: $e');
@@ -180,14 +173,14 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
     setState(() {
       _isLoadingLocation = true;
     });
-    
+
     try {
       print('[BLEND][DEBUG] Getting current location...');
       _currentLocation = await _location.getLocation();
       print('[BLEND][DEBUG] ✅ Location obtained: ${_currentLocation!.latitude}, ${_currentLocation!.longitude}');
-      
+
       await _updateLocationInDb();
-      
+
     } catch (e) {
       print('[BLEND][ERROR] Failed to get location: $e');
       _showSnackBar("Failed to get location: $e");
@@ -203,10 +196,10 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
       print('[BLEND][ERROR] Cannot update location - user or location is null');
       return;
     }
-    
+
     try {
       String username = _currentUser!.displayName ?? "User-${_currentUser!.uid.substring(0, 5)}";
-      
+
       final locationData = {
         'id': _currentUser!.uid,
         'location': {
@@ -214,7 +207,7 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
           'longitude': _currentLocation!.longitude,
         },
         'lastUpdated': DateTime.now().toIso8601String(),
-        'inLocationPage': true, // Always set to true when updating location on this page
+        'inLocationPage': true,
         'username': username,
         'userId': _currentUser!.uid,
         'email': _currentUser!.email ?? '',
@@ -222,35 +215,33 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
 
       print('[BLEND][DEBUG] 💾 Saving to "location" collection: ${locationData.toString()}');
 
-      // Always try to update first, then insert if it fails
       try {
         final updateHeaders = <String, String>{
           'x-ms-documentdb-partitionkey': '["${_currentUser!.uid}"]'
         };
-        
+
         await _cosmosService.updateOne('location', _currentUser!.uid, locationData, extraHeaders: updateHeaders);
         print('[BLEND][DEBUG] ✅ Location updated successfully');
-        
+
         setState(() {
           _isLocationSavedInDb = true;
         });
-        
+
       } catch (updateError) {
         print('[BLEND][DEBUG] 📝 Update failed, trying insert. Error: $updateError');
-        
-        // If update fails, try to insert
+
         final insertHeaders = <String, String>{
           'x-ms-documentdb-partitionkey': '["${_currentUser!.uid}"]'
         };
-        
+
         final result = await _cosmosService.insertOne('location', locationData, extraHeaders: insertHeaders);
         print('[BLEND][DEBUG] ✅ Location inserted successfully: $result');
-        
+
         setState(() {
           _isLocationSavedInDb = true;
         });
       }
-      
+
     } catch (e) {
       print('[BLEND][ERROR] ❌ Error saving to "location" collection: $e');
       _showSnackBar("Error saving location: $e");
@@ -265,31 +256,29 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
       print('[BLEND][DEBUG] Cannot query nearby - current location or user is null');
       return;
     }
-    
+
     try {
       print('[BLEND][DEBUG] 🔍 Querying "location" collection for nearby users...');
       print('[BLEND][DEBUG] 📍 My location: ${_currentLocation!.latitude}, ${_currentLocation!.longitude}');
       print('[BLEND][DEBUG] 📏 Search radius: ${_radiusMeters} meters');
       print('[BLEND][DEBUG] 👤 Current user ID: ${_currentUser!.uid}');
-      
-      // Get all users from "location" collection
+
       final users = await _cosmosService.find('location');
       print('[BLEND][DEBUG] 📊 Found ${users.length} total location records in "location" collection');
-      
+
       List<NearbyUser> nearby = [];
       int activeUsersCount = 0;
       int totalProcessedUsers = 0;
       int skippedCurrentUser = 0;
-      
+
       for (var user in users) {
         totalProcessedUsers++;
         final userId = user['id'] ?? user['userId'];
         final userIdString = userId?.toString();
-        
+
         print('[BLEND][DEBUG] 🔍 Processing user $totalProcessedUsers: $userIdString');
-        
-        // ENHANCED: Skip current user with multiple checks
-        if (userIdString == _currentUser!.uid || 
+
+        if (userIdString == _currentUser!.uid ||
             userId == _currentUser!.uid ||
             user['email'] == _currentUser!.email ||
             (user['username'] == _currentUser!.displayName && _currentUser!.displayName != null)) {
@@ -297,43 +286,39 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
           skippedCurrentUser++;
           continue;
         }
-        
-        // Additional safety check - if username matches exactly and it's not a generic username
+
         final username = user['username']?.toString() ?? '';
         final currentUsername = _currentUser!.displayName ?? '';
-        if (username.isNotEmpty && 
-            currentUsername.isNotEmpty && 
-            username == currentUsername && 
+        if (username.isNotEmpty &&
+            currentUsername.isNotEmpty &&
+            username == currentUsername &&
             !username.startsWith('User-')) {
           print('[BLEND][DEBUG] ⏭️ Skipping user with same username: $username');
           skippedCurrentUser++;
           continue;
         }
-        
-        // Check if user is in location page
+
         if (user['inLocationPage'] != true) {
           print('[BLEND][DEBUG] 👤 User $userIdString not in location page - skipping');
           continue;
         }
-        
+
         activeUsersCount++;
-        
-        // Check if location data exists
+
         if (user['location'] != null) {
           final loc = user['location'];
           print('[BLEND][DEBUG] 📍 User location: ${loc['latitude']}, ${loc['longitude']}');
-          
+
           double distance = _calculateDistance(
             _currentLocation!.latitude!,
             _currentLocation!.longitude!,
             loc['latitude'],
             loc['longitude'],
           );
-          
+
           print('[BLEND][DEBUG] 📏 User ${user['username']} distance: ${distance.toStringAsFixed(1)}m (limit: ${_radiusMeters}m)');
-          
+
           if (distance <= _radiusMeters) {
-            // Final check before adding to ensure it's not the current user
             if (userIdString != _currentUser!.uid) {
               nearby.add(NearbyUser(
                 id: userIdString ?? '',
@@ -352,19 +337,19 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
           print('[BLEND][DEBUG] ❌ User has no location data: $userIdString');
         }
       }
-      
+
       nearby.sort((a, b) => a.distance.compareTo(b.distance));
-      
+
       print('[BLEND][DEBUG] 📊 Summary:');
       print('[BLEND][DEBUG] 📊 Total users processed: $totalProcessedUsers');
       print('[BLEND][DEBUG] 👤 Current user instances skipped: $skippedCurrentUser');
       print('[BLEND][DEBUG] 🎯 Active users in location page: $activeUsersCount');
       print('[BLEND][DEBUG] 📍 Found ${nearby.length} nearby users within ${_radiusMeters}m');
-      
+
       setState(() {
         _nearbyUsers = nearby;
       });
-      
+
     } catch (e) {
       print('[BLEND][ERROR] ❌ Error querying nearby locations from "location" collection: $e');
     }
@@ -389,19 +374,18 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
 
   Future<void> _sendJoinRequest(String targetUserId, String targetUsername) async {
     if (_currentUser == null) return;
-    
-    // Additional safety check - don't allow sending request to yourself
+
     if (targetUserId == _currentUser!.uid) {
       print('[BLEND][ERROR] ⚠️ Attempted to send join request to self - blocking');
       _showSnackBar("Cannot send request to yourself");
       return;
     }
-    
+
     try {
       String requesterId = _currentUser!.uid;
       String requesterName = _currentUser!.displayName ?? "User-${requesterId.substring(0, 5)}";
       String requestId = '${requesterId}_${targetUserId}_${DateTime.now().millisecondsSinceEpoch}';
-      
+
       final requestData = {
         'id': requestId,
         'targetUserId': targetUserId,
@@ -415,19 +399,63 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
 
       print('[BLEND][DEBUG] 📤 Sending join request: ${requestData.toString()}');
 
-      // Set partition key header for join_requests collection
       final requestHeaders = <String, String>{
         'x-ms-documentdb-partitionkey': '["$requestId"]'
       };
 
       await _cosmosService.insertOne('join_requests', requestData, extraHeaders: requestHeaders);
-      
-      print('[BLEND][DEBUG] ✅ Join request sent successfully');
+
+      _sentRequestStatus[requestId] = 'pending';
+      _hasNavigatedToMagnifyingForRequest = false;
+
       _showSnackBar("Join request sent to $targetUsername");
+
+      _pollJoinRequestResponse(requestId, targetUsername);
+
     } catch (e) {
       print('[BLEND][ERROR] ❌ Error sending join request: $e');
       _showSnackBar("Error sending request: $e");
     }
+  }
+
+  void _pollJoinRequestResponse(String requestId, String targetUsername) {
+    Timer.periodic(const Duration(seconds: 2), (timer) async {
+      if (_hasNavigatedToMagnifyingForRequest) {
+        timer.cancel();
+        return;
+      }
+
+      try {
+        final requests = await _cosmosService.find('join_requests', {'id': requestId});
+        if (requests.isEmpty) return;
+
+        final req = requests.first;
+        final status = req['status'] ?? 'pending';
+
+        if (status == 'accepted') {
+          _hasNavigatedToMagnifyingForRequest = true;
+          timer.cancel();
+
+          if (mounted) {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (context) => MagnifyingScreen(
+                  senderUsername: _currentUser!.displayName ?? 'You',
+                  currentUserEmail: targetUsername,
+                ),
+              ),
+            );
+          }
+        } else if (status == 'rejected') {
+          _hasNavigatedToMagnifyingForRequest = true;
+          timer.cancel();
+          _showSnackBar("Your join request was rejected by $targetUsername");
+        }
+      } catch (e) {
+        print('[BLEND][ERROR] Error polling join request response: $e');
+      }
+    });
   }
 
   void _startPollingForJoinRequests() {
@@ -438,19 +466,19 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
 
   void _checkForJoinRequests() async {
     if (_currentUser == null) return;
-    
+
     try {
-      // Check for requests where current user is the target
       final requests = await _cosmosService.find('join_requests');
-      
+
       for (var request in requests) {
-        if (request['targetUserId'] == _currentUser!.uid && 
+        if (request['targetUserId'] == _currentUser!.uid &&
             request['status'] == 'pending' &&
             !_processedRequestIds.contains(request['requestId'])) {
-          
+
           print('[BLEND][DEBUG] 📨 Found pending join request: ${request.toString()}');
-          
+
           _processedRequestIds.add(request['requestId']);
+
           _showJoinRequestDialog(
             request['requesterId'],
             request['requesterName'],
@@ -496,8 +524,8 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
                         radius: 50,
                         backgroundColor: Color(0xFFF5B73E),
                         child: Text(
-                          _currentUser?.displayName?.isNotEmpty == true 
-                              ? _currentUser!.displayName![0].toUpperCase() 
+                          _currentUser?.displayName?.isNotEmpty == true
+                              ? _currentUser!.displayName![0].toUpperCase()
                               : "M",
                           style: TextStyle(fontSize: 40, fontWeight: FontWeight.bold),
                         ),
@@ -527,11 +555,10 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
                   onPressed: () {
                     Navigator.of(context).pop();
                     _respondToJoinRequest(requesterId, true, requestId);
-                    Navigator.push(
+                    Navigator.pushReplacement(
                       context,
                       MaterialPageRoute(
                         builder: (context) => MagnifyingScreen(
-                          matchPercentage: 70,
                           senderUsername: requesterName,
                           currentUserEmail: _currentUser?.email ?? "unknown@email.com",
                         ),
@@ -541,9 +568,7 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
                   child: Text(
                     "Join",
                     style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white),
+                        fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
                   ),
                 ),
                 SizedBox(height: 20),
@@ -578,19 +603,17 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
 
   Future<void> _respondToJoinRequest(String requesterId, bool accepted, String requestId) async {
     if (_currentUser == null) return;
-    
+
     try {
       String acceptorId = _currentUser!.uid;
       String acceptorName = _currentUser!.displayName ?? "User-${acceptorId.substring(0, 5)}";
-      
+
       print('[BLEND][DEBUG] 📝 Responding to join request: $requestId, accepted: $accepted');
 
-      // Set partition key header for join_requests collection
       final requestHeaders = <String, String>{
         'x-ms-documentdb-partitionkey': '["$requestId"]'
       };
 
-      // Update the join request
       await _cosmosService.updateOne('join_requests', requestId, {
         'status': accepted ? 'accepted' : 'rejected',
         'responseTimestamp': DateTime.now().toIso8601String(),
@@ -612,7 +635,7 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
           });
         });
       }
-      
+
       print('[BLEND][DEBUG] ✅ Join request response sent successfully');
     } catch (e) {
       print('[BLEND][ERROR] ❌ Error responding to join request: $e');
@@ -633,31 +656,25 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
   @override
   void dispose() {
     print('[BLEND][DEBUG] 🏁 LocationUpdatePage disposing...');
-    
-    // Remove observer
+
     WidgetsBinding.instance.removeObserver(this);
-    
-    // Cancel all subscriptions and timers
+
     _locationSubscription?.cancel();
     _pollingTimer?.cancel();
     _nearbyUsersTimer?.cancel();
-    
-    // ENHANCED: Set location page status to false when leaving page
+
     if (_currentUser != null) {
-      // Use a fire-and-forget approach for dispose to ensure it executes
       _setLocationPageStatusSync(false);
     }
-    
+
     super.dispose();
   }
 
-  // NEW: Fire-and-forget version for dispose
   void _setLocationPageStatusSync(bool isOnPage) {
     if (_currentUser == null) return;
-    
+
     print('[BLEND][DEBUG] 🔄 Setting inLocationPage to $isOnPage synchronously...');
-    
-    // Fire and forget - don't await in dispose
+
     _cosmosService.updateOne('location', _currentUser!.uid, {
       'inLocationPage': isOnPage,
       'lastUpdated': DateTime.now().toIso8601String(),
@@ -674,7 +691,6 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
   Widget build(BuildContext context) {
     return WillPopScope(
       onWillPop: () async {
-        // Handle back button press
         print('[BLEND][DEBUG] 🔙 Back button pressed - setting inLocationPage to false');
         await _setLocationPageStatus(false);
         return true;
@@ -690,8 +706,7 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
               children: [
                 Text(
                   _isLoadingLocation ? "Getting your location..." : "Searching for nearby users...",
-                  style: TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black),
                 ),
                 SizedBox(height: 8),
                 Row(
@@ -704,11 +719,8 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
                     ),
                     SizedBox(width: 4),
                     Text(
-                      _isLocationSavedInDb ? "Connected" : "Not connected",
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: _isLocationSavedInDb ? Colors.green : Colors.red,
-                      ),
+                      _isLocationSavedInDb ? "Connected" : "Connecting",
+                      style: TextStyle(fontSize: 12, color: _isLocationSavedInDb ? Colors.green : Colors.red),
                     ),
                   ],
                 ),
@@ -723,15 +735,13 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.location_searching, 
-                               color: Colors.black54, size: 32),
+                          Icon(Icons.location_searching, color: Colors.black54, size: 32),
                           SizedBox(height: 8),
-                          Text("No nearby users found.",
-                              style: TextStyle(color: Colors.black54)),
-                          Text("Scanning every 5 seconds...",
-                              style: TextStyle(color: Colors.black38, fontSize: 12)),
+                          Text("No nearby users found.", style: TextStyle(color: Colors.black54)),
+                          Text("Scanning every 5 seconds...", style: TextStyle(color: Colors.black38, fontSize: 12)),
                         ],
-                      ))
+                      ),
+                    )
                   : ListView.builder(
                       itemCount: _nearbyUsers.length,
                       itemBuilder: (context, index) {
@@ -740,20 +750,12 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
                           leading: CircleAvatar(
                             backgroundColor: Color(0xFFE04DD6),
                             child: Text(
-                              user.username.isNotEmpty 
-                                  ? user.username[0].toUpperCase() 
-                                  : "U",
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                              ),
+                              user.username.isNotEmpty ? user.username[0].toUpperCase() : "U",
+                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
                             ),
                           ),
-                          title: Text(user.username,
-                              style: TextStyle(color: Colors.black, fontWeight: FontWeight.w500)),
-                          subtitle: Text(
-                              "Distance: ${user.distance.toStringAsFixed(1)} m",
-                              style: TextStyle(color: Colors.black54)),
+                          title: Text(user.username, style: TextStyle(color: Colors.black, fontWeight: FontWeight.w500)),
+                          subtitle: Text("Distance: ${user.distance.toStringAsFixed(1)} m", style: TextStyle(color: Colors.black54)),
                           onTap: () => _sendJoinRequest(user.id, user.username),
                           trailing: Icon(Icons.music_note, color: Color(0xFFE04DD6)),
                         );
@@ -766,10 +768,7 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
                 Expanded(child: Divider(thickness: 1, indent: 40, endIndent: 10)),
                 Text(
                   "or",
-                  style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.black),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.black),
                 ),
                 Expanded(child: Divider(thickness: 1, indent: 10, endIndent: 40)),
               ],
@@ -777,8 +776,7 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
             const SizedBox(height: 10),
             const Text(
               "Invite Friends Through Link Sharing",
-              style: TextStyle(
-                  fontSize: 14, fontWeight: FontWeight.w500, color: Colors.black),
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.black),
             ),
             const SizedBox(height: 20),
             ElevatedButton(
@@ -786,9 +784,9 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
                 backgroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(30),
-                  side: const BorderSide(color: Colors.purple),
+                  side: BorderSide(color: Colors.purple),
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 10),
+                padding: EdgeInsets.symmetric(horizontal: 30, vertical: 10),
               ),
               onPressed: () {
                 Navigator.push(

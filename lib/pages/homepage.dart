@@ -969,6 +969,3 @@ class HorizontalMusicSection extends StatelessWidget {
     );
   }
 }
-
-
-

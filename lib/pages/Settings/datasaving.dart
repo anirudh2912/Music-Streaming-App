@@ -225,7 +225,7 @@ class _DataSavingOfflineScreenState extends State<DataSavingOfflineScreen> {
                               ),
                               const SizedBox(height: 4),
                               const Text(
-                                'Remove all spotify content you\'re downloaded to free up space.',
+                                'Remove all tuenix content you\'re downloaded to free up space.',
                                 style: TextStyle(
                                   color: Colors.white70,
                                   fontSize: 14,

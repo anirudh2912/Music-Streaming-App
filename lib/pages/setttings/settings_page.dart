@@ -117,7 +117,7 @@ class SettingsPage extends StatelessWidget {
                 },
                 icon: Icons.devices,
                 title: 'Apps and Devices',
-                subtitle: 'Spotify connect control',
+                subtitle: 'tuenix connect control',
               ),
               _buildSettingsItem(
                 onTap: () {
