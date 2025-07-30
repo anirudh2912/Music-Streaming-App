@@ -180,7 +180,6 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
       print('[BLEND][DEBUG] ✅ Location obtained: ${_currentLocation!.latitude}, ${_currentLocation!.longitude}');
 
       await _updateLocationInDb();
-
     } catch (e) {
       print('[BLEND][ERROR] Failed to get location: $e');
       _showSnackBar("Failed to get location: $e");
@@ -226,7 +225,6 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
         setState(() {
           _isLocationSavedInDb = true;
         });
-
       } catch (updateError) {
         print('[BLEND][DEBUG] 📝 Update failed, trying insert. Error: $updateError');
 
@@ -241,7 +239,6 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
           _isLocationSavedInDb = true;
         });
       }
-
     } catch (e) {
       print('[BLEND][ERROR] ❌ Error saving to "location" collection: $e');
       _showSnackBar("Error saving location: $e");
@@ -278,6 +275,7 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
 
         print('[BLEND][DEBUG] 🔍 Processing user $totalProcessedUsers: $userIdString');
 
+        // Skip the current user by ID or email or username
         if (userIdString == _currentUser!.uid ||
             userId == _currentUser!.uid ||
             user['email'] == _currentUser!.email ||
@@ -349,7 +347,6 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
       setState(() {
         _nearbyUsers = nearby;
       });
-
     } catch (e) {
       print('[BLEND][ERROR] ❌ Error querying nearby locations from "location" collection: $e');
     }
@@ -410,7 +407,8 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
 
       _showSnackBar("Join request sent to $targetUsername");
 
-      _pollJoinRequestResponse(requestId, targetUsername);
+      // FIXED: Pass currentUser's UID to MagnifyingScreen on acceptance (not email or username)
+      _pollJoinRequestResponse(requestId, targetUsername, _currentUser!.uid);
 
     } catch (e) {
       print('[BLEND][ERROR] ❌ Error sending join request: $e');
@@ -418,7 +416,7 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
     }
   }
 
-  void _pollJoinRequestResponse(String requestId, String targetUsername) {
+  void _pollJoinRequestResponse(String requestId, String targetUsername, String currentUserId) {
     Timer.periodic(const Duration(seconds: 2), (timer) async {
       if (_hasNavigatedToMagnifyingForRequest) {
         timer.cancel();
@@ -441,8 +439,8 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
               context,
               MaterialPageRoute(
                 builder: (context) => MagnifyingScreen(
-                  senderUsername: _currentUser!.displayName ?? 'You',
-                  currentUserEmail: targetUsername,
+                  senderUsername: targetUsername, // This is the other user's username
+                  currentUserId: currentUserId,  // Pass UUID, not email
                 ),
               ),
             );
@@ -459,7 +457,7 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
   }
 
   void _startPollingForJoinRequests() {
-    _pollingTimer = Timer.periodic(Duration(seconds: 3), (timer) {
+    _pollingTimer = Timer.periodic(const Duration(seconds: 3), (timer) {
       _checkForJoinRequests();
     });
   }
@@ -560,7 +558,7 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
                       MaterialPageRoute(
                         builder: (context) => MagnifyingScreen(
                           senderUsername: requesterName,
-                          currentUserEmail: _currentUser?.email ?? "unknown@email.com",
+                          currentUserId: _currentUser!.uid, // Pass current user's UUID here too
                         ),
                       ),
                     );

@@ -49,95 +49,109 @@ class _BuzzWaitingScreenState extends State<BuzzWaitingScreen> {
     }
   }
 
-  void _startSessionCheck() {
-    print('[BUZZ] Starting session check for session: $sessionId');
-    _sessionCheckTimer?.cancel();
-    _sessionCheckTimer = Timer.periodic(const Duration(seconds: 2), (timer) async {
-      if (_navigated) {
-        print('[BUZZ] Navigation already in progress, stopping timer');
-        timer.cancel();
+void _startSessionCheck() {
+  print('[BUZZ] Starting session check for session: $sessionId');
+  _sessionCheckTimer?.cancel();
+  _sessionCheckTimer = Timer.periodic(const Duration(seconds: 2), (timer) async {
+    if (_navigated) {
+      print('[BUZZ] Navigation already in progress, stopping timer');
+      timer.cancel();
+      return;
+    }
+
+    try {
+      print('[BUZZ] Checking session status...');
+      final sessionDocs = await _cosmosService.find('buzz_sessions', {'id': sessionId});
+
+      if (sessionDocs.isEmpty) {
+        print('[BUZZ] No session found with id: $sessionId, recreating...');
+        await _initializeSession();
         return;
       }
 
-      try {
-        print('[BUZZ] Checking session status...');
-        final sessionDocs = await _cosmosService.find('buzz_sessions', {'id': sessionId});
+      final sessionData = sessionDocs.first;
+      print('[BUZZ] Session data: $sessionData');
 
-        if (sessionDocs.isEmpty) {
-          print('[BUZZ] No session found with id: $sessionId, recreating...');
-          await _initializeSession();
-          return;
+      final joined = List<String>.from(sessionData['joined'] ?? []);
+      print('[BUZZ] Joined users: $joined');
+
+      // ✅ FIXED: Only proceed if BOTH users are joined
+      if (joined.length == 2) {
+        final user1 = joined[0];
+        final user2 = joined[1];
+
+        final user1Ready = sessionData['readyForChat.$user1'] == true;
+        final user2Ready = sessionData['readyForChat.$user2'] == true;
+        final user1Active = sessionData['active.$user1'] == true;
+        final user2Active = sessionData['active.$user2'] == true;
+
+        print('[BUZZ] User1 ($user1): ready=$user1Ready, active=$user1Active');
+        print('[BUZZ] User2 ($user2): ready=$user2Ready, active=$user2Active');
+
+        // ✅ CRITICAL FIX: Check that BOTH users are active AND ready
+        bool bothUsersReady = user1Ready && user2Ready;
+        bool bothUsersActive = user1Active && user2Active;
+        bool sessionReady = sessionData['status'] == 'ready';
+
+        if (!bothUsersActive) {
+          print('[BUZZ] Not both users are active yet. User1 active: $user1Active, User2 active: $user2Active');
+          return; // ✅ Don't redirect until BOTH users are active
         }
 
-        final sessionData = sessionDocs.first;
-        print('[BUZZ] Session data: $sessionData');
+        if (!bothUsersReady) {
+          print('[BUZZ] Not both users are ready yet. User1 ready: $user1Ready, User2 ready: $user2Ready');
+          return; // ✅ Don't redirect until BOTH users are ready
+        }
 
-        final joined = List<String>.from(sessionData['joined'] ?? []);
-        print('[BUZZ] Joined users: $joined');
-
-        if (joined.length == 2) {
-          final user1 = joined[0];
-          final user2 = joined[1];
-
-          final user1Ready = sessionData['readyForChat.$user1'] == true;
-          final user2Ready = sessionData['readyForChat.$user2'] == true;
-          final user1Active = sessionData['active.$user1'] == true;
-          final user2Active = sessionData['active.$user2'] == true;
-
-          bool allReady = user1Ready && user2Ready;
-          bool allActive = user1Active && user2Active;
-
-          // Fix flags if any missing or false or status not ready
-          if (!allReady || !allActive || sessionData['status'] != 'ready') {
-            print('[BUZZ] Flags incomplete or status not ready, updating session...');
-            await _cosmosService.updateOne(
-              'buzz_sessions',
-              sessionData['id'],
-              {
-                r'$set': {
-                  'readyForChat.$user1': true,
-                  'readyForChat.$user2': true,
-                  'active.$user1': true,
-                  'active.$user2': true,
-                  'status': 'ready',
-                  'lastUpdated': DateTime.now().toIso8601String(),
-                },
+        // Update session status if needed
+        if (!sessionReady) {
+          print('[BUZZ] Updating session status to ready...');
+          await _cosmosService.updateOne(
+            'buzz_sessions',
+            sessionData['id'],
+            {
+              r'$set': {
+                'status': 'ready',
+                'lastUpdated': DateTime.now().toIso8601String(),
               },
+            },
+          );
+          return; // Wait for next tick to verify status
+        }
+
+        // ✅ ONLY redirect when BOTH users are active, ready, AND session is ready
+        if (bothUsersReady && bothUsersActive && sessionReady && mounted && !_navigated) {
+          print('[BUZZ] ✅ BOTH users are active and ready! Navigating to session screen');
+          _navigated = true;
+          timer.cancel();
+
+          // Small delay to ensure UI updates
+          await Future.delayed(const Duration(milliseconds: 100));
+
+          if (mounted) {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (context) => BuzzSessionScreen(sessionId: sessionId),
+              ),
             );
-            print('[BUZZ] Updated ready, active, and status flags.');
-            return; // Wait for next tick to check again
-          }
-
-          // If all flags are set and ready
-          if (allReady && mounted && !_navigated) {
-            print('[BUZZ] Both users ready and active, navigating to session screen');
-            _navigated = true;
-            timer.cancel();
-
-            // Small delay to ensure UI updates
-            await Future.delayed(const Duration(milliseconds: 100));
-
-            if (mounted) {
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => BuzzSessionScreen(sessionId: sessionId),
-                ),
-              );
-            }
           }
         } else {
-          print('[BUZZ] Waiting for both users to join. Joined: $joined');
+          print('[BUZZ] Conditions not met - bothReady: $bothUsersReady, bothActive: $bothUsersActive, sessionReady: $sessionReady');
         }
-      } catch (e) {
-        print('[BUZZ][ERROR] Error checking session status: $e');
-        if (e.toString().contains('not found') || e.toString().contains('404')) {
-          print('[BUZZ] Session not found, attempting to reinitialize...');
-          await _initializeSession();
-        }
+      } else {
+        print('[BUZZ] Waiting for both users to join. Currently joined: ${joined.length}/2 users');
       }
-    });
-  }
+    } catch (e) {
+      print('[BUZZ][ERROR] Error checking session status: $e');
+      if (e.toString().contains('not found') || e.toString().contains('404')) {
+        print('[BUZZ] Session not found, attempting to reinitialize...');
+        await _initializeSession();
+      }
+    }
+  });
+}
+
 
   Future<void> _fetchMatchedUserName() async {
     try {
