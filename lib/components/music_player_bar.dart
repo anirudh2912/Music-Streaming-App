@@ -260,7 +260,7 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
       child: Container(
         constraints: const BoxConstraints(maxHeight: 70),
         decoration: BoxDecoration(
-          color: const Color(0xFF5E35B1),
+          color: const Color(0xFF000000),
           borderRadius: BorderRadius.circular(24),
         ),
         child: Column(

@@ -26,11 +26,8 @@ class _SingerPageState extends State<SingerPage> with TickerProviderStateMixin {
   late AnimationController _buttonAnimationController;
   late Animation<double> _buttonScaleAnimation;
 
-  final List<String> artists = [
-    "Artist 1", "Artist 2", "Artist 3", "Artist 4", "Artist 5",
-    "Artist 6", "Artist 7", "Artist 8", "Artist 9", "Artist 10",
-    "Artist 11", "Artist 12", "Artist 13", "Artist 14", "See More",
-  ];
+  // Replace hardcoded artists list with dynamic data from Cosmos DB
+  List<Map<String, dynamic>> artists = [];
 
   @override
   void initState() {
@@ -46,13 +43,78 @@ class _SingerPageState extends State<SingerPage> with TickerProviderStateMixin {
       parent: _buttonAnimationController,
       curve: Curves.easeInOut,
     ));
-    _fetchPreferences();
+    _fetchArtistsAndPreferences();
   }
 
   @override
   void dispose() {
     _buttonAnimationController.dispose();
     super.dispose();
+  }
+
+  Future<void> _fetchArtistsAndPreferences() async {
+    try {
+      // First fetch artists from Cosmos DB
+      await _fetchArtists();
+      // Then fetch user preferences
+      await _fetchPreferences();
+    } catch (e) {
+      print('[SINGER] Error in initialization: $e');
+    } finally {
+      if (mounted) {
+        setState(() => isLoading = false);
+      }
+    }
+  }
+
+  Future<void> _fetchArtists() async {
+    try {
+      final cosmos = CosmosRestService();
+      print('[ARTISTS] Fetching artists from Cosmos DB...');
+      
+      // Get all artists from the collection - pass null to get all documents
+      final artistsData = await cosmos.find('artists');
+
+      print('[ARTISTS] Found ${artistsData.length} artists');
+
+      if (artistsData.isNotEmpty) {
+        setState(() {
+          artists = artistsData
+              .where((artist) => 
+                  artist['username'] != null || 
+                  artist['stageName'] != null ||
+                  artist['artistName'] != null) // Filter out documents without artist names
+              .map((artist) => {
+                'username': artist['username'] ?? artist['stageName'] ?? artist['artistName'] ?? 'Unknown Artist',
+                'profilePicture': artist['profilePicture'] ?? '',
+                'id': artist['id'] ?? '',
+              }).toList();
+        });
+      } else {
+        // Fallback to some default artists if none found
+        setState(() {
+          artists = [
+            {'username': 'WebSoniX', 'profilePicture': '', 'id': 'default1'},
+            {'username': 'Music Artist', 'profilePicture': '', 'id': 'default2'},
+            {'username': 'Singer', 'profilePicture': '', 'id': 'default3'},
+            {'username': 'Musician', 'profilePicture': '', 'id': 'default4'},
+            {'username': 'Artist', 'profilePicture': '', 'id': 'default5'},
+          ];
+        });
+      }
+    } catch (e) {
+      print('[ARTISTS] Error fetching artists: $e');
+      // Fallback to default artists on error
+      setState(() {
+        artists = [
+          {'username': 'WebSoniX', 'profilePicture': '', 'id': 'default1'},
+          {'username': 'Music Artist', 'profilePicture': '', 'id': 'default2'},
+          {'username': 'Singer', 'profilePicture': '', 'id': 'default3'},
+          {'username': 'Musician', 'profilePicture': '', 'id': 'default4'},
+          {'username': 'Artist', 'profilePicture': '', 'id': 'default5'},
+        ];
+      });
+    }
   }
 
   Future<void> _fetchPreferences() async {
@@ -82,8 +144,9 @@ class _SingerPageState extends State<SingerPage> with TickerProviderStateMixin {
         
         final List<dynamic>? saved = prefsDoc['selectedArtists'];
         if (saved != null) {
+          // Map saved artist names to their indices in the new artists list
           selectedArtists = saved
-              .map((name) => artists.indexOf(name as String))
+              .map((name) => artists.indexWhere((artist) => artist['username'] == name))
               .where((i) => i >= 0)
               .cast<int>()
               .toList();
@@ -100,10 +163,6 @@ class _SingerPageState extends State<SingerPage> with TickerProviderStateMixin {
       print('[PREFERENCES] Stack trace: $stackTrace');
       prefExists = false;
       existingPrefsDoc = null;
-    } finally {
-      if (mounted) {
-        setState(() => isLoading = false);
-      }
     }
   }
 
@@ -119,7 +178,8 @@ class _SingerPageState extends State<SingerPage> with TickerProviderStateMixin {
     setState(() => isSaving = true);
     _buttonAnimationController.forward();
 
-    final names = selectedArtists.map((i) => artists[i]).toList();
+    // Get artist usernames from the selected indices
+    final names = selectedArtists.map((i) => artists[i]['username']).toList();
     final documentId = widget.userId;
     final now = DateTime.now().toIso8601String();
 
@@ -285,11 +345,46 @@ class _SingerPageState extends State<SingerPage> with TickerProviderStateMixin {
               ),
               const SizedBox(height: 24),
               Text(
-                'Loading your preferences...',
+                'Loading artists and preferences...',
                 style: TextStyle(
                   color: Colors.white.withOpacity(0.8),
                   fontSize: 16,
                   fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (artists.isEmpty) {
+      return Scaffold(
+        backgroundColor: const Color(0xFF1E102A),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.error_outline,
+                color: Colors.white.withOpacity(0.6),
+                size: 64,
+              ),
+              const SizedBox(height: 24),
+              Text(
+                'No artists found',
+                style: TextStyle(
+                  color: Colors.white.withOpacity(0.8),
+                  fontSize: 18,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Please check your connection and try again',
+                style: TextStyle(
+                  color: Colors.white.withOpacity(0.6),
+                  fontSize: 14,
                 ),
               ),
             ],
@@ -466,9 +561,14 @@ class _SingerPageState extends State<SingerPage> with TickerProviderStateMixin {
                                   margin: const EdgeInsets.all(3),
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
-                                    image: const DecorationImage(
-                                      image: AssetImage("lib/assets/hindi music.png"),
+                                    image: DecorationImage(
+                                      image: artists[i]['profilePicture'] != null && artists[i]['profilePicture'].toString().isNotEmpty
+                                          ? NetworkImage(artists[i]['profilePicture'])
+                                          : const AssetImage("lib/assets/hindi music.png"),
                                       fit: BoxFit.cover,
+                                      onError: (exception, stackTrace) {
+                                        print('[ARTISTS] Error loading profile picture for ${artists[i]['username']}: $exception');
+                                      },
                                     ),
                                   ),
                                   child: isSel
@@ -490,7 +590,7 @@ class _SingerPageState extends State<SingerPage> with TickerProviderStateMixin {
                               ),
                               const SizedBox(height: 12),
                               Text(
-                                artists[i],
+                                artists[i]['username'],
                                 style: TextStyle(
                                   color: isSel ? const Color(0xFFE817BB) : Colors.white,
                                   fontWeight: isSel ? FontWeight.bold : FontWeight.w500,
@@ -580,3 +680,4 @@ class _SingerPageState extends State<SingerPage> with TickerProviderStateMixin {
     );
   }
 }
+

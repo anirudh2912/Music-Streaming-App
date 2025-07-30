@@ -85,6 +85,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                           'lib/assets/exclusive_coin.png',
                                           height: 24,
                                           width: 24,
+                                          errorBuilder: (context, error, stackTrace) {
+                                            return Icon(Icons.monetization_on, 
+                                              color: Colors.amber, 
+                                              size: 24);
+                                          },
                                         ),
                                         const SizedBox(width: 4),
                                         Text(
@@ -123,6 +128,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                           child: Image.asset(
                                             'lib/assets/logo_white bg 1.png', // Using white logo
                                             fit: BoxFit.contain,
+                                            errorBuilder: (context, error, stackTrace) {
+                                              return Icon(Icons.music_note, 
+                                                color: Colors.white, 
+                                                size: 40);
+                                            },
                                           ),
                                         ),
                                         Container(
@@ -216,9 +226,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                         Row(
                                           children: [
                                             Image.asset(
-                                              'lib/assets/visa_logo_white bg 1.png', // Using white logo for visa too
+                                              'lib/assets/visa_logo.png', // Using available visa logo
                                               height: 24,
                                               width: 36,
+                                              errorBuilder: (context, error, stackTrace) {
+                                                return Icon(Icons.credit_card, 
+                                                  color: Colors.white, 
+                                                  size: 24);
+                                              },
                                             ),
                                             const SizedBox(width: 8),
                                             Text(
@@ -284,6 +299,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                               'lib/assets/upi.png',
                                               height: 24,
                                               width: 36,
+                                              errorBuilder: (context, error, stackTrace) {
+                                                return Icon(Icons.payment, 
+                                                  color: Colors.white, 
+                                                  size: 24);
+                                              },
                                             ),
                                             const SizedBox(width: 8),
                                             Text(
@@ -325,7 +345,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 suffix: Padding(
                                   padding: const EdgeInsets.only(right: 8.0),
                                   child: Image.asset('lib/assets/card.png',
-                                      height: 24, width: 36),
+                                      height: 24, width: 36,
+                                      errorBuilder: (context, error, stackTrace) {
+                                        return Icon(Icons.credit_card, 
+                                          color: Colors.grey, 
+                                          size: 24);
+                                      }),
                                 )),
 
                             const SizedBox(height: 16),

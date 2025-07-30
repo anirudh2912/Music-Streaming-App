@@ -14,6 +14,7 @@ import 'package:websonix/providers/music_player_provider.dart';
 import '../pages/game/quiz.dart';
 import 'live_room.dart';
 import 'package:websonix/multi.dart';
+import 'package:websonix/pages/coming_soon_screen.dart';
 
 class ExplorePage extends StatefulWidget {
   @override
@@ -248,7 +249,7 @@ class _ExplorePageState extends State<ExplorePage> {
         } else if (title == "Live Events") {
           Navigator.push(
             context,
-            MaterialPageRoute(builder: (context) => const LiveEventScreen()),
+            MaterialPageRoute(builder: (context) => const ComingSoonScreen()),
           );
         }
       },

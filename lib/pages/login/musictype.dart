@@ -238,6 +238,37 @@ class _MusictypePageState extends State<MusictypePage> with TickerProviderStateM
     }
   }
 
+  String _getImageForGenre(String genre) {
+    switch (genre) {
+      case "Pop":
+        return "lib/assets/1.jpeg";
+      case "Rock":
+        return "lib/assets/2.jpeg";
+      case "Hip-Hop":
+        return "lib/assets/3.png";
+      case "Jazz":
+        return "lib/assets/4.avif";
+      case "Classical":
+        return "lib/assets/5.jpg";
+      case "Country":
+        return "lib/assets/6.jpg";
+      case "Reggae":
+        return "lib/assets/7.jpg";
+      case "Electronic":
+        return "lib/assets/8.jpeg";
+      case "Bollywood":
+        return "lib/assets/9.webp";
+      case "K-Pop":
+        return "lib/assets/10.jpeg";
+      case "Latin":
+        return "lib/assets/11.png";
+      case "Afrobeats":
+        return "lib/assets/12.jpeg";
+      default:
+        return "lib/assets/hindi music.png";
+    }
+  }
+
   void _showSnackBar(String message, {required bool isError}) {
     if (!mounted) return;
     
@@ -482,7 +513,7 @@ class _MusictypePageState extends State<MusictypePage> with TickerProviderStateM
                                     )
                                   ],
                             image: DecorationImage(
-                              image: const AssetImage("lib/assets/hindi music.png"),
+                              image: AssetImage(_getImageForGenre(genres[index])),
                               fit: BoxFit.cover,
                               colorFilter: ColorFilter.mode(
                                 isSelected 

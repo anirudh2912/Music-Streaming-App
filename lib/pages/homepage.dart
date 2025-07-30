@@ -29,6 +29,12 @@ class _HomepageState extends State<Homepage> {
       if (!nftProvider.hasLoaded && !nftProvider.isLoading) {
         nftProvider.fetchNfts();
       }
+      
+      // Fetch artists data
+      final artistProvider = Provider.of<ArtistProvider>(context, listen: false);
+      if (!artistProvider.hasLoaded && !artistProvider.isLoading) {
+        artistProvider.fetchArtists();
+      }
     });
   }
 
@@ -63,134 +69,223 @@ class _HomepageState extends State<Homepage> {
                       mainAxisSpacing: 10,
                       crossAxisSpacing: 10,
                     ),
-                    itemCount: musicItems.length,
+                    itemCount: 6,
                     itemBuilder: (context, index) {
-                      return GestureDetector(
-                        onTap: () async {
-                          if (index == 0) {
+                      if (index == 0) {
+                        // Liked Songs item
+                        return GestureDetector(
+                          onTap: () {
                             Navigator.push(
                                 context,
                                 MaterialPageRoute(
                                     builder: (context) =>
                                     const LikedSongsScreen()));
-                          } else {
-                            final user = FirebaseAuth.instance.currentUser;
-                            if (user != null) {
-                              try {
-                                final userPlaylists = await _cosmosService
-                                    .find('playlists', {'createdBy': user.email});
-                                if (userPlaylists.isEmpty) {
-                                  final websonixPlaylistList =
-                                  await _cosmosService.find(
-                                      'playlists', {'name': 'Websonix'});
-                                  if (websonixPlaylistList.isNotEmpty) {
-                                    final websonixPlaylist =
-                                        websonixPlaylistList.first;
-                                    print(
-                                        'Using Websonix playlist: ${websonixPlaylist['name']} (ID: ${websonixPlaylist['id'] ?? websonixPlaylist['_id']})');
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => PlaylistDetail(
-                                          playlist: {
-                                            'id': websonixPlaylist['id'] ??
-                                                websonixPlaylist['_id'],
-                                            'name': websonixPlaylist['name'] ??
-                                                'Websonix Playlist',
-                                            'image': 'lib/assets/chaleya.png',
-                                            'songs':
-                                            websonixPlaylist['songs'] ?? [],
-                                          },
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                } else {
-                                  final playlist = userPlaylists.first;
-                                  print(
-                                      'Using user playlist: ${playlist['name']} (ID: ${playlist['id'] ?? playlist['_id']})');
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) => PlaylistDetail(
-                                        playlist: {
-                                          'id': playlist['id'] ?? playlist['_id'],
-                                          'name': playlist['name'],
-                                          'image': 'lib/assets/chaleya.png',
-                                          'songs': playlist['songs'] ?? [],
-                                        },
-                                      ),
-                                    ),
-                                  );
-                                }
-                              } catch (e) {
-                                print('Error loading playlist: $e');
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Error loading playlist: $e'),
-                                    backgroundColor: Colors.red,
+                          },
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: Color(0xFF000000),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 60,
+                                  height: 60,
+                                  child: Image.asset(
+                                    "lib/assets/music.png",
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (context, error, stackTrace) {
+                                      return Icon(
+                                        Icons.music_note,
+                                        color: Colors.white,
+                                        size: 30,
+                                      );
+                                    },
                                   ),
-                                );
-                              }
-                            } else {
-                              print('User not logged in');
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content:
-                                  Text('Please log in to view playlists'),
-                                  backgroundColor: Colors.red,
+                                ),
+                                Expanded(
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(left: 10),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Text(
+                                          "Liked Songs",
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      } else {
+                        // Artist items
+                        return Consumer<ArtistProvider>(
+                          builder: (context, artistProvider, child) {
+                            if (artistProvider.isLoading || !artistProvider.hasLoaded) {
+                              return Container(
+                                decoration: BoxDecoration(
+                                  color: Color(0xFF000000),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Center(
+                                  child: CircularProgressIndicator(
+                                    color: Colors.white,
+                                  ),
                                 ),
                               );
                             }
-                          }
-                        },
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Color(0xFF000000),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 60,
-                                height: 60,
-                                child: Image.asset(
-                                  musicItems[index].imageAsset,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (context, error, stackTrace) {
-                                    return Icon(
-                                      Icons.music_note,
-                                      color: Colors.white,
-                                      size: 30,
-                                    );
-                                  },
+
+                            final artists = artistProvider.allArtists
+                                .where((artist) {
+                                  final username = artist['username'] ?? '';
+                                  final artistName = artist['artistName'] ?? artist['stageName'] ?? '';
+                                  return username.isNotEmpty && 
+                                         !username.toLowerCase().contains('varun') &&
+                                         !username.toLowerCase().contains('padha') &&
+                                         !artistName.toLowerCase().contains('varun') &&
+                                         !artistName.toLowerCase().contains('padha');
+                                })
+                                .toList();
+
+                            if (artists.isEmpty || index - 1 >= artists.length) {
+                              return Container(
+                                decoration: BoxDecoration(
+                                  color: Color(0xFF000000),
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
-                              ),
-                              Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.only(left: 10),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        musicItems[index].title,
-                                        style: const TextStyle(
+                                child: Row(
+                                  children: [
+                                    SizedBox(
+                                      width: 60,
+                                      height: 60,
+                                      child: Container(
+                                        color: Colors.grey[800],
+                                        child: Icon(
+                                          Icons.person,
                                           color: Colors.white,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.bold,
+                                          size: 30,
                                         ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
                                       ),
-                                    ],
+                                    ),
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(left: 10),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Text(
+                                              "Artist",
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }
+
+                            final artist = artists[index - 1];
+                            final username = artist['username'] ?? 'Unknown Artist';
+                            final profilePic = artist['profilePicture'] ?? '';
+
+                            return GestureDetector(
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => ArtistDetails(
+                                      artistName: username,
+                                      artistImage: profilePic,
+                                      artistData: artist,
+                                    ),
                                   ),
+                                );
+                              },
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: Color(0xFF000000),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Row(
+                                  children: [
+                                    SizedBox(
+                                      width: 60,
+                                      height: 60,
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(30),
+                                        child: profilePic.isNotEmpty
+                                            ? Image.network(
+                                                profilePic,
+                                                fit: BoxFit.cover,
+                                                errorBuilder: (context, error, stackTrace) {
+                                                  return Container(
+                                                    color: Colors.grey[800],
+                                                    child: Icon(
+                                                      Icons.person,
+                                                      color: Colors.white,
+                                                      size: 30,
+                                                    ),
+                                                  );
+                                                },
+                                              )
+                                            : Container(
+                                                color: Colors.grey[800],
+                                                child: Icon(
+                                                  Icons.person,
+                                                  color: Colors.white,
+                                                  size: 30,
+                                                ),
+                                              ),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(left: 10),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Text(
+                                              username,
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                      );
+                            );
+                          },
+                        );
+                      }
                     },
                   ),
                   const SizedBox(height: 20),
@@ -478,7 +573,7 @@ class _HomepageState extends State<Homepage> {
             width: 140,
             margin: const EdgeInsets.only(right: 16),
             decoration: BoxDecoration(
-              color: const Color(0xFF251440),
+              color: const Color(0xFFEC8136),
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
@@ -511,7 +606,7 @@ class _HomepageState extends State<Homepage> {
                   child: Text(
                     songName,
                     style: const TextStyle(
-                      color: Colors.white,
+                      color: Colors.black,
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
                     ),
@@ -531,52 +626,52 @@ class _HomepageState extends State<Homepage> {
                       if (profilePic.isNotEmpty) SizedBox(width: 6),
                       Expanded(
                         child: Text.rich(
-                          TextSpan(
-                            children: [
-                              // First artist name - clickable
-                              WidgetSpan(
-                                child: GestureDetector(
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => ArtistDetails(
-                                          artistName: stageName,
-                                          artistImage: profilePic,
-                                          artistData: artistData,
+                                                        TextSpan(
+                                children: [
+                                  // First artist name - clickable
+                                  WidgetSpan(
+                                    child: GestureDetector(
+                                      onTap: () {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (context) => ArtistDetails(
+                                              artistName: stageName,
+                                              artistImage: profilePic,
+                                              artistData: artistData,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      child: Text(
+                                        stageName,
+                                        style: const TextStyle(
+                                          color: Colors.black87,
+                                          fontSize: 12,
                                         ),
                                       ),
-                                    );
-                                  },
-                                  child: Text(
-                                    stageName,
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 12,
                                     ),
                                   ),
-                                ),
+                                  // Comma separator
+                                  if (remainingArtists.isNotEmpty)
+                                    TextSpan(
+                                      text: ', ',
+                                      style: const TextStyle(
+                                        color: Colors.black54,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  // Remaining artists - static text
+                                  if (remainingArtists.isNotEmpty)
+                                    TextSpan(
+                                      text: remainingArtists,
+                                      style: const TextStyle(
+                                        color: Colors.black54,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                ],
                               ),
-                              // Comma separator
-                              if (remainingArtists.isNotEmpty)
-                                TextSpan(
-                                  text: ', ',
-                                  style: const TextStyle(
-                                    color: Colors.white54,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              // Remaining artists - static text
-                              if (remainingArtists.isNotEmpty)
-                                TextSpan(
-                                  text: remainingArtists,
-                                  style: const TextStyle(
-                                    color: Colors.white54,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                            ],
-                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -730,7 +825,7 @@ class HorizontalMusicSection extends StatelessWidget {
             width: 140,
             margin: const EdgeInsets.only(right: 16),
             decoration: BoxDecoration(
-              color: const Color(0xFF251440),
+              color: const Color(0xFFEC8136),
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
@@ -772,7 +867,7 @@ class HorizontalMusicSection extends StatelessWidget {
                       Text(
                         songName,
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: Colors.black,
                           fontWeight: FontWeight.w600,
                           fontSize: 16,
                         ),
@@ -817,7 +912,7 @@ class HorizontalMusicSection extends StatelessWidget {
                                         child: Text(
                                           stageName,
                                           style: const TextStyle(
-                                            color: Color(0xFF706687),
+                                            color: Colors.black,
                                             fontSize: 14,
                                           ),
                                         ),
@@ -828,7 +923,7 @@ class HorizontalMusicSection extends StatelessWidget {
                                       TextSpan(
                                         text: ', ',
                                         style: const TextStyle(
-                                          color: Color(0xFF5A5A5A),
+                                          color: Colors.black54,
                                           fontSize: 14,
                                         ),
                                       ),
@@ -837,7 +932,7 @@ class HorizontalMusicSection extends StatelessWidget {
                                       TextSpan(
                                         text: remainingArtists,
                                         style: const TextStyle(
-                                          color: Color(0xFF5A5A5A),
+                                          color: Colors.black54,
                                           fontSize: 14,
                                         ),
                                       ),
@@ -854,7 +949,7 @@ class HorizontalMusicSection extends StatelessWidget {
                               child: Text(
                                 ', $remainingArtists',
                                 style: const TextStyle(
-                                  color: Color(0xFF5A5A5A),
+                                  color: Colors.black54,
                                   fontSize: 13,
                                 ),
                                 overflow: TextOverflow.ellipsis,
@@ -875,48 +970,5 @@ class HorizontalMusicSection extends StatelessWidget {
   }
 }
 
-class MusicItemModel {
-  final String title;
-  final String subtitle;
-  final String imageAsset;
 
-  MusicItemModel({
-    required this.title,
-    required this.subtitle,
-    required this.imageAsset,
-  });
-}
-
-final List<MusicItemModel> musicItems = [
-  MusicItemModel(
-    title: "Liked Songs",
-    subtitle: "Your favorite tracks",
-    imageAsset: "lib/assets/liked_songs.png",
-  ),
-  MusicItemModel(
-    title: "Most Played Artist",
-    subtitle: "Travis Scott",
-    imageAsset: "lib/assets/nature.png",
-  ),
-  MusicItemModel(
-    title: "Your Blend",
-    subtitle: "Custom playlist for you",
-    imageAsset: "lib/assets/nature.png",
-  ),
-  MusicItemModel(
-    title: "Recently Played",
-    subtitle: "Kendrick Lamar - N95",
-    imageAsset: "lib/assets/nature.png",
-  ),
-  MusicItemModel(
-    title: "Most Common",
-    subtitle: "Your go-to playlist",
-    imageAsset: "lib/assets/nature.png",
-  ),
-  MusicItemModel(
-    title: "Discover Weekly",
-    subtitle: "New music for you",
-    imageAsset: "lib/assets/nature.png",
-  ),
-];
 

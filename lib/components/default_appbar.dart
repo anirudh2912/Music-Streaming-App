@@ -16,14 +16,9 @@ class DefaultAppbar extends StatelessWidget {
         child: Row(
           children: [
             Image.asset(
-              'lib/assets/logo_white bg 1.png',
-              fit: BoxFit.fitHeight, // Replace with your actual logo path
-              // height: 30,
-            ),
-            Image.asset(
-              'lib/assets/websonix.png',
-              fit: BoxFit.contain, // Replace with your actual logo path
-              height: 14,
+              'lib/assets/logo_without bg.png',
+              fit: BoxFit.fitHeight,
+              height: 40,
             ),
           ],
         ),

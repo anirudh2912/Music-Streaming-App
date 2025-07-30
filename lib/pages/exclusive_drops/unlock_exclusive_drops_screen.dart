@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:websonix/pages/exclusive_drops/checkout_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -61,168 +62,184 @@ class _UnlockExclusiveDropsScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.black),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: const Text(
-          'Unlock Exclusive Drops',
-          style: TextStyle(
-            fontSize: 15,
-            color: Colors.black,
-            fontWeight: FontWeight.w600,
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF3A1100),
+              Color(0xFF000000),
+            ],
           ),
         ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16.0),
-            child: Row(
-              children: [
-                Image.asset(
-                  'lib/assets/exclusive_coin.png',
-                  height: 24,
-                  width: 24,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  '$exclusiveCoins',
-                  style: const TextStyle(
-                    color: Colors.black,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 20,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
+        child: Column(
+          children: [
+            // Custom AppBar
+            Container(
+              padding: const EdgeInsets.only(top: 50, left: 16, right: 16, bottom: 16),
+              child: Row(
                 children: [
-                  if (errorMessage != null)
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      margin: const EdgeInsets.only(bottom: 16),
-                      decoration: BoxDecoration(
-                        color: Colors.orange.shade100,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.orange.shade300),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.warning, color: Colors.orange.shade700),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              errorMessage!,
-                              style: TextStyle(
-                                color: Colors.orange.shade700,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            icon: Icon(Icons.refresh, color: Colors.orange.shade700),
-                            onPressed: _loadUserData,
-                            iconSize: 20,
-                          ),
-                        ],
+                  IconButton(
+                    icon: const Icon(Icons.arrow_back, color: Colors.white),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                  const Expanded(
+                    child: Text(
+                      'Unlock Exclusive Drops',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 15,
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                  const Text(
-                    'Get access to exclusive music drops and\nstreams your favourite anytime.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      height: 1.4,
-                      color: Colors.black,
-                    ),
                   ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Use Coins to get the Exclusive Drops.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: Colors.black,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  _buildPackageCard(
-                    index: 0,
-                    streamCount: '1000',
-                    coinAmount: '1000',
-                    price: 'Rs. 50',
-                  ),
-                  const SizedBox(height: 16),
-                  _buildPackageCard(
-                    index: 1,
-                    streamCount: '100',
-                    coinAmount: '100',
-                    price: 'Rs. 35',
-                  ),
-                  const SizedBox(height: 16),
-                  _buildPackageCard(
-                    index: 2,
-                    streamCount: '10',
-                    coinAmount: '10',
-                    price: 'Rs. 29',
+                  Row(
+                    children: [
+                      Image.asset(
+                        'lib/assets/exclusive_coin.png',
+                        height: 24,
+                        width: 24,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '$exclusiveCoins',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 20,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: SizedBox(
-              width: double.infinity,
-              child: OutlinedButton(
-                onPressed: selectedPackageIndex != null
-                    ? () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => CheckoutScreen(
-                        selectedPackageIndex: selectedPackageIndex,
-                        streamCount: '1000',
-                        coinAmount: '1000',
-                        price: 'Rs. 50',
+            // Main content
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    if (errorMessage != null)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        margin: const EdgeInsets.only(bottom: 16),
+                        decoration: BoxDecoration(
+                          color: Colors.orange.shade100,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.orange.shade300),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.warning, color: Colors.orange.shade700),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                errorMessage!,
+                                style: TextStyle(
+                                  color: Colors.orange.shade700,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              icon: Icon(Icons.refresh, color: Colors.orange.shade700),
+                              onPressed: _loadUserData,
+                              iconSize: 20,
+                            ),
+                          ],
+                        ),
+                      ),
+                    const Text(
+                      'Get access to exclusive music drops and\nstreams your favourite anytime.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        height: 1.4,
+                        color: Colors.white,
                       ),
                     ),
-                  );
-                }
-                    : null,
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: Colors.grey.shade800),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(25),
-                  ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Use Coins to get the Exclusive Drops.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    _buildPackageCard(
+                      index: 0,
+                      streamCount: '1000',
+                      coinAmount: '1000',
+                      price: 'Rs. 50',
+                    ),
+                    const SizedBox(height: 16),
+                    _buildPackageCard(
+                      index: 1,
+                      streamCount: '100',
+                      coinAmount: '100',
+                      price: 'Rs. 35',
+                    ),
+                    const SizedBox(height: 16),
+                    _buildPackageCard(
+                      index: 2,
+                      streamCount: '10',
+                      coinAmount: '10',
+                      price: 'Rs. 29',
+                    ),
+                  ],
                 ),
-                child: const Text(
-                  'Buy Now',
-                  style: TextStyle(
-                    color: Colors.black,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
+              ),
+            ),
+            // Buy Now button
+            Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: selectedPackageIndex != null
+                      ? () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => CheckoutScreen(
+                          selectedPackageIndex: selectedPackageIndex,
+                          streamCount: '1000',
+                          coinAmount: '1000',
+                          price: 'Rs. 50',
+                        ),
+                      ),
+                    );
+                  }
+                      : null,
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: Colors.white),
+                    backgroundColor: Colors.transparent,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(25),
+                    ),
+                  ),
+                  child: const Text(
+                    'Buy Now',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -270,16 +287,16 @@ class _UnlockExclusiveDropsScreenState
       },
       child: Container(
         decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFEEEEEE) : Colors.white,
+          color: isSelected ? const Color(0xFF2A2A2A) : const Color(0xFF1A1A1A),
           border: Border.all(
-            color: isSelected ? Colors.black : Colors.grey.shade300,
+            color: isSelected ? Colors.white : Colors.grey.shade600,
             width: isSelected ? 1.5 : 1.0,
           ),
           borderRadius: BorderRadius.circular(8),
           boxShadow: isSelected
               ? [
             BoxShadow(
-              color: Colors.grey.withOpacity(0.2),
+              color: Colors.white.withOpacity(0.1),
               spreadRadius: 1,
               blurRadius: 2,
               offset: const Offset(0, 1),
@@ -328,7 +345,7 @@ class _UnlockExclusiveDropsScreenState
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
-                        color: Colors.black,
+                        color: Colors.white,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -336,7 +353,7 @@ class _UnlockExclusiveDropsScreenState
                       '#Exclusive Content',
                       style: TextStyle(
                         fontSize: 14,
-                        color: Colors.black,
+                        color: Colors.white,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -352,7 +369,7 @@ class _UnlockExclusiveDropsScreenState
                           '$coinAmount= $price',
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
-                            color: Colors.black,
+                            color: Colors.white,
                           ),
                         ),
                       ],
@@ -366,10 +383,10 @@ class _UnlockExclusiveDropsScreenState
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: isSelected ? Colors.black : Colors.grey.shade400,
+                    color: isSelected ? Colors.white : Colors.grey.shade400,
                     width: 2,
                   ),
-                  color: isSelected ? Colors.black : Colors.white,
+                  color: isSelected ? Colors.white : Colors.transparent,
                 ),
                 child: isSelected
                     ? Center(
@@ -378,7 +395,7 @@ class _UnlockExclusiveDropsScreenState
                     height: 8,
                     decoration: const BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Colors.white,
+                      color: Colors.black,
                     ),
                   ),
                 )
@@ -391,3 +408,4 @@ class _UnlockExclusiveDropsScreenState
     );
   }
 }
+

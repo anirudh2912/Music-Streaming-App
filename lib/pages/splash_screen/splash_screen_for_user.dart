@@ -141,7 +141,7 @@ class _SplashScreenForUserState extends State<SplashScreenForUser>
                             return Transform.scale(
                               scale: _scaleAnimation.value,
                               child: Image.asset(
-                                'lib/assets/logo_white bg 1.png',
+                                'lib/assets/logo_without bg.png',
                                 width: 180,
                                 height: 180,
                               ),

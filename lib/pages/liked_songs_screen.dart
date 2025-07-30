@@ -17,75 +17,106 @@ class LikedSongsScreen extends StatelessWidget {
     }
     final likedSongIds = likedSongsProvider.likedSongIds.toList();
     return Scaffold(
-      backgroundColor: const Color(0xFF1A0E2E),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF251440),
-        title: const Text(
-          'Liked Songs',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF3A1100),
+              Color(0xFF000000),
+            ],
           ),
         ),
-        elevation: 0,
-      ),
-      body: likedSongsProvider.isLoading && !likedSongsProvider.hasLoaded
-          ? const Center(child: CircularProgressIndicator(color: Colors.white))
-          : likedSongIds.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.favorite_border,
-                        size: 80,
-                        color: Colors.white.withOpacity(0.5),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'No liked songs yet',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Songs you like will appear here',
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(0.7),
-                          fontSize: 14,
-                        ),
-                      ),
-                    ],
+        child: Column(
+          children: [
+            // Custom AppBar
+            Container(
+              padding: EdgeInsets.only(
+                top: MediaQuery.of(context).padding.top + 10,
+                bottom: 10,
+                left: 16,
+                right: 16,
+              ),
+              child: Row(
+                children: [
+                  IconButton(
+                    icon: Icon(Icons.arrow_back, color: Colors.white),
+                    onPressed: () => Navigator.pop(context),
                   ),
-                )
-              : FutureBuilder<List<Map<String, dynamic>>>(
-                  future: _fetchLikedSongDocs(likedSongIds),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(
-                          child:
-                              CircularProgressIndicator(color: Colors.white));
-                    }
-                    if (snapshot.hasError || !snapshot.hasData) {
-                      print('Error loading liked songs: \\${snapshot.error}');
-                      return Center(
-                          child: Text(
-                            'Error loading liked songs: \\${snapshot.error ?? 'Unknown error'}',
-                            style: TextStyle(color: Colors.white),
-                          ));
-                    }
-                    final docs = snapshot.data!;
-                    return ListView.builder(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      itemCount: docs.length,
-                      itemBuilder: (context, index) {
-                        return _buildSongListTile(context, docs[index]);
-                      },
-                    );
-                  },
-                ),
+                  Text(
+                    'Liked Songs',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 20,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: likedSongsProvider.isLoading && !likedSongsProvider.hasLoaded
+                  ? const Center(child: CircularProgressIndicator(color: Colors.white))
+                  : likedSongIds.isEmpty
+                      ? Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.favorite_border,
+                                size: 80,
+                                color: Colors.white.withOpacity(0.5),
+                              ),
+                              const SizedBox(height: 16),
+                              Text(
+                                'No liked songs yet',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 18,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Songs you like will appear here',
+                                style: TextStyle(
+                                  color: Colors.white.withOpacity(0.7),
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : FutureBuilder<List<Map<String, dynamic>>>(
+                          future: _fetchLikedSongDocs(likedSongIds),
+                          builder: (context, snapshot) {
+                            if (snapshot.connectionState == ConnectionState.waiting) {
+                              return const Center(
+                                  child:
+                                      CircularProgressIndicator(color: Colors.white));
+                            }
+                            if (snapshot.hasError || !snapshot.hasData) {
+                              print('Error loading liked songs: \\${snapshot.error}');
+                              return Center(
+                                  child: Text(
+                                    'Error loading liked songs: \\${snapshot.error ?? 'Unknown error'}',
+                                    style: TextStyle(color: Colors.white),
+                                  ));
+                            }
+                            final docs = snapshot.data!;
+                            return ListView.builder(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              itemCount: docs.length,
+                              itemBuilder: (context, index) {
+                                return _buildSongListTile(context, docs[index]);
+                              },
+                            );
+                          },
+                        ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -128,13 +159,13 @@ final docs = await cosmosService.queryCosmos(
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFF251440),
+        color: const Color(0xFF000000),
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.2),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
+            color: Colors.black.withOpacity(0.3),
+            blurRadius: 6,
+            offset: const Offset(0, 3),
           ),
         ],
       ),
@@ -179,7 +210,7 @@ final docs = await cosmosService.queryCosmos(
               child: Text(
                 stageName,
                 style: const TextStyle(
-                  color: Color(0xFF706687),
+                  color: Colors.white70,
                   fontSize: 14,
                 ),
                 maxLines: 1,

@@ -14,6 +14,11 @@ class ArtistProvider extends ChangeNotifier {
     return _artistByUsername[username];
   }
 
+  // Public getter to access all artists
+  List<Map<String, dynamic>> get allArtists {
+    return _artistByUsername.values.toList();
+  }
+
   Future<void> fetchArtists() async {
     if (_hasLoaded) return;
     _isLoading = true;

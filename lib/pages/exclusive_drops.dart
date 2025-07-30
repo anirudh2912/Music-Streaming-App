@@ -301,39 +301,7 @@ class _ExclusiveDropsState extends State<ExclusiveDrops> {
                                         fontSize: screenWidth * 0.03,
                                       ),
                                     ),
-                                    SizedBox(height: screenHeight * 0.02),
-                                    // Temporary button for testing
-                                    ElevatedButton(
-                                      onPressed: _addSuperfanRelationship,
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: const Color(0xFFEC8136),
-                                        foregroundColor: Colors.white,
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: screenWidth * 0.04,
-                                          vertical: screenHeight * 0.01,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        'Add Available Artist as Superfan (Test)',
-                                        style: TextStyle(fontSize: screenWidth * 0.03),
-                                      ),
-                                    ),
-                                    SizedBox(height: screenHeight * 0.01),
-                                    ElevatedButton(
-                                      onPressed: _debugSuperfanStatus,
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: const Color(0xFF3A1100),
-                                        foregroundColor: Colors.white,
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: screenWidth * 0.04,
-                                          vertical: screenHeight * 0.01,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        'Debug Superfan Status',
-                                        style: TextStyle(fontSize: screenWidth * 0.03),
-                                      ),
-                                    ),
+
                                   ],
                                 ),
                               );
@@ -421,6 +389,7 @@ class _ExclusiveDropsState extends State<ExclusiveDrops> {
                           String imagePath = data['coverImageUrl'] ??
                               'lib/assets/default_image.png';
                           final title = data['title'] ?? 'Unknown';
+                          // Use the artist field which now contains the prioritized uploadedBy value
                           final artistName = data['artist'] ?? 'Unknown Artist';
                           final musicFileUrl = data['mp3Url'] ??
                               'lib/assets/default_music.mp3';
@@ -894,13 +863,20 @@ class _ExclusiveDropsState extends State<ExclusiveDrops> {
 
         // Only include songs that are NOT from superfan artists
         if (!isFromSuperfanArtist) {
+          // Prioritize uploadedBy field for artist name, fallback to artist field
+          final artistName = songData['uploadedBy']?.toString().isNotEmpty == true 
+              ? songData['uploadedBy'] 
+              : (songData['artist']?.toString().isNotEmpty == true 
+                  ? songData['artist'] 
+                  : 'Unknown Artist');
+          
           drops.add({
             'id': songData['id'] ?? '',
             'title': songData['title'] ?? 'Unknown Title',
             'coverImageUrl': songData['coverImageUrl'] ?? '',
             'mp3Url': songData['mp3Url'] ?? '',
             'uploadedAt': songData['uploadedAt'] ?? '',
-            'artist': songData['artist'] ?? 'Unknown Artist',
+            'artist': artistName,
             'genre': songData['genre'] ?? 'Unknown Genre',
             'price': songData['price'] ?? 10,
             'isExclusive': songData['isExclusive'] ?? true,

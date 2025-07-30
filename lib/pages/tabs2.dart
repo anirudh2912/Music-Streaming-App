@@ -279,13 +279,9 @@ class _TabsScreenState extends State<TabsScreen> {
           child: Row(
             children: [
               Image.asset(
-                'lib/assets/logo_white bg 1.png',
+                'lib/assets/logo_without bg.png',
                 fit: BoxFit.fitHeight,
-              ),
-              Image.asset(
-                'lib/assets/websonix.png',
-                fit: BoxFit.contain,
-                height: 14,
+                height: 40,
               ),
             ],
           ),

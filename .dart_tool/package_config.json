@@ -465,19 +465,19 @@
     },
     {
       "name": "firebase_storage",
-      "rootUri": "file:///C:/Users/bommi/AppData/Local/Pub/Cache/hosted/pub.dev/firebase_storage-12.4.10",
+      "rootUri": "file:///Users/canirudh/.pub-cache/hosted/pub.dev/firebase_storage-12.4.10",
       "packageUri": "lib/",
       "languageVersion": "3.2"
     },
     {
       "name": "firebase_storage_platform_interface",
-      "rootUri": "file:///C:/Users/bommi/AppData/Local/Pub/Cache/hosted/pub.dev/firebase_storage_platform_interface-5.2.10",
+      "rootUri": "file:///Users/canirudh/.pub-cache/hosted/pub.dev/firebase_storage_platform_interface-5.2.10",
       "packageUri": "lib/",
       "languageVersion": "3.2"
     },
     {
       "name": "firebase_storage_web",
-      "rootUri": "file:///C:/Users/bommi/AppData/Local/Pub/Cache/hosted/pub.dev/firebase_storage_web-3.10.17",
+      "rootUri": "file:///Users/canirudh/.pub-cache/hosted/pub.dev/firebase_storage_web-3.10.17",
       "packageUri": "lib/",
       "languageVersion": "3.4"
     },
