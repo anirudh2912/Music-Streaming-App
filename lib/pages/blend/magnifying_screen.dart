@@ -5,12 +5,16 @@ import 'package:websonix/services/cosmos_rest_service.dart';
 
 class MagnifyingScreen extends StatefulWidget {
   final String senderUsername;
-  final String currentUserId;  // Changed from currentUserEmail to currentUserId
+  final String requesterUserId;
+  final String acceptorUserId;
+  final bool isLinkBasedBlend;  // NEW PARAMETER
 
   const MagnifyingScreen({
     super.key,
     required this.senderUsername,
-    required this.currentUserId,
+    required this.requesterUserId,
+    required this.acceptorUserId,
+    this.isLinkBasedBlend = false,  // Default to proximity-based
   });
 
   @override
@@ -23,6 +27,10 @@ class _MagnifyingScreenState extends State<MagnifyingScreen> {
   @override
   void initState() {
     super.initState();
+    print('[MAGNIFYING][DEBUG] 🔍 Initializing MagnifyingScreen with:');
+    print('[MAGNIFYING][DEBUG] 👤 Sender Username: ${widget.senderUsername}');
+    print('[MAGNIFYING][DEBUG] 👤 Requester UUID: ${widget.requesterUserId}');
+    print('[MAGNIFYING][DEBUG] 👤 Acceptor UUID: ${widget.acceptorUserId}');
     _fetchAndCalculateMatch();
   }
 
@@ -30,39 +38,50 @@ class _MagnifyingScreenState extends State<MagnifyingScreen> {
     final cosmos = CosmosRestService();
 
     try {
-      // 1. Lookup sender user document by username (to get their UUID)
-      final senderUsers = await cosmos.find('users', {'username': widget.senderUsername});
-      if (senderUsers.isEmpty) {
-        // Sender user not found - skip with 0 match score
-        _navigateToBlendSuccess(0);
-        return;
-      }
-      final senderUser = senderUsers.first;
-      final senderId = senderUser['id'] ?? senderUser['_id'] ?? '';
+      print('[MAGNIFYING][DEBUG] 🔄 Fetching preferences for both users...');
+      
+      // Fetch preferences for both users using their UUIDs directly
+      final requesterPrefsList = await cosmos.find('preferences', {'id': widget.requesterUserId});
+      final acceptorPrefsList = await cosmos.find('preferences', {'id': widget.acceptorUserId});
 
-      // 2. Fetch preferences for sender and current user by UUID (id)
-      final senderPrefsList = await cosmos.find('preferences', {'id': senderId});
-      final currentPrefsList = await cosmos.find('preferences', {'id': widget.currentUserId});
+      print('[MAGNIFYING][DEBUG] 📊 Requester preferences found: ${requesterPrefsList.length}');
+      print('[MAGNIFYING][DEBUG] 📊 Acceptor preferences found: ${acceptorPrefsList.length}');
 
-      // If preferences missing for either, match = 0
-      if (senderPrefsList.isEmpty || currentPrefsList.isEmpty) {
+      // If preferences missing for either user, match = 0
+      if (requesterPrefsList.isEmpty) {
+        print('[MAGNIFYING][DEBUG] ❌ No preferences found for requester UUID: ${widget.requesterUserId}');
         _navigateToBlendSuccess(0);
         return;
       }
 
-      final senderPrefs = senderPrefsList.first;
-      final currentPrefs = currentPrefsList.first;
+      if (acceptorPrefsList.isEmpty) {
+        print('[MAGNIFYING][DEBUG] ❌ No preferences found for acceptor UUID: ${widget.acceptorUserId}');
+        _navigateToBlendSuccess(0);
+        return;
+      }
+
+      final requesterPrefs = requesterPrefsList.first;
+      final acceptorPrefs = acceptorPrefsList.first;
 
       // Extract selected artists and genres - ensure lists of strings
-      final List<String> senderArtists = List<String>.from(senderPrefs['selectedArtists'] ?? []);
-      final List<String> senderGenres = List<String>.from(senderPrefs['selectedGenres'] ?? []);
-      final List<String> currentArtists = List<String>.from(currentPrefs['selectedArtists'] ?? []);
-      final List<String> currentGenres = List<String>.from(currentPrefs['selectedGenres'] ?? []);
+      final List<String> requesterArtists = List<String>.from(requesterPrefs['selectedArtists'] ?? []);
+      final List<String> requesterGenres = List<String>.from(requesterPrefs['selectedGenres'] ?? []);
+      final List<String> acceptorArtists = List<String>.from(acceptorPrefs['selectedArtists'] ?? []);
+      final List<String> acceptorGenres = List<String>.from(acceptorPrefs['selectedGenres'] ?? []);
+
+      print('[MAGNIFYING][DEBUG] 🎵 Requester Artists: ${requesterArtists.length} items');
+      print('[MAGNIFYING][DEBUG] 🎵 Requester Genres: ${requesterGenres.length} items');
+      print('[MAGNIFYING][DEBUG] 🎵 Acceptor Artists: ${acceptorArtists.length} items');
+      print('[MAGNIFYING][DEBUG] 🎵 Acceptor Genres: ${acceptorGenres.length} items');
 
       // Calculate weighted match percentage: 60% artists + 40% genres
-      final artistMatchScore = _calculateMatch(senderArtists, currentArtists);
-      final genreMatchScore = _calculateMatch(senderGenres, currentGenres);
+      final artistMatchScore = _calculateMatch(requesterArtists, acceptorArtists);
+      final genreMatchScore = _calculateMatch(requesterGenres, acceptorGenres);
       final totalMatchScore = (artistMatchScore * 0.6) + (genreMatchScore * 0.4);
+
+      print('[MAGNIFYING][DEBUG] 📊 Artist Match Score: ${artistMatchScore.toStringAsFixed(1)}%');
+      print('[MAGNIFYING][DEBUG] 📊 Genre Match Score: ${genreMatchScore.toStringAsFixed(1)}%');
+      print('[MAGNIFYING][DEBUG] 📊 Total Match Score: ${totalMatchScore.toStringAsFixed(1)}%');
 
       setState(() {
         _matchPercentage = totalMatchScore;
@@ -73,7 +92,7 @@ class _MagnifyingScreenState extends State<MagnifyingScreen> {
         _navigateToBlendSuccess(totalMatchScore);
       });
     } catch (e) {
-      print('Error calculating match: $e');
+      print('[MAGNIFYING][ERROR] ❌ Error calculating match: $e');
       _navigateToBlendSuccess(0);
     }
   }
@@ -82,19 +101,39 @@ class _MagnifyingScreenState extends State<MagnifyingScreen> {
   /// Returns value 0 to 100
   double _calculateMatch(List<String> list1, List<String> list2) {
     if (list1.isEmpty || list2.isEmpty) return 0.0;
-    final commonItemsCount = list1.toSet().intersection(list2.toSet()).length;
+    
+    final set1 = list1.map((item) => item.toLowerCase().trim()).toSet();
+    final set2 = list2.map((item) => item.toLowerCase().trim()).toSet();
+    
+    final commonItemsCount = set1.intersection(set2).length;
     final maxLength = max(list1.length, list2.length);
-    return (commonItemsCount / maxLength) * 100;
+    
+    final matchPercentage = (commonItemsCount / maxLength) * 100;
+    
+    print('[MAGNIFYING][DEBUG] 🔍 Match calculation:');
+    print('[MAGNIFYING][DEBUG] 📊 Common items: $commonItemsCount');
+    print('[MAGNIFYING][DEBUG] 📊 Max length: $maxLength');
+    print('[MAGNIFYING][DEBUG] 📊 Match percentage: ${matchPercentage.toStringAsFixed(1)}%');
+    
+    return matchPercentage;
   }
 
   /// Navigates to the success screen, passing the match score and user info
   void _navigateToBlendSuccess(double matchScore) {
+    print('[MAGNIFYING][DEBUG] 🚀 Navigating to BlendSuccessScreen with:');
+    print('[MAGNIFYING][DEBUG] 📊 Match Score: ${matchScore.toStringAsFixed(1)}%');
+    print('[MAGNIFYING][DEBUG] 👤 Sender Username: ${widget.senderUsername}');
+    print('[MAGNIFYING][DEBUG] 👤 Requester UUID: ${widget.requesterUserId}');
+    print('[MAGNIFYING][DEBUG] 👤 Acceptor UUID: ${widget.acceptorUserId}');
+
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
         builder: (_) => BlendSuccessScreen(
           senderUsername: widget.senderUsername,
-          currentUserEmail: widget.currentUserId, // Pass UUID if BlendSuccessScreen expects UUID
+          requesterUserId: widget.requesterUserId,  // Pass requester UUID
+          acceptorUserId: widget.acceptorUserId,    // Pass acceptor UUID
+          matchScore: matchScore,                   // Pass the calculated match score
         ),
       ),
     );
@@ -109,8 +148,10 @@ class _MagnifyingScreenState extends State<MagnifyingScreen> {
       connectionMessage = "You have an amazing connection!";
     } else if (_matchPercentage >= 45 && _matchPercentage <= 65) {
       connectionMessage = "You two meet right in the middle";
-    } else {
+    } else if (_matchPercentage > 0) {
       connectionMessage = "You might have different tastes";
+    } else {
+      connectionMessage = "Analyzing your music compatibility...";
     }
 
     return Scaffold(
@@ -140,6 +181,30 @@ class _MagnifyingScreenState extends State<MagnifyingScreen> {
                 child: Text(
                   "Calculating your match score...",
                   style: TextStyle(color: Colors.grey[600]),
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.only(top: 20),
+                child: Column(
+                  children: [
+                    Text(
+                      "Match Score: ${_matchPercentage.toStringAsFixed(0)}%",
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFFE817BB),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      "Connecting with ${widget.senderUsername}...",
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: Colors.grey[600],
+                      ),
+                    ),
+                  ],
                 ),
               ),
           ],

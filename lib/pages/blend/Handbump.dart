@@ -407,8 +407,8 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
 
       _showSnackBar("Join request sent to $targetUsername");
 
-      // FIXED: Pass currentUser's UID to MagnifyingScreen on acceptance (not email or username)
-      _pollJoinRequestResponse(requestId, targetUsername, _currentUser!.uid);
+      // Pass both UUIDs to the polling method
+      _pollJoinRequestResponse(requestId, targetUsername, requesterId, targetUserId);
 
     } catch (e) {
       print('[BLEND][ERROR] ❌ Error sending join request: $e');
@@ -416,7 +416,8 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
     }
   }
 
-  void _pollJoinRequestResponse(String requestId, String targetUsername, String currentUserId) {
+  // UPDATED: Modified method signature to accept both UUIDs
+  void _pollJoinRequestResponse(String requestId, String targetUsername, String requesterId, String targetUserId) {
     Timer.periodic(const Duration(seconds: 2), (timer) async {
       if (_hasNavigatedToMagnifyingForRequest) {
         timer.cancel();
@@ -434,16 +435,33 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
           _hasNavigatedToMagnifyingForRequest = true;
           timer.cancel();
 
+          // Get acceptor UUID from the request data
+          final acceptorId = req['acceptorId'] ?? targetUserId;
+
+          print('[BLEND][DEBUG] 🔍 Navigating to MagnifyingScreen with:');
+          print('[BLEND][DEBUG] 👤 Requester UUID (who sent): $requesterId');
+          print('[BLEND][DEBUG] 👤 Acceptor UUID (who accepted): $acceptorId');
+          print('[BLEND][DEBUG] 📝 Target Username: $targetUsername');
+
+          // Validate UUIDs before navigation
+          if (requesterId.isEmpty || acceptorId.isEmpty) {
+            print('[BLEND][ERROR] ❌ Invalid UUIDs - cannot navigate to MagnifyingScreen');
+            _showSnackBar("Error: Invalid user identifiers");
+            return;
+          }
+
           if (mounted) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (context) => MagnifyingScreen(
-                  senderUsername: targetUsername, // This is the other user's username
-                  currentUserId: currentUserId,  // Pass UUID, not email
-                ),
-              ),
-            );
+Navigator.pushReplacement(
+  context,
+  MaterialPageRoute(
+    builder: (context) => MagnifyingScreen(
+      senderUsername: targetUsername,
+      requesterUserId: requesterId,
+      acceptorUserId: acceptorId,
+      isLinkBasedBlend: false,  // Mark as proximity-based
+    ),
+  ),
+);
           }
         } else if (status == 'rejected') {
           _hasNavigatedToMagnifyingForRequest = true;
@@ -553,15 +571,31 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
                   onPressed: () {
                     Navigator.of(context).pop();
                     _respondToJoinRequest(requesterId, true, requestId);
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => MagnifyingScreen(
-                          senderUsername: requesterName,
-                          currentUserId: _currentUser!.uid, // Pass current user's UUID here too
-                        ),
-                      ),
-                    );
+                    
+                    // UPDATED: Pass both UUIDs to MagnifyingScreen
+                    print('[BLEND][DEBUG] 🔍 Navigating to MagnifyingScreen (accepting request) with:');
+                    print('[BLEND][DEBUG] 👤 Requester UUID (who sent): $requesterId');
+                    print('[BLEND][DEBUG] 👤 Acceptor UUID (who accepted): ${_currentUser!.uid}');
+                    print('[BLEND][DEBUG] 📝 Requester Username: $requesterName');
+
+                    // Validate UUIDs before navigation
+                    if (requesterId.isEmpty || _currentUser!.uid.isEmpty) {
+                      print('[BLEND][ERROR] ❌ Invalid UUIDs - cannot navigate to MagnifyingScreen');
+                      _showSnackBar("Error: Invalid user identifiers");
+                      return;
+                    }
+
+Navigator.pushReplacement(
+  context,
+  MaterialPageRoute(
+    builder: (context) => MagnifyingScreen(
+      senderUsername: requesterName,
+      requesterUserId: requesterId,
+      acceptorUserId: _currentUser!.uid,
+      isLinkBasedBlend: false,  // Mark as proximity-based
+    ),
+  ),
+);
                   },
                   child: Text(
                     "Join",
@@ -607,6 +641,8 @@ class _LocationUpdatePageState extends State<LocationUpdatePage> with WidgetsBin
       String acceptorName = _currentUser!.displayName ?? "User-${acceptorId.substring(0, 5)}";
 
       print('[BLEND][DEBUG] 📝 Responding to join request: $requestId, accepted: $accepted');
+      print('[BLEND][DEBUG] 👤 Acceptor UUID: $acceptorId');
+      print('[BLEND][DEBUG] 👤 Requester UUID: $requesterId');
 
       final requestHeaders = <String, String>{
         'x-ms-documentdb-partitionkey': '["$requestId"]'
