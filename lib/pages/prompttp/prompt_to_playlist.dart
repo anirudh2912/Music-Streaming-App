@@ -16,8 +16,7 @@ final List<Map<String, String>> moods = [
   {
     'image': "lib/assets/moods/vhappy.png",
     'text': "I am feeling very happy today",
-    'response':
-        "That's amazing! Let's make it even better with some great music!"
+    'response': "That's amazing! Let's make it even better with some great music!"
   },
   {
     'image': "lib/assets/moods/happy.png",
@@ -27,20 +26,17 @@ final List<Map<String, String>> moods = [
   {
     'image': "lib/assets/moods/ok.png",
     'text': "I am feeling okay today",
-    'response':
-        "A balanced mood calls for some relaxing music. Let's find the perfect vibe for you!"
+    'response': "A balanced mood calls for some relaxing music. Let's find the perfect vibe for you!"
   },
   {
     'image': "lib/assets/moods/sad.png",
     'text': "I am feeling sad today",
-    'response':
-        "I'm sorry to hear that. Let's try some comforting music to lift your spirits."
+    'response': "I'm sorry to hear that. Let's try some comforting music to lift your spirits."
   },
   {
     'image': "lib/assets/moods/vsad.png",
     'text': "I am feeling very sad today",
-    'response':
-        "It's okay to feel this way. Let's find some soothing music to help you through it."
+    'response': "It's okay to feel this way. Let's find some soothing music to help you through it."
   }
 ];
 
@@ -66,13 +62,10 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
   String? userUsername;
   final CosmosRestService _cosmosService = CosmosRestService();
 
-  // Controller for text field
   final TextEditingController _textController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
 
-  // List to store chat messages
   final List<ChatMessage> _messages = [];
-  // Flag to determine if we should show chat UI or mood UI
   bool _showChatUI = false;
   bool _resizeToAvoidBottomInset = false;
   bool _loading = false;
@@ -86,6 +79,18 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
       });
     });
     _fetchUserInfo();
+    _ensureNftsLoaded();
+  }
+
+  Future<void> _ensureNftsLoaded() async {
+    final nftProvider = Provider.of<NftProvider>(context, listen: false);
+    if (!nftProvider.hasLoaded && !nftProvider.isLoading) {
+      try {
+        await nftProvider.fetchNfts();
+      } catch (e) {
+        print('[ERROR] Failed to load NFTs: $e');
+      }
+    }
   }
 
   Future<void> _fetchUserInfo() async {
@@ -108,39 +113,66 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
     }
   }
 
-  void _selectMood(
-      {required String text, required String response, required String image}) {
+  void _selectMood({required String text, required String response, required String image}) {
     setState(() {
       selectedMoodText = text;
       selectedMoodResponse = response;
       selectedMoodImage = image;
-      _addMessage(response, false); // Add AI response to chat
-      _showChatUI = true; // Show chat UI
+      _addMessage(response, false);
+      _showChatUI = true;
     });
-    _sendToAI(response); // Send the mood response to AI
+    _sendToAI(response);
   }
 
-  // Add a new message to the chat
-  void _addMessage(String text, bool isUser,
-      {List<String>? songs, bool isButton = false}) {
+  void _addMessage(String text, bool isUser, {List<String>? songs, bool isButton = false}) {
     setState(() {
-      _messages.add(ChatMessage(
-          text: text, isUser: isUser, isButton: isButton, songs: songs));
+      _messages.add(ChatMessage(text: text, isUser: isUser, isButton: isButton, songs: songs));
     });
+  }
+
+  String _buildSystemPrompt() {
+    final nftProvider = Provider.of<NftProvider>(context, listen: false);
+    final availableSongs = <String>[];
+
+    for (var nft in nftProvider.nfts) {
+      String? songName;
+      if (nft['metadata'] != null && nft['metadata']['name'] != null) {
+        songName = nft['metadata']['name'].toString().trim();
+      } else if (nft['name'] != null) {
+        songName = nft['name'].toString().trim();
+      }
+      if (songName != null && songName.isNotEmpty && !availableSongs.contains(songName)) {
+        availableSongs.add(songName);
+      }
+    }
+
+    String songList = availableSongs.join(', ');
+    return """You are SoniXAI, an AI specializing in curating playlists based on user mood and answering music-related queries. 
+IMPORTANT: Only suggest songs from this specific list of available songs in our collection: $songList
+When suggesting songs, format your response as a numbered list like:
+1. "Song Name"
+2. "Another Song"
+etc.
+Guidelines:
+- Match songs from the available list to the user's mood, genre preference, or activity
+- If you can't find suitable songs from the list, provide a friendly response about the mood or request
+- Always respond in a conversational way
+- Suggest 3-6 songs maximum per request
+- Consider the genre, mood, and energy level when making recommendations
+If the user asks for songs not in our collection, politely explain that you can only recommend from our current music library and suggest similar alternatives from the available list.""";
   }
 
   Future<void> _sendToAI(String userInput) async {
-    // Use Azure OpenAI deployment instead of HuggingFace
-    final endpoint =
-        'https://Ministral-3B-yccpo.eastus2.models.ai.azure.com/v1/chat/completions';
+    final endpoint = 'https://Ministral-3B-yccpo.eastus2.models.ai.azure.com/v1/chat/completions';
     final apiKey = dotenv.env['AZURE_INFERENCE_CREDENTIAL'];
 
     setState(() {
-      _loading = true; // Show loading indicator
+      _loading = true;
     });
 
     try {
       print('Sending request to Azure AI: $userInput');
+      final systemPrompt = _buildSystemPrompt();
 
       final response = await http.post(
         Uri.parse(endpoint),
@@ -150,11 +182,7 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
         },
         body: json.encode({
           "messages": [
-            {
-              "role": "system",
-              "content":
-                  "You are SoniXAI, an AI specializing in curating playlists based on user mood and answering music-related queries. IMPORTANT: Only suggest songs from this specific list: Millionaire, As it was, All Black, Bling Bang Bang Born, Video Killed the Radio Star, Karma Police, Nissar, Kabhi Kabhi Aditi, Lucky, Iluminati. When suggesting songs, format your response as a numbered list like: 1. \"Song Name\" 2. \"Another Song\" etc. If you can't find suitable songs, provide a friendly response about the mood or request. Always respond in a conversational way."
-            },
+            {"role": "system", "content": systemPrompt},
             {"role": "user", "content": userInput}
           ],
           "max_tokens": 600,
@@ -171,68 +199,22 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
         final aiResponse = data['choices'][0]['message']['content'];
 
         if (aiResponse != null && aiResponse.isNotEmpty) {
-          // Clean up the AI response
-          String cleanedResponse = aiResponse.replaceAll(RegExp(r'\\n'), '\n');
-          cleanedResponse = cleanedResponse.replaceAll(RegExp(r'\[|\]|\\'), '');
+          String cleanedResponse = aiResponse.replaceAll(RegExp(r'\\n'), '\n').replaceAll(RegExp(r'\[|\]|\\'), '');
 
-          // Show the AI response first
           setState(() {
-            _addMessage(cleanedResponse, false); // Always show AI response
+            _addMessage(cleanedResponse, false);
           });
 
-          // Try multiple regex patterns to extract songs
-          List<String> suggestedSongs = [];
-
-          // Pattern 1: Numbered list with quotes
-          final RegExp songRegex1 = RegExp(r'\d+\.\s+"(.*?)"');
-          suggestedSongs = songRegex1
-              .allMatches(cleanedResponse)
-              .map((match) => match.group(1)!)
-              .toList();
-
-          // Pattern 2: Numbered list without quotes
-          if (suggestedSongs.isEmpty) {
-            final RegExp songRegex2 = RegExp(r'\d+\.\s+(.*?)(?=\n|\d+\.|$)');
-            suggestedSongs = songRegex2
-                .allMatches(cleanedResponse)
-                .map((match) => match.group(1)!.trim())
-                .where((song) => song.isNotEmpty)
-                .toList();
-          }
-
-          // Pattern 3: Look for song names in the text
-          if (suggestedSongs.isEmpty) {
-            final List<String> availableSongs = [
-              'Millionaire',
-              'As it was',
-              'All Black',
-              'Bling Bang Bang Born',
-              'Video Killed the Radio Star',
-              'Karma Police',
-              'Nissar',
-              'Kabhi Kabhi Aditi',
-              'Lucky',
-              'Iluminati'
-            ];
-
-            for (String song in availableSongs) {
-              if (cleanedResponse.toLowerCase().contains(song.toLowerCase())) {
-                suggestedSongs.add(song);
-              }
-            }
-          }
+          List<String> suggestedSongs = _extractSongsFromResponse(cleanedResponse);
 
           if (suggestedSongs.isNotEmpty) {
             setState(() {
-              _addMessage(
-                  'Suggested Songs: ${suggestedSongs.join(", ")}', false);
-              _addMessage('Open Playlist', false,
-                  isButton: true, songs: suggestedSongs);
+              _addMessage('Suggested Songs: ${suggestedSongs.join(", ")}', false);
+              _addMessage('Open Playlist', false, isButton: true, songs: suggestedSongs);
               _latestSuggestedSongs = suggestedSongs;
             });
             print('Found songs: $suggestedSongs');
           } else {
-            // Show a helpful message when no songs are found
             setState(() {
               _addMessage(
                   'I couldn\'t find specific songs for your request, but I hope my response helps! Feel free to ask for a different mood or try one of the suggested prompts.',
@@ -251,22 +233,60 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
       print('Exception in _sendToAI: $e');
     } finally {
       setState(() {
-        _loading = false; // Hide loading indicator
+        _loading = false;
       });
     }
   }
 
-  // Handle sending a message
+  List<String> _extractSongsFromResponse(String response) {
+    final nftProvider = Provider.of<NftProvider>(context, listen: false);
+    List<String> suggestedSongs = [];
+    final availableSongs = nftProvider.nfts.map((nft) {
+      String? songName;
+      if (nft['metadata'] != null && nft['metadata']['name'] != null) {
+        songName = nft['metadata']['name'].toString().trim();
+      } else if (nft['name'] != null) {
+        songName = nft['name'].toString().trim();
+      }
+      return songName;
+    }).whereType<String>().toSet().toList();
+
+    final RegExp songRegex1 = RegExp(r'\d+\.\s*"([^"]+)"');
+    suggestedSongs = songRegex1
+        .allMatches(response)
+        .map((match) => match.group(1)!.trim())
+        .where((song) => availableSongs.any((available) => available.toLowerCase() == song.toLowerCase()))
+        .toList();
+
+    if (suggestedSongs.isEmpty) {
+      final RegExp songRegex2 = RegExp(r'\d+\.\s+([^\n\d]+)');
+      suggestedSongs = songRegex2
+          .allMatches(response)
+          .map((match) => match.group(1)!.trim())
+          .where((song) => song.isNotEmpty && availableSongs.any((available) => available.toLowerCase() == song.toLowerCase()))
+          .toList();
+    }
+
+    if (suggestedSongs.isEmpty) {
+      for (String song in availableSongs) {
+        if (RegExp(r'\b' + RegExp.escape(song) + r'\b', caseSensitive: false).hasMatch(response)) {
+          if (!suggestedSongs.contains(song)) suggestedSongs.add(song);
+        }
+      }
+    }
+
+    return suggestedSongs.take(6).toList();
+  }
+
   void _handleSubmitted(String text) {
     if (text.trim().isEmpty) return;
 
-    // Add user message and switch to chat UI
     setState(() {
       _addMessage(text, true);
-      _showChatUI = true; // Switch to chat UI immediately
+      _showChatUI = true;
     });
     _textController.clear();
-    _sendToAI(text); // Send user input to AI
+    _sendToAI(text);
   }
 
   @override
@@ -280,39 +300,35 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
       extendBodyBehindAppBar: true,
       body: Stack(
         children: [
-          // Gradient background fills the screen
           Positioned.fill(
             child: Container(
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0xFF3A1100), // Top color
-                    Color(0xFF000000), // Bottom color
-                  ],
+                  colors: [Color(0xFF3A1100), Color(0xFF000000)],
                 ),
               ),
             ),
           ),
-          // Main content above the gradient
           Column(
-        children: [
-          // Main content area
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.05),
-              child: _showChatUI
-                  ? _buildChatUI(screenWidth)
-                  : (selectedMoodText == null
-                      ? _buildInitialUI(screenWidth, screenHeight)
-                      : _buildMoodDetailUI(screenWidth)),
-            ),
-          ),
-          // Text input area
-          if (_loading)
-            const CircularProgressIndicator(), // Show loading indicator
-          _buildTextComposer(screenWidth),
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.05),
+                  child: _showChatUI
+                      ? _buildChatUI(screenWidth)
+                      : (selectedMoodText == null
+                          ? _buildInitialUI(screenWidth, screenHeight)
+                          : _buildMoodDetailUI(screenWidth)),
+                ),
+              ),
+              if (_loading)
+                const Padding(
+                  padding: EdgeInsets.all(8.0),
+                  child: CircularProgressIndicator(),
+                ),
+              _buildTextComposer(screenWidth),
             ],
           ),
         ],
@@ -327,24 +343,17 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
         CircleAvatar(
           radius: screenWidth * 0.07,
           backgroundColor: Colors.pink,
-          child: Image.asset("lib/assets/music.png",
-              height: screenWidth * 0.08, width: screenWidth * 0.08),
+          child: Image.asset("lib/assets/music.png", height: screenWidth * 0.08, width: screenWidth * 0.08),
         ),
         SizedBox(height: screenHeight * 0.02),
         Text(
           "Hi ${userName ?? 'User'}! You can make your Playlist......",
-          style: TextStyle(
-              color: Colors.white,
-              fontSize: screenWidth * 0.05,
-              fontWeight: FontWeight.w300),
+          style: TextStyle(color: Colors.white, fontSize: screenWidth * 0.05, fontWeight: FontWeight.w300),
         ),
         SizedBox(height: screenHeight * 0.02),
         Text(
           "Suggested....",
-          style: TextStyle(
-              color: Colors.grey,
-              fontSize: screenWidth * 0.05,
-              fontWeight: FontWeight.w300),
+          style: TextStyle(color: Colors.grey, fontSize: screenWidth * 0.05, fontWeight: FontWeight.w300),
         ),
         SizedBox(height: screenHeight * 0.02),
         for (int i = 0; i < suggestions.length; i++) ...[
@@ -353,17 +362,12 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
             child: _buildSuggestionContainer(suggestions[i], screenWidth),
           ),
           SizedBox(
-            height: i == suggestions.length - 1
-                ? screenHeight * 0.02
-                : screenHeight * 0.01,
+            height: i == suggestions.length - 1 ? screenHeight * 0.02 : screenHeight * 0.01,
           ),
         ],
         Text(
           "Choose your Mood",
-          style: TextStyle(
-              color: Colors.grey,
-              fontSize: screenWidth * 0.04,
-              fontWeight: FontWeight.w300),
+          style: TextStyle(color: Colors.grey, fontSize: screenWidth * 0.04, fontWeight: FontWeight.w300),
         ),
         SizedBox(height: screenHeight * 0.02),
         Container(
@@ -385,11 +389,8 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
                   );
                 },
                 child: Padding(
-                  padding: EdgeInsets.symmetric(
-                      horizontal: screenWidth * 0.03,
-                      vertical: screenHeight * 0.01),
-                  child: Image.asset(moods[index]['image']!,
-                      height: screenWidth * 0.08, width: screenWidth * 0.08),
+                  padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.03, vertical: screenHeight * 0.01),
+                  child: Image.asset(moods[index]['image']!, height: screenWidth * 0.08, width: screenWidth * 0.08),
                 ),
               ),
             ),
@@ -421,19 +422,25 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
             onTap: () {
               final nftProvider = Provider.of<NftProvider>(context, listen: false);
               final allNfts = nftProvider.nfts;
-              // Map AI song names to NFT objects (case-insensitive)
+              
               final mappedNfts = message.songs!
-                  .map((aiString) {
-                    final name = extractSongName(aiString);
+                  .map((songName) {
                     return allNfts.firstWhere(
-                      (nft) =>
-                          (nft['metadata']?['name']?.toString().toLowerCase() ?? '') == name.toLowerCase() ||
-                          (nft['name']?.toString().toLowerCase() ?? '') == name.toLowerCase(),
+                      (nft) {
+                        String? nftName;
+                        if (nft['metadata'] != null && nft['metadata']['name'] != null) {
+                          nftName = nft['metadata']['name'].toString().trim();
+                        } else if (nft['name'] != null) {
+                          nftName = nft['name'].toString().trim();
+                        }
+                        return nftName?.toLowerCase() == songName.toLowerCase();
+                      },
                       orElse: () => <String, dynamic>{},
                     );
                   })
                   .where((nft) => nft.isNotEmpty)
                   .toList();
+                  
               Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -445,7 +452,7 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
               height: screenWidth * 0.1,
               width: screenWidth * 0.35,
               decoration: BoxDecoration(
-                color: Colors.white24, // Match DJ message bubble
+                color: Colors.white24,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Center(
@@ -465,18 +472,14 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
       return Padding(
         padding: EdgeInsets.symmetric(vertical: screenWidth * 0.02),
         child: Align(
-          alignment:
-              message.isUser ? Alignment.centerRight : Alignment.centerLeft,
+          alignment: message.isUser ? Alignment.centerRight : Alignment.centerLeft,
           child: Container(
             decoration: BoxDecoration(
               color: message.isUser ? Color(0xFFEC8136) : Colors.white24,
               borderRadius: BorderRadius.circular(20),
             ),
-            padding: EdgeInsets.symmetric(
-                horizontal: screenWidth * 0.04, vertical: screenWidth * 0.025),
-            constraints: BoxConstraints(
-              maxWidth: screenWidth * 0.75,
-            ),
+            padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.04, vertical: screenWidth * 0.025),
+            constraints: BoxConstraints(maxWidth: screenWidth * 0.75),
             child: Text(
               message.text,
               style: TextStyle(
@@ -492,8 +495,7 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
 
   Widget _buildTextComposer(double screenWidth) {
     return Container(
-      padding: EdgeInsets.symmetric(
-          horizontal: screenWidth * 0.05, vertical: screenWidth * 0.025),
+      padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.05, vertical: screenWidth * 0.025),
       child: TextField(
         controller: _textController,
         focusNode: _focusNode,
@@ -501,12 +503,10 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
         decoration: InputDecoration(
           hintText: "Your music, Your Mood.......",
           hintStyle: TextStyle(color: Colors.grey),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(20)),
           suffixIcon: GestureDetector(
             onTap: () => _handleSubmitted(_textController.text),
-            child: Icon(Icons.arrow_upward, color: Color(0xFFEC8136)), // Updated to Figma orange
+            child: Icon(Icons.arrow_upward, color: Color(0xFFEC8136)),
           ),
         ),
         onSubmitted: _handleSubmitted,
@@ -588,10 +588,7 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
             color: Colors.blue,
           ),
           child: Padding(
-            padding: EdgeInsets.only(
-                top: screenWidth * 0.025,
-                left: screenWidth * 0.025,
-                right: screenWidth * 0.075),
+            padding: EdgeInsets.only(top: screenWidth * 0.025, left: screenWidth * 0.025, right: screenWidth * 0.075),
             child: Text(
               selectedMoodResponse!,
               style: TextStyle(
@@ -625,25 +622,27 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
         GestureDetector(
           onTap: () {
             Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => ViewPlaylistFromPrompt(
-                    songNames: _latestSuggestedSongs, // Use the stored songs
-                  ),
-                ));
+              context,
+              MaterialPageRoute(
+                builder: (context) => ViewPlaylistFromPrompt(songNames: _latestSuggestedSongs),
+              ),
+            );
           },
           child: Container(
             height: screenWidth * 0.1,
             width: screenWidth * 0.35,
             decoration: BoxDecoration(
-                color: const Color.fromARGB(255, 246, 42, 147),
-                borderRadius: BorderRadius.circular(10)),
+              color: const Color.fromARGB(255, 246, 42, 147),
+              borderRadius: BorderRadius.circular(10),
+            ),
             child: Center(
-              child: Text("View Playlist",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: screenWidth * 0.05,
-                  )),
+              child: Text(
+                "View Playlist",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: screenWidth * 0.05,
+                ),
+              ),
             ),
           ),
         ),
@@ -674,11 +673,6 @@ class PromptToPlaylistState extends State<PromptToPlaylist> {
     );
   }
 
-  // Helper to extract just the song name from AI string (e.g., 'Millionaire - ...' -> 'Millionaire')
-  String extractSongName(String aiString) {
-    return aiString.split(' - ').first.trim();
-  }
-
   @override
   void dispose() {
     _textController.dispose();
@@ -693,11 +687,7 @@ class ChatMessage {
   final bool isButton;
   final List<String>? songs;
 
-  ChatMessage(
-      {required this.text,
-      required this.isUser,
-      this.isButton = false,
-      this.songs});
+  ChatMessage({required this.text, required this.isUser, this.isButton = false, this.songs});
 }
 
 class PlaylistScreen extends StatefulWidget {
@@ -719,19 +709,18 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
   @override
   void initState() {
     super.initState();
-    // Use the provided NFT list directly
     songs = widget.nftSongs;
-    _loading = false;
+    _loading = false; // Set to false since data is passed directly
   }
 
   void _playSong(int index) {
     if (index < 0 || index >= songs.length) return;
     final data = songs[index];
     final metadata = data['metadata'] as Map<String, dynamic>?;
-    final songTitle = metadata?['name'] ?? 'Unknown Song';
+    final songTitle = metadata?['name'] ?? data['name'] ?? 'Unknown Song';
     final username = data['username'] ?? 'Unknown Artist';
     final musicFileUrl = data['musicFileUrl'] ?? '';
-    String imageUrl = metadata?['image'] ?? '';
+    String imageUrl = metadata?['image'] ?? data['image'] ?? '';
     if (imageUrl.startsWith('ipfs://')) {
       imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
     }
@@ -740,7 +729,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       username,
       imageUrl,
       musicFileUrl,
-      songId: songs[index]['_id']?.toString(),
+      songId: songs[index]['_id']?.toString() ?? songs[index]['id']?.toString(),
     );
     setState(() {
       _currentPlayingIndex = index;
@@ -761,10 +750,11 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       });
       return;
     }
-    // Generate unique playlist ID
+    
     final playlistId = const Uuid().v4();
-    final playlistName = 'AI Playlist - ${DateTime.now().toIso8601String()}';
-    final songIds = songs.map((doc) => doc['_id']?.toString() ?? doc['id']?.toString() ?? '').toList();
+    final playlistName = 'AI Playlist - ${DateTime.now().toString().split('.')[0]}';
+    final songIds = songs.map((doc) => doc['_id']?.toString() ?? doc['id']?.toString() ?? '').where((id) => id.isNotEmpty).toList();
+    
     final playlistDoc = {
       'id': playlistId,
       'name': playlistName,
@@ -772,17 +762,19 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       'createdAt': DateTime.now().toIso8601String(),
       'songs': songIds,
     };
-    // Save to Firestore
+    
     try {
       await _cosmosService.insertOne('playlists', playlistDoc, extraHeaders: {'x-ms-documentdb-partitionkey': '["$playlistId"]'});
-      // Update local state immediately
+      
       if (mounted) {
         final playlistProvider = Provider.of<PlaylistProvider>(context, listen: false);
         playlistProvider.addPlaylistLocally(playlistDoc);
       }
+      
       setState(() {
         _saving = false;
       });
+      
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Playlist saved as "$playlistName"!')),
       );
@@ -808,18 +800,13 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
         ),
         title: const Text(
           "Generated Playlist",
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
         ),
       ),
       body: Stack(
         children: [
           Column(
             children: [
-              // Main Playlist Card
               Container(
                 width: double.infinity,
                 height: 200,
@@ -827,79 +814,41 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    Builder(
-                      builder: (context) {
-                        String? imageUrl;
-                        if (songs.isNotEmpty) {
-                          imageUrl = songs[0]['metadata']?['image'];
-                          if (imageUrl != null && imageUrl.startsWith('ipfs://')) {
-                            imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
-                          }
-                        }
-                        if (imageUrl != null && imageUrl.isNotEmpty) {
-                          return Image.network(
-                            imageUrl,
-                            width: 150,
-                            height: 193,
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) {
-                              return Image.asset(
-                                'lib/assets/chaleya.png',
-                                width: 150,
-                                height: 193,
-                              );
-                            },
-                          );
-                        } else {
-                          return Image.asset(
-                            'lib/assets/chaleya.png',
-                            width: 150,
-                            height: 193,
-                          );
-                        }
-                      },
-                    ),
+                    if (songs.isNotEmpty)
+                      Image.network(
+                        songs[0]['metadata']?['image'] ?? songs[0]['image'] ?? 'lib/assets/chaleya.png',
+                        width: 150,
+                        height: 193,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) => Image.asset(
+                          'lib/assets/chaleya.png',
+                          width: 150,
+                          height: 193,
+                        ),
+                      )
+                    else
+                      Image.asset('lib/assets/chaleya.png', width: 150, height: 193),
                     Positioned(
                       right: 15,
                       bottom: 0,
                       child: InkWell(
                         onTap: () {
-                          // Play all songs starting from the first one
-                          if (songs.isNotEmpty) {
-                            _playSong(0);
-                          }
+                          if (songs.isNotEmpty) _playSong(0);
                         },
                         child: CircleAvatar(
                           backgroundColor: Colors.deepPurple,
                           radius: 25,
-                          child: const Icon(
-                            Icons.play_arrow,
-                            color: Colors.white,
-                            size: 30,
-                          ),
+                          child: const Icon(Icons.play_arrow, color: Colors.white, size: 30),
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-
-              // Loading Indicator or Song List
               if (_loading)
-                const Expanded(
-                  child: Center(
-                    child: CircularProgressIndicator(color: Colors.white),
-                  ),
-                )
+                const Expanded(child: Center(child: CircularProgressIndicator(color: Colors.white)))
               else if (songs.isEmpty)
-                const Expanded(
-                  child: Center(
-                    child: Text(
-                      "No songs found in NFT collection.",
-                      style: TextStyle(color: Colors.white),
-                    ),
-                  ),
-                )
+                const Expanded(child: Center(child: Text("No songs found in NFT collection.", style: TextStyle(color: Colors.white))))
               else
                 Expanded(
                   child: ListView.builder(
@@ -907,76 +856,41 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 8.0),
                     itemBuilder: (context, index) {
                       final data = songs[index];
-                      final metadata =
-                          data['metadata'] as Map<String, dynamic>?;
-
-                      final songTitle = metadata?['name'] ?? 'Unknown Song';
+                      final metadata = data['metadata'] as Map<String, dynamic>?;
+                      final songTitle = metadata?['name'] ?? data['name'] ?? 'Unknown Song';
                       final username = data['username'] ?? 'Unknown Artist';
-
-                      String imageUrl = metadata?['image'] ?? '';
+                      String imageUrl = metadata?['image'] ?? data['image'] ?? '';
                       if (imageUrl.startsWith('ipfs://')) {
-                        imageUrl = imageUrl.replaceFirst(
-                            'ipfs://', 'https://ipfs.io/ipfs/');
+                        imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
                       }
 
                       return Card(
-                        color: _currentPlayingIndex == index
-                            ? const Color(0xFF3D2A64)
-                            : const Color(0xFF251440),
-                        margin: const EdgeInsets.symmetric(
-                            horizontal: 16.0, vertical: 4.0),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12.0),
-                        ),
+                        color: _currentPlayingIndex == index ? const Color(0xFF3D2A64) : const Color(0xFF251440),
+                        margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.0)),
                         child: ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16.0, vertical: 8.0),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
                           leading: ClipRRect(
                             borderRadius: BorderRadius.circular(8),
                             child: imageUrl.isNotEmpty
-                                ? Image.network(
-                                    imageUrl,
+                                ? Image.network(imageUrl, width: 50, height: 50, fit: BoxFit.cover, errorBuilder: (context, error, stackTrace) => Container(
                                     width: 50,
                                     height: 50,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (context, error, stackTrace) {
-                                      return Container(
-                                        width: 50,
-                                        height: 50,
-                                        color: Colors.grey[800],
-                                        child: const Icon(Icons.music_note,
-                                            color: Colors.white),
-                                      );
-                                    },
-                                  )
+                                    color: Colors.grey[800],
+                                    child: const Icon(Icons.music_note, color: Colors.white),
+                                  ))
                                 : Container(
                                     width: 50,
                                     height: 50,
                                     color: Colors.grey[800],
-                                    child: const Icon(Icons.music_note,
-                                        color: Colors.white),
+                                    child: const Icon(Icons.music_note, color: Colors.white),
                                   ),
                           ),
-                          title: Text(
-                            songTitle,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          subtitle: Text(
-                            username,
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 14,
-                            ),
-                          ),
+                          title: Text(songTitle, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w500)),
+                          subtitle: Text(username, style: const TextStyle(color: Colors.white70, fontSize: 14)),
                           trailing: _currentPlayingIndex == index
-                              ? const Icon(Icons.pause_circle_filled,
-                                  color: Colors.white, size: 32)
-                              : const Icon(Icons.play_circle_filled,
-                                  color: Colors.white, size: 32),
+                              ? const Icon(Icons.pause_circle_filled, color: Colors.white, size: 32)
+                              : const Icon(Icons.play_circle_filled, color: Colors.white, size: 32),
                           onTap: () => _playSong(index),
                         ),
                       );
@@ -988,32 +902,25 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 8.0),
                   child: ElevatedButton.icon(
                     icon: _saving
-                        ? SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2, color: Colors.white))
+                        ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                         : Icon(Icons.save),
                     label: Text(_saving ? 'Saving...' : 'Save Playlist'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.pink,
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
                     ),
                     onPressed: _saving ? null : _savePlaylist,
                   ),
                 ),
             ],
           ),
-          // Music Player Bar positioned at the bottom
           Positioned(
             left: 0,
             right: 0,
             bottom: 0,
             child: Consumer<MusicPlayerProvider>(
               builder: (context, musicPlayer, _) {
-                // Only show the player bar if a song is set and properly initialized
                 if (musicPlayer.currentSongName != null &&
                     musicPlayer.currentUsername != null &&
                     musicPlayer.currentImageUrl != null &&

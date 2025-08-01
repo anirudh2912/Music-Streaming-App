@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:websonix/components/artist_bio.dart';
-import 'package:websonix/components/artist_crowdfunding.dart';
 import 'package:provider/provider.dart';
 import 'package:websonix/pages/buy_superfan/superfandescription.dart';
 import 'package:websonix/providers/music_player_provider.dart';
@@ -49,34 +48,43 @@ class _ArtistDetailsState extends State<ArtistDetails> {
       print('=== DEBUG: Starting _checkSuperFanStatus ===');
       final user = FirebaseAuth.instance.currentUser;
       print('DEBUG: Firebase Auth current user UID: ${user?.uid}');
-      
+
       if (user != null) {
         setState(() {
           isLoading = true;
         });
 
         print('DEBUG: Checking superfan document with ID: ${user.uid}');
-        
+
         // Add partition key header for the user's document
         final headers = <String, String>{
-          'x-ms-documentdb-partitionkey': '["${user.uid}"]'
+          'x-ms-documentdb-partitionkey': '["${user.uid}"]',
         };
-        
+
         // Try to get the user's superfan document from the superfans collection
-        final superfanDoc = await _cosmosService.findOne('superfans', user.uid, extraHeaders: headers);
-        
+        final superfanDoc = await _cosmosService.findOne(
+          'superfans',
+          user.uid,
+          extraHeaders: headers,
+        );
+
         if (superfanDoc != null) {
           print('DEBUG: Superfan document found: ${superfanDoc.toString()}');
-          
+
           // Check if this artist is in the user's superfan list
-          final superfanArtists = List<String>.from(superfanDoc['artistIds'] ?? []);
-          final artistId = widget.artistData['id'] ?? widget.artistData['username'] ?? '';
-          
-          print('DEBUG: Checking if artistId "$artistId" is in superfan artists: $superfanArtists');
-          
+          final superfanArtists = List<String>.from(
+            superfanDoc['artistIds'] ?? [],
+          );
+          final artistId =
+              widget.artistData['id'] ?? widget.artistData['username'] ?? '';
+
+          print(
+            'DEBUG: Checking if artistId "$artistId" is in superfan artists: $superfanArtists',
+          );
+
           final isFan = superfanArtists.contains(artistId);
           print('DEBUG: isSuperFan status: $isFan');
-          
+
           setState(() {
             isSuperFan = isFan;
             isLoading = false;
@@ -102,7 +110,7 @@ class _ArtistDetailsState extends State<ArtistDetails> {
         isSuperFan = false;
         isLoading = false;
       });
-      
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Error checking superfan status: $e')),
@@ -117,12 +125,14 @@ class _ArtistDetailsState extends State<ArtistDetails> {
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (context) => SfcsContent(
-            artistId: widget.artistData['id'] ?? widget.artistData['username'],
-            artistImage: widget.artistImage,
-            artistName: widget.artistName,
-            superFanMode: true,
-          ),
+          builder:
+              (context) => SfcsContent(
+                artistId:
+                    widget.artistData['id'] ?? widget.artistData['username'],
+                artistImage: widget.artistImage,
+                artistName: widget.artistName,
+                superFanMode: true,
+              ),
         ),
       );
     } else {
@@ -130,13 +140,16 @@ class _ArtistDetailsState extends State<ArtistDetails> {
       await Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (context) => SuperfandescriptionPage(
-            image: widget.artistImage,
-            artistName: widget.artistName,
-            artistId:
-                widget.artistData['id'] ?? widget.artistData['username'] ?? '',
-            artistData: widget.artistData,
-          ),
+          builder:
+              (context) => SuperfandescriptionPage(
+                image: widget.artistImage,
+                artistName: widget.artistName,
+                artistId:
+                    widget.artistData['id'] ??
+                    widget.artistData['username'] ??
+                    '',
+                artistData: widget.artistData,
+              ),
         ),
       );
       // Refresh SuperFan status after returning from purchase flow
@@ -175,19 +188,29 @@ class _ArtistDetailsState extends State<ArtistDetails> {
                         child: TextField(
                           decoration: InputDecoration(
                             hintText: 'Search',
-                            hintStyle:
-                                TextStyle(color: Colors.black, fontSize: 20),
-                            prefixIcon: Icon(Icons.search,
-                                color: Colors.black, size: 28),
+                            hintStyle: TextStyle(
+                              color: Colors.black,
+                              fontSize: 20,
+                            ),
+                            prefixIcon: Icon(
+                              Icons.search,
+                              color: Colors.black,
+                              size: 28,
+                            ),
                             filled: true,
-                            fillColor:
-                                Color.lerp(Colors.black, Colors.white, 0.25),
+                            fillColor: Color.lerp(
+                              Colors.black,
+                              Colors.white,
+                              0.25,
+                            ),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(30),
                               borderSide: BorderSide.none,
                             ),
                             contentPadding: EdgeInsets.symmetric(
-                                vertical: 6, horizontal: 16),
+                              vertical: 6,
+                              horizontal: 16,
+                            ),
                           ),
                           style: TextStyle(color: Colors.black, fontSize: 20),
                         ),
@@ -199,7 +222,11 @@ class _ArtistDetailsState extends State<ArtistDetails> {
                           // Larger, left-aligned profile image with margin
                           Container(
                             margin: EdgeInsets.only(
-                                left: 8, right: 20, top: 8, bottom: 8),
+                              left: 8,
+                              right: 20,
+                              top: 8,
+                              bottom: 8,
+                            ),
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(67.5),
                               child: Image.network(
@@ -243,8 +270,11 @@ class _ArtistDetailsState extends State<ArtistDetails> {
                                 SizedBox(height: 4),
                                 Row(
                                   children: [
-                                    Icon(Icons.verified,
-                                        color: Colors.blue, size: 18),
+                                    Icon(
+                                      Icons.verified,
+                                      color: Colors.blue,
+                                      size: 18,
+                                    ),
                                     SizedBox(width: 5),
                                     Text(
                                       "Verified Artist",
@@ -261,7 +291,10 @@ class _ArtistDetailsState extends State<ArtistDetails> {
                                 Row(
                                   children: [
                                     GestureDetector(
-                                      onTap: isLoading ? null : _handleSuperFanAction,
+                                      onTap:
+                                          isLoading
+                                              ? null
+                                              : _handleSuperFanAction,
                                       child: _buildButton(),
                                     ),
                                   ],
@@ -274,35 +307,42 @@ class _ArtistDetailsState extends State<ArtistDetails> {
                       // Add more space before the tabs
                       SizedBox(height: 32),
 
+                      // Updated tabs - removed Crowdfunding, updated indices
                       Row(
                         children: [
                           _buildTab("Bio", 0),
                           const SizedBox(width: 16),
-                          _buildTab("Crowdfunding", 1),
-                          const SizedBox(width: 16),
-                          _buildTab("Community", 2),
+                          _buildTab(
+                            "Community",
+                            1,
+                          ), // Changed from index 2 to 1
                         ],
                       ),
                       const SizedBox(height: 10),
+
+                      // Tab content - updated indices and removed nested Scaffold
                       if (selectedIndex == 0) ...[
                         ArtistBio(artistData: widget.artistData),
                       ],
-                      if (selectedIndex == 1) ArtistCrowdfunding(),
-                      if (selectedIndex == 2)
+                      if (selectedIndex == 1) // Changed from selectedIndex == 2
                         isLoading
                             ? Center(child: CircularProgressIndicator())
-                            : Scaffold(
-                                backgroundColor: Colors.white,
-                                body: SfcsContent(
-                                  artistId: widget.artistData['id'] ?? widget.artistData['username'],
-                                  artistName: widget.artistData['name'] ?? widget.artistData['username'],
-                                  artistImage: widget.artistData['image'] ?? widget.artistData['profileImage'] ?? '',
-                                  superFanMode: isSuperFan,
-                                ),
-                                bottomNavigationBar: SfcsBottomNavBar(
-                                  artistId: widget.artistData['id'] ?? widget.artistData['username'],
-                                ),
+                            : Container(
+                              height: MediaQuery.of(context).size.height * 0.6,
+                              child: SfcsContent(
+                                artistId:
+                                    widget.artistData['id'] ??
+                                    widget.artistData['username'],
+                                artistName:
+                                    widget.artistData['name'] ??
+                                    widget.artistData['username'],
+                                artistImage:
+                                    widget.artistData['image'] ??
+                                    widget.artistData['profileImage'] ??
+                                    '',
+                                superFanMode: isSuperFan,
                               ),
+                            ),
                     ],
                   ),
                 ),
@@ -345,11 +385,7 @@ class _ArtistDetailsState extends State<ArtistDetails> {
       },
       items: [
         BottomNavigationBarItem(
-          icon: Image.asset(
-            'lib/assets/icons/home.png',
-            height: 24,
-            width: 24,
-          ),
+          icon: Image.asset('lib/assets/icons/home.png', height: 24, width: 24),
           activeIcon: Image.asset(
             'lib/assets/icons/home_active.png',
             height: 24,
@@ -359,22 +395,13 @@ class _ArtistDetailsState extends State<ArtistDetails> {
           label: 'Home',
         ),
         BottomNavigationBarItem(
-          icon: Icon(
-            Icons.search,
-            color: const Color(0xFF786F8C),
-          ),
-          activeIcon: Icon(
-            Icons.search,
-          ),
+          icon: Icon(Icons.search, color: const Color(0xFF786F8C)),
+          activeIcon: Icon(Icons.search),
           backgroundColor: Color(0xFF140A20),
           label: 'Search',
         ),
         BottomNavigationBarItem(
-          icon: Image.asset(
-            'lib/assets/icons/vibe.png',
-            height: 24,
-            width: 24,
-          ),
+          icon: Image.asset('lib/assets/icons/vibe.png', height: 24, width: 24),
           activeIcon: Image.asset(
             'lib/assets/icons/vibe_active.png',
             height: 24,
@@ -384,13 +411,8 @@ class _ArtistDetailsState extends State<ArtistDetails> {
           label: 'Vibe',
         ),
         BottomNavigationBarItem(
-          icon: Icon(
-            Icons.library_add,
-            color: const Color(0xFF786F8C),
-          ),
-          activeIcon: Icon(
-            Icons.library_add,
-          ),
+          icon: Icon(Icons.library_add, color: const Color(0xFF786F8C)),
+          activeIcon: Icon(Icons.library_add),
           backgroundColor: Color(0xFF140A20),
           label: 'Library',
         ),
@@ -411,9 +433,10 @@ class _ArtistDetailsState extends State<ArtistDetails> {
           color: Colors.white70,
           fontSize: 20,
           fontWeight: FontWeight.bold,
-          decoration: selectedIndex == index
-              ? TextDecoration.underline
-              : TextDecoration.none,
+          decoration:
+              selectedIndex == index
+                  ? TextDecoration.underline
+                  : TextDecoration.none,
           decorationColor: Colors.white,
           decorationThickness: 2,
         ),
@@ -425,7 +448,7 @@ class _ArtistDetailsState extends State<ArtistDetails> {
     Color backgroundColor;
     String buttonText;
     IconData? iconData;
-    
+
     if (isLoading) {
       backgroundColor = Colors.grey;
       buttonText = "Loading...";
@@ -439,21 +462,22 @@ class _ArtistDetailsState extends State<ArtistDetails> {
       buttonText = "Become Superfan";
       iconData = Icons.favorite_border;
     }
-    
+
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: isSuperFan ? 16 : 20, 
-        vertical: isSuperFan ? 8 : 10
+        horizontal: isSuperFan ? 16 : 20,
+        vertical: isSuperFan ? 8 : 10,
       ),
       decoration: BoxDecoration(
         color: (isLoading || isSuperFan) ? backgroundColor : null,
-        gradient: (!isLoading && !isSuperFan)
-            ? LinearGradient(
-                colors: [Color(0xFF36215A), Color(0xFF7447C0)],
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-              )
-            : null,
+        gradient:
+            (!isLoading && !isSuperFan)
+                ? LinearGradient(
+                  colors: [Color(0xFF36215A), Color(0xFF7447C0)],
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                )
+                : null,
         borderRadius: BorderRadius.circular(18),
       ),
       alignment: Alignment.center,
@@ -489,5 +513,3 @@ class _ArtistDetailsState extends State<ArtistDetails> {
     );
   }
 }
-
-

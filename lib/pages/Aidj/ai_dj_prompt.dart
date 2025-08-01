@@ -7,6 +7,7 @@ import '../../providers/music_player_provider.dart';
 import './song_announcer.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../../services/cosmos_rest_service.dart';
+import '../../providers/nft_provider.dart';
 
 class AIDJScreen extends StatefulWidget {
   final String initialMood;
@@ -41,10 +42,12 @@ class _AIDJScreenState extends State<AIDJScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Initialize SongAnnouncer with MusicPlayerProvider
+    // Initialize SongAnnouncer with MusicPlayerProvider and NftProvider
     final musicPlayerProvider = Provider.of<MusicPlayerProvider>(context, listen: false);
+    final nftProvider = Provider.of<NftProvider>(context, listen: false);
     _songAnnouncer = SongAnnouncer(
       musicPlayerProvider: musicPlayerProvider,
+      nftProvider: nftProvider,
       onAnnouncementComplete: _playAnnouncedSong,
     );
   }
@@ -53,18 +56,27 @@ class _AIDJScreenState extends State<AIDJScreen> {
   void _playAnnouncedSong() {
     if (_latestSuggestedSong != null) {
       final musicPlayerProvider = Provider.of<MusicPlayerProvider>(context, listen: false);
+      final nftProvider = Provider.of<NftProvider>(context, listen: false);
       
-      // Get the song details from the previously fetched data
-      final songName = _latestSuggestedSong!;
-      final data = _songAnnouncer.songArtists[songName] ?? 'WebSoniX';
-      
-      // Play the song
-      musicPlayerProvider.playSong(
-        songName,
-        data is String ? data : 'WebSoniX',
-        '', // You might want to pass the actual image URL here
-        '', // You might want to pass the actual music file URL here
+      // Get the song details from NFT data
+      final nft = nftProvider.nfts.firstWhere(
+        (nft) => (nft['metadata']?['name']?.toString().trim() ?? nft['name']?.toString().trim()) == _latestSuggestedSong,
+        orElse: () => <String, dynamic>{},
       );
+      if (nft.isNotEmpty) {
+        final songName = nft['metadata']?['name'] ?? nft['name'] ?? _latestSuggestedSong!;
+        final artistName = nft['username'] ?? nft['metadata']?['properties']?['artist'] ?? 'WebSoniX';
+        final imageUrl = nft['metadata']?['image'] ?? nft['image'] ?? '';
+        final musicFileUrl = nft['musicFileUrl'] ?? nft['metadata']?['properties']?['Song_url'] ?? '';
+
+        // Play the song
+        musicPlayerProvider.playSong(
+          songName,
+          artistName,
+          imageUrl,
+          musicFileUrl,
+        );
+      }
       
       _latestSuggestedSong = null; // Reset after playing
     }
@@ -127,19 +139,6 @@ class _AIDJScreenState extends State<AIDJScreen> {
       songName = songName.replaceAll('"', '').replaceAll('"', '').trim();
       songName = songName.replaceAll(RegExp(r'[,.!?]$'), '').trim();
 
-      Map<String, String> songNameMap = {
-        'Karma': 'Karma Police',
-        'Video': 'Video Killed the Radio Star',
-        'Kabhi': 'Kabhi Kabhi Aditi',
-        'Bling': 'Bling Bang Bang Born',
-      };
-
-      songNameMap.forEach((partial, full) {
-        if (songName == partial || songName.startsWith('$partial ')) {
-          songName = full;
-        }
-      });
-
       print('Searching for song with name: $songName');
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -183,9 +182,9 @@ class _AIDJScreenState extends State<AIDJScreen> {
 
       // Extract song details
       final data = songDocument['metadata'] as Map<String, dynamic>;
-      String imageUrl = data['image'] ?? '';
-      String musicFileUrl = songDocument['musicFileUrl'] ?? '';
-      String username = songDocument['username'] ?? 'WebSoniX';
+      String imageUrl = data['image'] ?? songDocument['image'] ?? '';
+      String musicFileUrl = songDocument['musicFileUrl'] ?? data['properties']?['Song_url'] ?? '';
+      String username = songDocument['username'] ?? data['properties']?['artist'] ?? 'WebSoniX';
 
       if (imageUrl.startsWith('ipfs://')) {
         imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
@@ -197,8 +196,6 @@ class _AIDJScreenState extends State<AIDJScreen> {
       // Start the announcement - playback will be triggered by the onAnnouncementComplete callback
       await _songAnnouncer.announceSong(context, correctSongName);
       
-      // The actual playback will be handled by _playAnnouncedSong when the announcement completes
-
       setState(() {
         _isPlayingOrAnnouncing = false;
       });
@@ -246,6 +243,7 @@ class _AIDJScreenState extends State<AIDJScreen> {
     return cleaned.trim();
   }
 
+  // UPDATED: Modified to always return a song
   Map<String, String> _extractSongSuggestion(String text) {
     String cleanedText = text;
     String songName = '';
@@ -265,20 +263,18 @@ class _AIDJScreenState extends State<AIDJScreen> {
         songName = labelMatch.group(1)!.trim();
         cleanedText = cleanedText.replaceAll(songLabelRegex, '').trim();
       } else {
-        List<String> songList = [
-          'Millionaire',
-          'As it was',
-          'All Black',
-          'Bling Bang Bang Born',
-          'Video Killed the Radio Star',
-          'Karma Police',
-          'Nissar',
-          'Kabhi Kabhi Aditi',
-          'Lucky',
-          'Iluminati'
-        ];
+        final nftProvider = Provider.of<NftProvider>(context, listen: false);
+        final availableSongs = nftProvider.nfts.map((nft) {
+          String? songName;
+          if (nft['metadata'] != null && nft['metadata']['name'] != null) {
+            songName = nft['metadata']['name'].toString().trim();
+          } else if (nft['name'] != null) {
+            songName = nft['name'].toString().trim();
+          }
+          return songName;
+        }).whereType<String>().toSet().toList();
 
-        for (String fullSongName in songList) {
+        for (String fullSongName in availableSongs) {
           if (cleanedText.contains(fullSongName)) {
             songName = fullSongName;
             break;
@@ -286,14 +282,14 @@ class _AIDJScreenState extends State<AIDJScreen> {
         }
 
         if (songName.isEmpty) {
-          for (String potentialSong in songList) {
+          for (String potentialSong in availableSongs) {
             final RegExp songWithQuoteRegex = RegExp(
                 RegExp.escape(potentialSong.split(' ')[0]) + r'[^"]*"',
                 caseSensitive: false);
 
             final quoteMatch = songWithQuoteRegex.firstMatch(cleanedText);
             if (quoteMatch != null) {
-              for (String fullSong in songList) {
+              for (String fullSong in availableSongs) {
                 if (fullSong
                     .toLowerCase()
                     .startsWith(potentialSong.split(' ')[0].toLowerCase())) {
@@ -304,6 +300,12 @@ class _AIDJScreenState extends State<AIDJScreen> {
               break;
             }
           }
+        }
+
+        // NEW: Fallback - if no song was found, pick a random one
+        if (songName.isEmpty && availableSongs.isNotEmpty) {
+          songName = availableSongs[DateTime.now().millisecond % availableSongs.length];
+          print('No song detected in AI response, using fallback: $songName');
         }
       }
     }
@@ -316,8 +318,8 @@ class _AIDJScreenState extends State<AIDJScreen> {
     return {'text': cleanedText, 'song': songName};
   }
 
+  // UPDATED: Modified AI prompt to always suggest songs
   Future<void> _sendToAI(String userInput) async {
-    // FIXED: Using correct Azure AI Foundry endpoint format
     final endpoint =
         'https://Ministral-3B-yccpo.eastus2.models.ai.azure.com/v1/chat/completions';
 
@@ -328,6 +330,18 @@ class _AIDJScreenState extends State<AIDJScreen> {
     });
 
     try {
+      final nftProvider = Provider.of<NftProvider>(context, listen: false);
+      final availableSongs = nftProvider.nfts.map((nft) {
+        String? songName;
+        if (nft['metadata'] != null && nft['metadata']['name'] != null) {
+          songName = nft['metadata']['name'].toString().trim();
+        } else if (nft['name'] != null) {
+          songName = nft['name'].toString().trim();
+        }
+        return songName;
+      }).whereType<String>().toSet().toList();
+      final songList = availableSongs.join(', ');
+
       final response = await http.post(
         Uri.parse(endpoint),
         headers: {
@@ -339,9 +353,12 @@ class _AIDJScreenState extends State<AIDJScreen> {
             {
               "role": "system",
               "content":
-                  "You are DJ SoniX, an AI DJ who specializes in recommending individual songs based on user mood and responding to music-related queries in a conversational way. IMPORTANT: Only recommend songs from this specific list: Millionaire, As it was, All Black, Bling Bang Bang Born, Video Killed the Radio Star, Karma Police, Nissar, Kabhi Kabhi Aditi, Lucky, Iluminati. Most of the time, just have a fun conversation without suggesting songs. ONLY suggest songs when: 1) The user explicitly mentions emotions or contexts (like 'feeling sad' or 'it's raining'), 2) The user directly asks for music recommendations, or 3) The user requests a specific song. When you do suggest a song, format it exactly like this: [SONG_SUGGESTION: Song Name]. Your personality is upbeat and energetic like a real DJ. NEVER include emojis or unicode characters in your responses as they won't display correctly."
+                  "You are DJ SoniX, an AI DJ who specializes in recommending individual songs based on user mood and responding to music-related queries in a conversational way. IMPORTANT: Only recommend songs from this specific list: $songList. **YOU MUST ALWAYS suggest exactly one song with every single response.** Even for casual conversation, pick a song that matches the vibe or context. When you suggest a song, format it exactly like this: [SONG_SUGGESTION: Song Name]. Your personality is upbeat and energetic like a real DJ. NEVER include emojis or unicode characters in your responses as they won't display correctly. Always end your response with a song suggestion - NO EXCEPTIONS."
             },
-            {"role": "user", "content": userInput}
+            {
+              "role": "user", 
+              "content": "$userInput. Please respond and recommend a song from the available list."
+            }
           ],
           "max_tokens": 2048,
           "temperature": 0.8,
@@ -361,9 +378,22 @@ class _AIDJScreenState extends State<AIDJScreen> {
           if (cleanedText.isNotEmpty) {
             _addMessage(cleanedText, false);
           }
+
+          // UPDATED: Always add a song button - with emergency fallback
           if (suggestedSong.isNotEmpty) {
             _latestSuggestedSong = suggestedSong;
             _addMessage('', false, isButton: true, song: suggestedSong);
+          } else {
+            // Emergency fallback - should rarely happen with updated prompt
+            print('Emergency fallback triggered - AI didn\'t suggest a song');
+            _addMessage("Let me pick a perfect song for you!", false);
+            final nftProvider = Provider.of<NftProvider>(context, listen: false);
+            if (nftProvider.nfts.isNotEmpty) {
+              final randomSong = nftProvider.nfts.first['metadata']?['name'] ?? 
+                                nftProvider.nfts.first['name'] ?? 'Default Song';
+              _latestSuggestedSong = randomSong;
+              _addMessage('', false, isButton: true, song: randomSong);
+            }
           }
         } else {
           _addMessage('Error: No valid response from AI.', false);

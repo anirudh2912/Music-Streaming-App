@@ -6,10 +6,12 @@ import 'dart:convert';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:provider/provider.dart';
 import 'package:websonix/providers/music_player_provider.dart';
+import 'package:websonix/providers/nft_provider.dart';
 
 class SongAnnouncer {
   final FlutterTts flutterTts = FlutterTts();
   final MusicPlayerProvider? _musicPlayerProvider;
+  final NftProvider? _nftProvider; // Added to access NFT data
   bool isAnnouncing = false;
   bool isInitialized = false;
   bool _wasPlaying = false;
@@ -17,23 +19,12 @@ class SongAnnouncer {
   // Callback for when announcement is complete
   final Function()? onAnnouncementComplete;
 
-  final Map<String, String> songArtists = {
-    'Millionaire': 'Yo Yo Honey Singh',
-    'As It Was': 'Harry Styles',
-    'All Black': 'Sukhe',
-    'Bling Bang Bang Born': 'WebSoniX',
-    'Video Killed the Radio Star': 'The Buggles',
-    'Karma Police': 'Radiohead',
-    'Nissar': 'Local Train',
-    'Kabhi Kabhi Aditi': 'A.R. Rahman',
-    'Lucky': 'Jason Mraz and Colbie Caillat',
-    'Iluminati': 'Nimo'
-  };
-
   SongAnnouncer({
     MusicPlayerProvider? musicPlayerProvider,
+    NftProvider? nftProvider, // Added parameter for NFT provider
     this.onAnnouncementComplete,
-  }) : _musicPlayerProvider = musicPlayerProvider {
+  })  : _musicPlayerProvider = musicPlayerProvider,
+        _nftProvider = nftProvider {
     _initTts();
   }
 
@@ -72,7 +63,18 @@ class SongAnnouncer {
         await Future.delayed(const Duration(milliseconds: 300));
       }
 
-      String artistName = songArtists[songName] ?? 'WebSoniX';
+      // Get artist name from NFT data
+      String artistName = 'WebSoniX'; // Default fallback
+      if (_nftProvider != null && _nftProvider!.nfts.isNotEmpty) {
+        final nft = _nftProvider!.nfts.firstWhere(
+          (nft) => (nft['metadata']?['name']?.toString().trim() ?? nft['name']?.toString().trim()) == songName,
+          orElse: () => <String, dynamic>{},
+        );
+        if (nft.isNotEmpty) {
+          artistName = nft['username'] ?? nft['metadata']?['properties']?['artist'] ?? 'WebSoniX';
+        }
+      }
+
       String funFact = await _getFunFact(songName, artistName);
       String announcement = "Now playing $songName by $artistName. $funFact";
 
@@ -125,31 +127,30 @@ class SongAnnouncer {
     }
   }
 
-Future<String> _getFunFact(String songName, String artistName) async {
-  try {
-    print("Getting fun fact for: $songName by $artistName");
+  Future<String> _getFunFact(String songName, String artistName) async {
+    try {
+      print("Getting fun fact for: $songName by $artistName");
 
-      // Use Azure OpenAI deployment instead of HuggingFace
       final endpoint =
           'https://Ministral-3B-yccpo.eastus2.models.ai.azure.com/v1/chat/completions';
       final apiKey = dotenv.env['AZURE_INFERENCE_CREDENTIAL'];
 
-    String prompt = """
-    Generate a fun fact about the song '$songName' by $artistName in a single sentence.
-    If you don't know about this specific song, share a fun fact about the artist $artistName instead.
-    If you don't know about either the song or artist, provide a completely random, interesting music-related fact.
-    Keep the fact under 20 words and make it exciting for a DJ announcement.
-    """;
+      String prompt = """
+      Generate a fun fact about the song '$songName' by $artistName in a single sentence.
+      If you don't know about this specific song, share a fun fact about the artist $artistName instead.
+      If you don't know about either the song or artist, provide a completely random, interesting music-related fact.
+      Keep the fact under 20 words and make it exciting for a DJ announcement.
+      """;
 
       print("Sending Azure API request with prompt: $prompt");
 
-    final response = await http.post(
+      final response = await http.post(
         Uri.parse(endpoint),
-      headers: {
-        'Content-Type': 'application/json',
+        headers: {
+          'Content-Type': 'application/json',
           'Authorization': 'Bearer $apiKey',
-      },
-      body: json.encode({
+        },
+        body: json.encode({
           "messages": [
             {
               "role": "system",
@@ -161,19 +162,19 @@ Future<String> _getFunFact(String songName, String artistName) async {
           "max_tokens": 100,
           "temperature": 0.7,
           "top_p": 0.9
-      }),
-    );
+        }),
+      );
 
       print("Azure API response status code: ${response.statusCode}");
       print("Azure API response body: ${response.body}");
 
-    if (response.statusCode == 200) {
-      final data = json.decode(response.body);
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
         final aiResponse = data['choices'][0]['message']['content'];
         if (aiResponse != null && aiResponse.isNotEmpty) {
           String fact = aiResponse.trim();
-                print("Successfully extracted fact: $fact");
-                return fact;
+          print("Successfully extracted fact: $fact");
+          return fact;
         }
       }
 
@@ -194,11 +195,11 @@ Future<String> _getFunFact(String songName, String artistName) async {
       String randomFact = fallbackFacts.first;
       print("Using fallback fact: $randomFact");
       return randomFact;
-  } catch (e) {
-    print("Top-level error in _getFunFact: $e");
-    return "The average person listens to over 13 years of music in their lifetime!";
+    } catch (e) {
+      print("Top-level error in _getFunFact: $e");
+      return "The average person listens to over 13 years of music in their lifetime!";
+    }
   }
-}
 
   Future<void> stop() async {
     await flutterTts.stop();

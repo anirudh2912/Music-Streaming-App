@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
 
 class BuzzWinnerScreen extends StatelessWidget {
+  final Map<String, dynamic> winnerData;
+  const BuzzWinnerScreen({Key? key, required this.winnerData}) : super(key: key);
+
   @override
   Widget build(BuildContext context) {
+    final name = winnerData['name'] ?? 'Winner';
+    final profilePicture = winnerData['profilePicture'] ?? '';
+    final votes = winnerData['votes'] ?? 0;
     return Scaffold(
       body: Container(
         width: double.infinity,
@@ -32,11 +38,11 @@ class BuzzWinnerScreen extends StatelessWidget {
             SizedBox(height: 18),
             CircleAvatar(
               radius: 48,
-              backgroundImage: AssetImage('lib/assets/avatar7.png'),
+              backgroundImage: profilePicture != '' ? NetworkImage(profilePicture) : AssetImage('lib/assets/avatar7.png') as ImageProvider,
             ),
             SizedBox(height: 16),
             Text(
-              'Alex Johnson',
+              name,
               style: TextStyle(
                 color: Colors.white,
                 fontSize: 22,
@@ -45,7 +51,7 @@ class BuzzWinnerScreen extends StatelessWidget {
             ),
             SizedBox(height: 4),
             Text(
-              '1234 Votes',
+              '$votes Votes',
               style: TextStyle(
                 color: Colors.white.withOpacity(0.8),
                 fontSize: 16,
