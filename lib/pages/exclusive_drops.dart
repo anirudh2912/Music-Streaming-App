@@ -10,6 +10,55 @@ import 'package:websonix/providers/music_player_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:audioplayers/audioplayers.dart';
 
+// Global preview management
+class PreviewManager {
+  static String? _currentPreviewId;
+  static Timer? _timer;
+  static Function(String)? _onPreviewComplete;
+
+  static bool isPreviewing(String dropId) {
+    return _currentPreviewId == dropId;
+  }
+
+  static bool hasActivePreview() {
+    return _currentPreviewId != null;
+  }
+
+  static Future<void> startPreview(String dropId, String musicFileUrl, Function(String) onComplete) async {
+    // If another preview is already playing, don't start this one
+    if (hasActivePreview() && _currentPreviewId != dropId) {
+      return;
+    }
+
+    // Stop any existing preview
+    await stopPreview();
+
+    _currentPreviewId = dropId;
+    _onPreviewComplete = onComplete;
+
+    // Start timer for 10 seconds
+    _timer = Timer(const Duration(seconds: 10), () {
+      stopPreview();
+    });
+  }
+
+  static Future<void> stopPreview() async {
+    _timer?.cancel();
+    _timer = null;
+    
+    final completedId = _currentPreviewId;
+    _currentPreviewId = null;
+    
+    if (completedId != null && _onPreviewComplete != null) {
+      _onPreviewComplete!(completedId);
+    }
+  }
+
+  static void dispose() {
+    _timer?.cancel();
+  }
+}
+
 class ExclusiveDrops extends StatefulWidget {
   const ExclusiveDrops({super.key});
 
@@ -17,15 +66,18 @@ class ExclusiveDrops extends StatefulWidget {
   State<ExclusiveDrops> createState() => _ExclusiveDropsState();
 }
 
-class _ExclusiveDropsState extends State<ExclusiveDrops> {
+class _ExclusiveDropsState extends State<ExclusiveDrops> with WidgetsBindingObserver {
   int _exclusiveCoins = 0;
   bool _isLoadingCoins = true;
   bool _isSuperfan = false;
   Future<List<Map<String, dynamic>>>? _userPurchasesFuture;
+  String? _previewMessage;
+  Key _trendingDropsKey = UniqueKey();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadUserCoins();
     _refreshUserPurchases();
 
@@ -35,6 +87,59 @@ class _ExclusiveDropsState extends State<ExclusiveDrops> {
         setState(() {});
       }
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+      // Stop preview when app goes to background
+      if (PreviewManager.hasActivePreview()) {
+        PreviewManager.stopPreview();
+        // Also stop the music player if it's playing a preview
+        final musicPlayerProvider = Provider.of<MusicPlayerProvider>(context, listen: false);
+        musicPlayerProvider.stopPreview();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    // Remove observer and stop any active preview when leaving the screen
+    WidgetsBinding.instance.removeObserver(this);
+    _stopActivePreview();
+    PreviewManager.dispose();
+    super.dispose();
+  }
+
+  void _clearPreviewMessage() {
+    if (mounted) {
+      setState(() {
+        _previewMessage = null;
+      });
+    }
+  }
+
+  void _refreshTrendingDrops() {
+    if (mounted) {
+      setState(() {
+        _trendingDropsKey = UniqueKey();
+      });
+    }
+  }
+
+  void _handlePreviewComplete(String dropId) {
+    // Clear any preview message when a preview completes
+    _clearPreviewMessage();
+  }
+
+  void _stopActivePreview() {
+    if (PreviewManager.hasActivePreview()) {
+      PreviewManager.stopPreview();
+      // Also stop the music player if it's playing a preview
+      final musicPlayerProvider = Provider.of<MusicPlayerProvider>(context, listen: false);
+      musicPlayerProvider.stopPreview();
+    }
   }
 
   Future<void> _loadUserCoins() async {
@@ -200,36 +305,7 @@ class _ExclusiveDropsState extends State<ExclusiveDrops> {
                     ),
                   ),
 
-                  // Become a Superfan Button Section - Only show if user is not a superfan
-                  if (!_isSuperfan)
-                    Container(
-                      margin: EdgeInsets.only(bottom: screenHeight * 0.02),
-                      child: ElevatedButton(
-                        onPressed: () {
-                          _showArtistSelectionDialog();
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF20CF46),
-                          foregroundColor: Colors.white,
-                          padding: EdgeInsets.symmetric(
-                            horizontal: screenWidth * 0.06,
-                            vertical: screenHeight * 0.015,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(screenWidth * 0.04),
-                          ),
-                          elevation: 8,
-                          shadowColor: const Color(0xFF20CF46).withOpacity(0.5),
-                        ),
-                        child: Text(
-                          'Become a SF Today!',
-                          style: TextStyle(
-                            fontSize: screenWidth * 0.045,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
+
 
                   // Featured Drops Section
                   Container(
@@ -280,146 +356,237 @@ class _ExclusiveDropsState extends State<ExclusiveDrops> {
                                 padding: EdgeInsets.all(screenHeight * 0.02),
                                 child: Column(
                                   children: [
-                                    Icon(
-                                      Icons.favorite_border,
-                                      size: screenWidth * 0.1,
-                                      color: Colors.white.withOpacity(0.5),
-                                    ),
-                                    SizedBox(height: screenHeight * 0.01),
-                                    Text(
-                                      'No superfan artists yet',
-                                      style: TextStyle(
-                                        color: Colors.white.withOpacity(0.7),
-                                        fontSize: screenWidth * 0.035,
+                                    // Show the Become a SF Today button instead of "No superfan artists yet" message
+                                    if (!_isSuperfan)
+                                      ElevatedButton(
+                                        onPressed: () {
+                                          _showArtistSelectionDialog();
+                                        },
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: const Color(0xFF20CF46),
+                                          foregroundColor: Colors.white,
+                                          padding: EdgeInsets.symmetric(
+                                            horizontal: screenWidth * 0.06,
+                                            vertical: screenHeight * 0.015,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(screenWidth * 0.04),
+                                          ),
+                                          elevation: 8,
+                                          shadowColor: const Color(0xFF20CF46).withOpacity(0.5),
+                                        ),
+                                        child: Text(
+                                          'Become a SF Today!',
+                                          style: TextStyle(
+                                            fontSize: screenWidth * 0.045,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      Column(
+                                        children: [
+                                          Icon(
+                                            Icons.favorite_border,
+                                            size: screenWidth * 0.1,
+                                            color: Colors.white.withOpacity(0.5),
+                                          ),
+                                          SizedBox(height: screenHeight * 0.01),
+                                          Text(
+                                            'No superfan artists yet',
+                                            style: TextStyle(
+                                              color: Colors.white.withOpacity(0.7),
+                                              fontSize: screenWidth * 0.035,
+                                            ),
+                                          ),
+                                          SizedBox(height: screenHeight * 0.005),
+                                          Text(
+                                            'Become a superfan to see exclusive content here',
+                                            style: TextStyle(
+                                              color: Colors.white.withOpacity(0.5),
+                                              fontSize: screenWidth * 0.03,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                    ),
-                                    SizedBox(height: screenHeight * 0.005),
-                                    Text(
-                                      'Become a superfan to see exclusive content here',
-                                      style: TextStyle(
-                                        color: Colors.white.withOpacity(0.5),
-                                        fontSize: screenWidth * 0.03,
-                                      ),
-                                    ),
-
                                   ],
                                 ),
                               );
                             }
 
-                            return GridView.builder(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 3,
-                                crossAxisSpacing: 8,
-                                mainAxisSpacing: 8,
-                                childAspectRatio: 0.85,
-                              ),
-                              itemCount: superfanSongs.length,
-                              itemBuilder: (context, index) {
-                                final song = superfanSongs[index];
-                                String imagePath = song['coverImageUrl'] ?? 'lib/assets/default_image.png';
-                                final title = song['title'] ?? 'Unknown';
-                                final artistName = song['artist'] ?? 'Unknown Artist';
-                                final musicFileUrl = song['mp3Url'] ?? 'lib/assets/default_music.mp3';
+            return GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
+                childAspectRatio: 0.85,
+              ),
+              itemCount: superfanSongs.length,
+              itemBuilder: (context, index) {
+                final song = superfanSongs[index];
+                String imagePath = song['coverImageUrl'] ?? 'lib/assets/default_image.png';
+                final title = song['title'] ?? 'Unknown';
+                final artistName = song['artist'] ?? 'Unknown Artist';
+                final musicFileUrl = song['mp3Url'] ?? 'lib/assets/default_music.mp3';
 
-                                return FeaturedDropCard(
-                                  imagePath: imagePath,
-                                  songName: title,
-                                  artistName: artistName,
-                                  musicFileUrl: musicFileUrl,
-                                  onTap: () => _playFeaturedDrop(context, title, artistName, imagePath, musicFileUrl),
-                                );
-                              },
-                            );
-                          },
-                        ),
-                      ],
+                return FeaturedDropCard(
+                  imagePath: imagePath,
+                  songName: title,
+                  artistName: artistName,
+                  musicFileUrl: musicFileUrl,
+                  onTap: () => _playFeaturedDrop(context, title, artistName, imagePath, musicFileUrl),
+                );
+              },
+            );
+          },
+        ),
+      ],
+    ),
+  ),
+
+  SizedBox(height: screenHeight * 0.025), // Responsive spacing
+
+  // Trending Exclusive Drop Section
+  Text(
+    'Trending Exclusive Drop',
+    style: TextStyle(
+      color: Colors.white,
+      fontSize: screenWidth * 0.055, // Responsive font size
+      fontWeight: FontWeight.bold,
+    ),
+  ),
+  SizedBox(height: screenHeight * 0.015), // Responsive spacing
+
+  // Grid for trending drops
+  FutureBuilder<List<Map<String, dynamic>>>(
+    key: _trendingDropsKey,
+    future: _fetchExclusiveDrops(),
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        print('Error fetching exclusive drops: ${snapshot.error}');
+        return const Center(
+            child: Text('Something went wrong'));
+      }
+      if (!snapshot.hasData) {
+        return const Center(
+            child: CircularProgressIndicator());
+      }
+
+      final drops = snapshot.data ?? [];
+      print('Fetched ${drops.length} exclusive drops');
+
+      if (drops.isEmpty) {
+        return const Center(
+            child: Text('No exclusive drops available'));
+      }
+
+      return GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 3,
+          crossAxisSpacing: 8,
+          mainAxisSpacing: 8,
+          childAspectRatio: 0.85, // Optimized ratio to prevent overflow
+        ),
+        itemCount: drops.length,
+        itemBuilder: (context, index) {
+          final data = drops[index];
+          String imagePath = data['coverImageUrl'] ??
+              'lib/assets/default_image.png';
+          final title = data['title'] ?? 'Unknown';
+          // Use the artist field which now contains the prioritized uploadedBy value
+          final artistName = data['artist'] ?? 'Unknown Artist';
+          final musicFileUrl = data['mp3Url'] ??
+              'lib/assets/default_music.mp3';
+
+          print('Image Path: $imagePath');
+          print('Title: $title');
+          print('Artist: $artistName');
+          print('Music File URL: $musicFileUrl');
+
+          final songId = data['id'] ?? 'unknown_${index}';
+          print('[ExclusiveDrops] Song ID for purchase: $songId');
+          print('[ExclusiveDrops] Full song data: $data');
+          return NewTrendingCard(
+            imagePath: imagePath,
+            songName: title,
+            artistName: artistName,
+            musicFileUrl: musicFileUrl,
+            dropId: songId,
+            onBuy: () => _confirmPurchase(context, title,
+                artistName, imagePath, musicFileUrl, data['id'] ?? ''),
+            onPreviewMessage: (message) {
+              setState(() {
+                _previewMessage = message;
+              });
+              // Clear message after 3 seconds
+              Future.delayed(const Duration(seconds: 3), () {
+                if (mounted) {
+                  setState(() {
+                    _previewMessage = null;
+                  });
+                }
+              });
+            },
+
+          );
+        },
+      );
+    },
+  ),
+
+  // Bottom spacing
+  SizedBox(height: screenHeight * 0.025), // Responsive spacing
+],
+),
+),
+),
+),
+
+        // Preview message overlay - positioned above everything including bottom navigation
+        if (_previewMessage != null)
+          Positioned(
+            bottom: 80, // Position above bottom navigation bar
+            left: screenWidth * 0.02,
+            right: screenWidth * 0.02,
+            child: Container(
+              padding: EdgeInsets.all(screenWidth * 0.03),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEC8136).withOpacity(0.95),
+                borderRadius: BorderRadius.circular(screenWidth * 0.02),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFFEC8136).withOpacity(0.4),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.info_outline,
+                    color: Colors.white,
+                    size: screenWidth * 0.05,
+                  ),
+                  SizedBox(width: screenWidth * 0.02),
+                  Expanded(
+                    child: Text(
+                      _previewMessage!,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: screenWidth * 0.035,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
-
-                  SizedBox(height: screenHeight * 0.025), // Responsive spacing
-
-                  // Trending Exclusive Drop Section
-                  Text(
-                    'Trending Exclusive Drop',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: screenWidth * 0.055, // Responsive font size
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  SizedBox(height: screenHeight * 0.015), // Responsive spacing
-
-                  // Grid for trending drops
-                  FutureBuilder<List<Map<String, dynamic>>>(
-                    future: _fetchExclusiveDrops(),
-                    builder: (context, snapshot) {
-                      if (snapshot.hasError) {
-                        print('Error fetching exclusive drops: ${snapshot.error}');
-                        return const Center(
-                            child: Text('Something went wrong'));
-                      }
-                      if (!snapshot.hasData) {
-                        return const Center(
-                            child: CircularProgressIndicator());
-                      }
-
-                      final drops = snapshot.data ?? [];
-                      print('Fetched ${drops.length} exclusive drops');
-
-                      if (drops.isEmpty) {
-                        return const Center(
-                            child: Text('No exclusive drops available'));
-                      }
-
-                      return GridView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          crossAxisSpacing: 8,
-                          mainAxisSpacing: 8,
-                          childAspectRatio: 0.85, // Optimized ratio to prevent overflow
-                        ),
-                        itemCount: drops.length,
-                        itemBuilder: (context, index) {
-                          final data = drops[index];
-                          String imagePath = data['coverImageUrl'] ??
-                              'lib/assets/default_image.png';
-                          final title = data['title'] ?? 'Unknown';
-                          // Use the artist field which now contains the prioritized uploadedBy value
-                          final artistName = data['artist'] ?? 'Unknown Artist';
-                          final musicFileUrl = data['mp3Url'] ??
-                              'lib/assets/default_music.mp3';
-
-                          print('Image Path: $imagePath');
-                          print('Title: $title');
-                          print('Artist: $artistName');
-                          print('Music File URL: $musicFileUrl');
-
-                          print('[ExclusiveDrops] Song ID for purchase: ${data['id'] ?? 'NO_ID'}');
-                          return NewTrendingCard(
-                            imagePath: imagePath,
-                            songName: title,
-                            artistName: artistName,
-                            musicFileUrl: musicFileUrl,
-                            onBuy: () => _confirmPurchase(context, title,
-                                artistName, imagePath, musicFileUrl, data['id'] ?? ''),
-                          );
-                        },
-                      );
-                    },
-                  ),
-
-                  // Bottom spacing
-                  SizedBox(height: screenHeight * 0.025), // Responsive spacing
                 ],
               ),
             ),
           ),
-        ),
 
         // Uncomment and modify this section if you need the lock overlay
         /*
@@ -700,6 +867,55 @@ class _ExclusiveDropsState extends State<ExclusiveDrops> {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
+    // Check if user has already purchased this song
+    try {
+      final userPurchasesService = UserPurchasesService();
+      final hasPurchased = await userPurchasesService.hasUserPurchasedSong(songId);
+      
+      if (hasPurchased) {
+        // User already owns this song, show dialog to play it
+        showDialog(
+          context: context,
+          builder: (BuildContext dialogContext) {
+            return AlertDialog(
+              title: const Text('Song Already Purchased'),
+              content: Text('You already own "$songName". Would you like to play it now?'),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(dialogContext).pop();
+                  },
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    Navigator.of(dialogContext).pop();
+                    // Play the song directly
+                    Provider.of<MusicPlayerProvider>(context, listen: false)
+                        .playSong(
+                      songName,
+                      artistName,
+                      imageUrl,
+                      musicFileUrl,
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFDCB44A),
+                    foregroundColor: Colors.black,
+                  ),
+                  child: const Text('Play Now'),
+                ),
+              ],
+            );
+          },
+        );
+        return;
+      }
+    } catch (e) {
+      print('Error checking purchase status: $e');
+      // Continue with purchase flow if check fails
+    }
+
     final cosmosService = CosmosRestService();
     final users = await cosmosService.find('users', {'uid': user.uid});
     final userDoc = users.isNotEmpty ? users.first : null;
@@ -767,6 +983,7 @@ class _ExclusiveDropsState extends State<ExclusiveDrops> {
       // Add purchase to User_Purchases container
       final userPurchasesService = UserPurchasesService();
       print('[ExclusiveDrops] Adding purchase to User_Purchases: $songName by $artistName');
+      print('[ExclusiveDrops] Song ID being stored: $songId');
       await userPurchasesService.addPurchase(
         songId: songId, // Use the actual song ID
         songTitle: songName,
@@ -780,6 +997,21 @@ class _ExclusiveDropsState extends State<ExclusiveDrops> {
       // Refresh coin display and featured drops
       _loadUserCoins();
       _refreshUserPurchases();
+      
+      // Refresh trending drops to update purchase status
+      _refreshTrendingDrops();
+      
+      // Show success message
+      if (originalContext.mounted) {
+        ScaffoldMessenger.of(originalContext).showSnackBar(
+          const SnackBar(
+            content: Text('Purchase successful! You can now stream this song.'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+      
+
 
       // Close loading indicator
       if (dialogContext != null && Navigator.canPop(dialogContext!)) {
@@ -806,10 +1038,24 @@ class _ExclusiveDropsState extends State<ExclusiveDrops> {
       }
 
       if (originalContext.mounted) {
+        String errorMessage = 'Error during purchase';
+        Color backgroundColor = Colors.red;
+        
+        // Handle specific error cases
+        if (e.toString().contains('already purchased')) {
+          errorMessage = 'You have already purchased this song!';
+          backgroundColor = Colors.orange;
+        } else if (e.toString().contains('Conflict')) {
+          errorMessage = 'You have already purchased this song!';
+          backgroundColor = Colors.orange;
+        } else {
+          errorMessage = 'Error: $e';
+        }
+        
         ScaffoldMessenger.of(originalContext).showSnackBar(
           SnackBar(
-            content: Text('Error: $e'),
-            backgroundColor: Colors.red,
+            content: Text(errorMessage),
+            backgroundColor: backgroundColor,
           ),
         );
       }
@@ -1547,7 +1793,8 @@ class NewTrendingCard extends StatefulWidget {
   final String artistName;
   final String musicFileUrl;
   final VoidCallback onBuy;
-
+  final String dropId;
+  final Function(String)? onPreviewMessage;
   const NewTrendingCard({
     Key? key,
     required this.imagePath,
@@ -1555,6 +1802,8 @@ class NewTrendingCard extends StatefulWidget {
     required this.artistName,
     required this.musicFileUrl,
     required this.onBuy,
+    required this.dropId,
+    this.onPreviewMessage,
   }) : super(key: key);
 
   @override
@@ -1565,51 +1814,108 @@ class _NewTrendingCardState extends State<NewTrendingCard> {
   bool _showCountdown = false;
   int _countdown = 10;
   Timer? _timer;
-  AudioPlayer _audioPlayer = AudioPlayer();
+  bool _isPurchased = false;
+  bool _isCheckingPurchase = true;
 
-  void _startPreview() async {
+    void _startPreview() async {
+    // Check if another preview is already playing
+    if (PreviewManager.hasActivePreview() && !PreviewManager.isPreviewing(widget.dropId)) {
+      // Show message that another preview is in progress
+      widget.onPreviewMessage?.call('Please wait for the current preview to complete');
+      return;
+    }
+
     setState(() {
       _showCountdown = true;
       _countdown = 10;
     });
 
-    try {
-      // Play the song from the musicFileUrl using UrlSource
-      await _audioPlayer.play(UrlSource(widget.musicFileUrl));
+    // Play preview through MusicPlayerProvider
+    final musicPlayerProvider = Provider.of<MusicPlayerProvider>(context, listen: false);
+    
+    // Set preview mode to prevent auto-play
+    musicPlayerProvider.isPreviewMode = true;
+    
+    musicPlayerProvider.playSong(
+      widget.songName,
+      widget.artistName,
+      widget.imagePath,
+      widget.musicFileUrl,
+      isExclusiveDropPreview: true,
+      songId: widget.dropId,
+    );
 
-      // Stop the song after 10 seconds
-      Future.delayed(const Duration(seconds: 10), () {
-        _audioPlayer.stop();
-        setState(() {
-          _showCountdown = false;
-        });
-      });
+    // Start preview using PreviewManager (for tracking and preventing multiple previews)
+    await PreviewManager.startPreview(
+      widget.dropId,
+      widget.musicFileUrl,
+      (completedDropId) {
+        // This callback is called when preview completes
+        if (mounted && completedDropId == widget.dropId) {
+          setState(() {
+            _showCountdown = false;
+          });
+          // Stop the preview immediately
+          musicPlayerProvider.stopPreview();
+        }
+      },
+    );
 
-      _timer?.cancel();
-      _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+    // Start countdown timer
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (mounted) {
         setState(() {
           if (_countdown > 0) {
             _countdown--;
           } else {
             _showCountdown = false;
             timer.cancel();
+            // Also stop the preview when countdown reaches zero
+            musicPlayerProvider.stopPreview();
           }
         });
-      });
-    } catch (e) {
-      print('Error playing preview: $e');
-      setState(() {
-        _showCountdown = false;
-      });
-    }
+      }
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _checkPurchaseStatus();
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    _audioPlayer.dispose();
     super.dispose();
   }
+
+  Future<void> _checkPurchaseStatus() async {
+    try {
+      print('[NewTrendingCard] Checking purchase status for dropId: ${widget.dropId}');
+      final userPurchasesService = UserPurchasesService();
+      final hasPurchased = await userPurchasesService.hasUserPurchasedSong(widget.dropId);
+      print('[NewTrendingCard] Purchase status for dropId ${widget.dropId}: $hasPurchased');
+      
+      if (mounted) {
+        setState(() {
+          _isPurchased = hasPurchased;
+          _isCheckingPurchase = false;
+        });
+        print('[NewTrendingCard] State updated - isPurchased: $_isPurchased, isCheckingPurchase: $_isCheckingPurchase');
+      }
+    } catch (e) {
+      print('[NewTrendingCard] Error checking purchase status for dropId ${widget.dropId}: $e');
+      if (mounted) {
+        setState(() {
+          _isCheckingPurchase = false;
+        });
+      }
+    }
+  }
+
+
 
   @override
   Widget build(BuildContext context) {
@@ -1746,51 +2052,100 @@ class _NewTrendingCardState extends State<NewTrendingCard> {
                       )
                           : Row(
                         key: const ValueKey('buttons'),
-                        children: [
-                          // Preview button
-                          Expanded(
-                            child: SizedBox(
-                              height: 18,
-                              child: ElevatedButton(
-                                onPressed: _startPreview,
-                                style: ElevatedButton.styleFrom(
-                                  padding: EdgeInsets.zero,
-                                  backgroundColor: const Color(0xFFEC8136),
-                                  foregroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(3),
+                        children: _isCheckingPurchase
+                            ? [
+                                // Loading state - show spinner in center
+                                const Expanded(
+                                  child: Center(
+                                    child: SizedBox(
+                                      width: 12,
+                                      height: 12,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 1,
+                                        color: Colors.white,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                                child: const Text(
-                                  'Preview',
-                                  style: TextStyle(fontSize: 8),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 2),
-                          // Stream button
-                          Expanded(
-                            child: SizedBox(
-                              height: 18,
-                              child: ElevatedButton(
-                                onPressed: widget.onBuy,
-                                style: ElevatedButton.styleFrom(
-                                  padding: EdgeInsets.zero,
-                                  backgroundColor: const Color(0xFFEC8136),
-                                  foregroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(3),
-                                  ),
-                                ),
-                                child: const Text(
-                                  'Stream',
-                                  style: TextStyle(fontSize: 8, fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
+                              ]
+                            : _isPurchased
+                                ? [
+                                    // Purchased state - show only Play button full width
+                                    Expanded(
+                                      child: SizedBox(
+                                        height: 18,
+                                        child: ElevatedButton(
+                                          onPressed: () {
+                                            // Play the purchased song
+                                            final musicPlayerProvider = Provider.of<MusicPlayerProvider>(context, listen: false);
+                                            musicPlayerProvider.playSong(
+                                              widget.songName,
+                                              widget.artistName,
+                                              widget.imagePath,
+                                              widget.musicFileUrl,
+                                            );
+                                          },
+                                          style: ElevatedButton.styleFrom(
+                                            padding: EdgeInsets.zero,
+                                            backgroundColor: Colors.green,
+                                            foregroundColor: Colors.white,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius: BorderRadius.circular(3),
+                                            ),
+                                          ),
+                                          child: const Text(
+                                            'Play',
+                                            style: TextStyle(fontSize: 8, fontWeight: FontWeight.bold),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ]
+                                : [
+                                    // Not purchased state - show Preview and Stream buttons
+                                    Expanded(
+                                      child: SizedBox(
+                                        height: 18,
+                                        child: ElevatedButton(
+                                          onPressed: _startPreview,
+                                          style: ElevatedButton.styleFrom(
+                                            padding: EdgeInsets.zero,
+                                            backgroundColor: const Color(0xFFEC8136),
+                                            foregroundColor: Colors.white,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius: BorderRadius.circular(3),
+                                            ),
+                                          ),
+                                          child: const Text(
+                                            'Preview',
+                                            style: TextStyle(fontSize: 8),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 2),
+                                    Expanded(
+                                      child: SizedBox(
+                                        height: 18,
+                                        child: ElevatedButton(
+                                          onPressed: widget.onBuy,
+                                          style: ElevatedButton.styleFrom(
+                                            padding: EdgeInsets.zero,
+                                            backgroundColor: const Color(0xFFEC8136),
+                                            foregroundColor: Colors.white,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius: BorderRadius.circular(3),
+                                            ),
+                                          ),
+                                          child: const Text(
+                                            'Stream',
+                                            style: TextStyle(fontSize: 8, fontWeight: FontWeight.bold),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+
+                                  ],
                       ),
                     ),
                   ),

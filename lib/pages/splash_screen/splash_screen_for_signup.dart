@@ -129,16 +129,6 @@ class _SplashScreenForSignupState extends State<SplashScreenForSignup> with Sing
                         ),
                       ),
                       const SizedBox(height: 30),
-                      // Replace text with an image
-                      Text(
-                        'tuneix',
-                        style: TextStyle(
-                          fontSize: 32,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                          letterSpacing: 2.0,
-                        ),
-                      ),
                     ],
                   ),
                 ),

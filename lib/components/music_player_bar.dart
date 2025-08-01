@@ -17,6 +17,8 @@ class MusicPlayerBar extends StatefulWidget {
   final AudioPlayer audioPlayer;
   final String? songId;
   final String username;
+  final bool isExclusiveDropPreview;
+  final VoidCallback? onBuyBundle;
 
   const MusicPlayerBar({
     super.key,
@@ -28,6 +30,8 @@ class MusicPlayerBar extends StatefulWidget {
     required this.audioPlayer,
     required this.songId,
     required this.username,
+    this.isExclusiveDropPreview = false,
+    this.onBuyBundle,
   });
 
   @override
@@ -252,6 +256,8 @@ class _MusicPlayerBarState extends State<MusicPlayerBar>
               musicFileUrl: widget.musicFileUrl,
               audioPlayer: widget.audioPlayer,
               songId: widget.songId,
+              isExclusiveDropPreview: widget.isExclusiveDropPreview,
+              onBuyBundle: widget.onBuyBundle,
             ),
           ),
         );

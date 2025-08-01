@@ -13,6 +13,8 @@ class FullMusicPlayer extends StatefulWidget {
   final String musicFileUrl;
   final AudioPlayer audioPlayer;
   final String? songId;
+  final bool isExclusiveDropPreview;
+  final VoidCallback? onBuyBundle;
 
   const FullMusicPlayer({
     super.key,
@@ -24,6 +26,8 @@ class FullMusicPlayer extends StatefulWidget {
     this.lyrics =
         "[00:06.32]Yeah Aah\n[00:09.98]Italy Di Made Fat Cigars\n[00:12.01]Pull Up Like A Sheikh\n[00:13.41]Chauffeured Cars Tailored Suits\n[00:15.56]Lakhan De Pair\n[00:17.34]I'm Motherfuc*Ing Millionaire\n[00:19.68]Foreign Di Beats Mote Dinars\n[00:21.98]I Got Dirty Money Super Powers\n[00:24.42]Munda Aa Rare Karda Ni Care\n[00:27.38]I'm Motherfuc*Ing Millionaire\n[00:29.68]Italy Di Made Fat Cigars\n[00:32.00]Pull Up Like A Sheikh\n[00:33.38]Chauffeured Cars Tailored Suits\n[00:35.84]Lakhan De Pair\n[00:37.54]I'm Motherfuc*Ing Millionaire\n[00:39.84]Munda Top Da Brand Agg Lagi Hui Stocks Nu\n[00:44.72]Redbull Naal Glasi Khamb Lage Mere Thoughts Nu\n[00:49.32]10 Saal Ho Gaye Aaj Vi\n[00:51.29]Ohna De Zehan Ch Mein Rent Free\n[00:54.50]Pole Dance Roz Main Karaunda\n[00:55.99]Billo Unglan Te Oss Nu\n[00:59.28]Oh Chaunde Reply Munda Dinda Naiyo Shit Koi\n[01:02.12]Mere Naal Mukable Ch Hunda Naiyo Fit Koi\n[01:04.44]Oh Ajj Vi Ne Labela De Rehnde Jutte Chattde\n[01:07.06]Tan Vi Mere Zikr Bina Na Geet Hit Koi\n[01:10.89]Fan Base Mera Jivein Cult Koi\n[01:13.05]Ghodiyan Banaunde Bole Gaalt Koi\n[01:15.73]Bina Gallon Nahiyon Og Og Hundi\n[01:18.32]Neetan Naal Geetan Da Result Ohi\n[01:21.02]Only Boss Move Oche Udaars\n[01:23.32]Apni Spaceship Trip To Mars\n[01:25.58]Banda Top Brand Mehange Ne Share\n[01:28.36]Flying Kisses On From Everywhere\n[01:31.08]Italy Di Made Fat Cigars\n[01:33.36]Pull Up Like A Sheikh\n[01:34.38]Chauffeured Cars Tailored Suits\n[01:37.18]Lakhan De Pair\n[01:38.70]I'm Motherfuc*Ing Millionaire\n[01:41.20]Foreign Di Beats Mote Dinars\n[01:43.36]I Got Dirty Money Super Powers\n[01:46.02]Munda Aa Rare Karda Ni Care\n[01:48.54]I'm Motherfuc*Ing Millionaire\n[01:52.01]Life Saadi Rich Rich Notaan De Racks Man\n[01:54.84]Oh Kehndi Money Evil Check Your Facts Man\n[01:57.02]O Marde Ne Rende Chaala Jede Networth Te\n[01:59.40]Ona Annualy Methon Leke Jaande Tax Man\n[02:02.13]Alpha Te Sigma Da Munda Bollo Mail Ni\n[02:04.69]On A New Level Ik Mint Di Vi Vehl Ni\n[02:06.98]Outta Nowhere Je Jeet Koi Sit Da\n[02:09.38]Me Badeya Di Hype Nu Ha Karda Derail Ni\n[02:12.14]Only Thick Chick On Radar\n[02:14.43]Fly Kara Private Socha Toh Paar\n[02:16.69]Kon Jane Where Kinne Affair\n[02:20.01]I'm Motherfuc*Ing Millionaire\n[02:22.21]Italy Di Made Fat Cigars\n[02:24.59]Pull Up Like A Sheikh\n[02:25.66]Chauffeured Cars Tailored Suits\n[02:28.52]Lakhan De Pair\n[02:29.76]I'm Motherfuc*Ing Millionaire\n[02:32.22]Foreign Di Beats Mote Dinars\n[02:34.78]I Got Dirty Money Super Powers\n[02:37.13]Munda Aa Rare Karda Ni Care\n[02:39.76]I'm Motherfuc*Ing Millionaire\n[02:42.29]Italy Di Made Fat Cigars\n[02:44.47]Pull Up Like A Sheikh\n[02:45.77]Chauffeured Cars Tailored Suits\n[02:48.51]Lakhan De Pair\n[02:49.91]I'm Motherfuc*Ing Millionaire\n[02:52.30]Foreign Di Beats Mote Dinars\n[02:54.56]I Got Dirty Money Super Powers\n[02:57.03]Munda Aa Rare Karda Ni Care\n[02:59.97]I'm Motherfuc*Ing Millionaire",
     required this.songId,
+    this.isExclusiveDropPreview = false,
+    this.onBuyBundle,
   });
 
   @override
@@ -756,6 +760,34 @@ class _FullMusicPlayerState extends State<FullMusicPlayer>
   ),
                                     ],
                                   ),
+
+                                  // Buy Bundle To Stream button for exclusive drop previews
+                                  if (widget.onBuyBundle != null)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                                      child: SizedBox(
+                                        width: double.infinity,
+                                        child: ElevatedButton(
+                                          onPressed: widget.onBuyBundle,
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: const Color(0xFFEC8136),
+                                            foregroundColor: Colors.white,
+                                            padding: const EdgeInsets.symmetric(vertical: 16),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius: BorderRadius.circular(12),
+                                            ),
+                                            elevation: 4,
+                                          ),
+                                          child: const Text(
+                                            'Buy Bundle To Stream',
+                                            style: TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
 
                                   // Lyrics preview container
                                   _buildLyricsWidget(),

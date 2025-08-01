@@ -323,22 +323,17 @@ class _TabsScreenState extends State<TabsScreen> {
             toolbarHeight: 70,
             backgroundColor: Colors.transparent,
             elevation: 0,
-            leading: Padding(
-              padding: const EdgeInsets.only(top: 8, bottom: 8, left: 8),
-              child: Row(
-                children: [
-                  Image.asset(
-                    'lib/assets/logo_without bg.png',
-                    fit: BoxFit.fitHeight,
-                  ),
-                  Image.asset(
-                    'lib/assets/websonix.png',
-                    fit: BoxFit.contain,
-                    height: 14,
-                  ),
-                ],
+                          leading: Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 8, left: 8),
+                child: Row(
+                  children: [
+                    Image.asset(
+                      'lib/assets/logo_without bg.png',
+                      fit: BoxFit.fitHeight,
+                    ),
+                  ],
+                ),
               ),
-            ),
             actions: [
               PremiumButton(),
               SizedBox(width: 10),

@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:websonix/services/cosmos_rest_service.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
+
 class MusicPlayerProvider extends ChangeNotifier {
   final AudioPlayerHandler _audioHandler;
 
@@ -52,6 +53,7 @@ class MusicPlayerProvider extends ChangeNotifier {
   // Add two flags to control playback behavior
   bool _autoPlayEnabled = true; // Auto-play next random song
   bool _repeatMode = false; // Repeat current song
+  bool _isPreviewMode = false; // Track if we're in preview mode
 
   // Add a list to store available songs for auto-play
   List<Map<String, dynamic>> _availableSongs = [];
@@ -60,6 +62,16 @@ class MusicPlayerProvider extends ChangeNotifier {
   bool get repeatMode => _repeatMode;
   bool get hasUserPlayedSong => _hasUserPlayedSong;
   String? get currentSongId => _currentSongId;
+  bool get isPreviewMode => _isPreviewMode;
+  
+  bool get canPlayCurrentSong => currentMusicFileUrl != null && currentMusicFileUrl != "preview_ended";
+  
+  // Track if current song is an exclusive drop preview
+  bool _isExclusiveDropPreview = false;
+  String? _exclusiveDropSongId;
+  
+  bool get isExclusiveDropPreview => _isExclusiveDropPreview;
+  String? get exclusiveDropSongId => _exclusiveDropSongId;
 
   set autoPlayEnabled(bool value) {
     _autoPlayEnabled = value;
@@ -68,6 +80,11 @@ class MusicPlayerProvider extends ChangeNotifier {
 
   set repeatMode(bool value) {
     _repeatMode = value;
+    notifyListeners();
+  }
+
+  set isPreviewMode(bool value) {
+    _isPreviewMode = value;
     notifyListeners();
   }
 
@@ -238,9 +255,16 @@ class MusicPlayerProvider extends ChangeNotifier {
 
       if (state.processingState == ProcessingState.completed) {
         debugPrint(
-            "Song completed! Repeat mode: $_repeatMode, Auto-play: $_autoPlayEnabled");
+            "Song completed! Repeat mode: $_repeatMode, Auto-play: $_autoPlayEnabled, Preview mode: $_isPreviewMode");
         _position = _duration;
         notifyListeners();
+
+        // Don't auto-play or repeat if we're in preview mode
+        if (_isPreviewMode) {
+          debugPrint("Song completed in preview mode - not auto-playing");
+          _isPreviewMode = false; // Reset preview mode
+          return;
+        }
 
         if (_hasUserPlayedSong) {
           if (_repeatMode) {
@@ -271,6 +295,7 @@ Future<void> playSong(
   String? providedLyrics,
   bool autoPlay = true,
   String? songId, // Make this nullable with default null
+  bool isExclusiveDropPreview = false,
 }) async {
   try {
     // Set flag that user has played a song
@@ -287,6 +312,10 @@ Future<void> playSong(
     currentImageUrl = imageUrl;
     currentMusicFileUrl = musicFileUrl;
     _currentSongId = songId; // This can be null now
+    
+    // Set exclusive drop preview flags
+    _isExclusiveDropPreview = isExclusiveDropPreview;
+    _exclusiveDropSongId = isExclusiveDropPreview ? songId : null;
 
     // Set lyrics with the provided value or try to find it in available songs
     if (providedLyrics != null &&
@@ -352,6 +381,12 @@ Future<void> playSong(
 
   Future<void> resumeSong() async {
     try {
+      // Check if there's a valid music file URL to play
+      if (currentMusicFileUrl == null || currentMusicFileUrl == "preview_ended") {
+        debugPrint("Cannot resume song: no valid music file URL available");
+        return;
+      }
+      
       await _audioHandler.player.play();
       notifyListeners();
     } catch (e) {
@@ -368,6 +403,27 @@ Future<void> playSong(
       notifyListeners();
     } catch (e) {
       debugPrint("Error stopping song: $e");
+    }
+  }
+
+  Future<void> stopPreview() async {
+    try {
+      debugPrint("Stopping preview immediately");
+      _isPreviewMode = false; // Reset preview mode first
+      await _audioHandler.player.stop();
+      _position = Duration.zero; // Reset position
+      
+      // Set a special placeholder URL to keep player visible but prevent replay
+      currentMusicFileUrl = "preview_ended";
+      _currentSongId = null;
+      
+      // Clear exclusive drop preview flag but keep the song ID for purchase functionality
+      _isExclusiveDropPreview = false;
+      // Don't clear _exclusiveDropSongId - keep it for purchase functionality
+      
+      notifyListeners();
+    } catch (e) {
+      debugPrint("Error stopping preview: $e");
     }
   }
 
