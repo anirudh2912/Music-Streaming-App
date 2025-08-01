@@ -150,15 +150,6 @@ class _SplashScreenForUserState extends State<SplashScreenForUser>
                         ),
                       ),
                       const SizedBox(height: 30),
-                      Text(
-                        'tuneix',
-                        style: TextStyle(
-                          fontSize: 32,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                          letterSpacing: 2.0,
-                        ),
-                      ),
                     ],
                   ),
                 ),

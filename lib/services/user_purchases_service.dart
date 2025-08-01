@@ -52,6 +52,11 @@ class UserPurchasesService {
       final userId = _getCurrentUserId();
       final docId = '${userId}_$songId';
 
+      // Check if purchase already exists
+      if (await hasUserPurchasedSong(songId)) {
+        throw Exception('You have already purchased this song');
+      }
+
       final Map<String, dynamic> purchaseDoc = {
         'id': docId,
         'userId': userId,
@@ -78,6 +83,29 @@ class UserPurchasesService {
     }
   }
 
+  /// Checks if the current user has already purchased a specific song.
+  Future<bool> hasUserPurchasedSong(String songId) async {
+    try {
+      final userId = _getCurrentUserId();
+      
+      print('[UserPurchasesService] Checking purchase status for songId: $songId, userId: $userId');
+      
+      // Get all purchases for this user and check if the song exists
+      final allPurchases = await getUserPurchases();
+      
+      // Check if this specific song is in the user's purchases
+      final hasPurchased = allPurchases.any((purchase) => purchase['songId'] == songId);
+      
+      print('[UserPurchasesService] Purchase status for songId $songId: $hasPurchased');
+      print('[UserPurchasesService] Total purchases for user: ${allPurchases.length}');
+      
+      return hasPurchased;
+    } catch (e) {
+      print('[UserPurchasesService] Error checking purchase status for songId $songId: $e');
+      return false;
+    }
+  }
+
   /// Fetches all purchases for the current user.
   Future<List<Map<String, dynamic>>> getUserPurchases() async {
     try {
@@ -95,6 +123,7 @@ class UserPurchasesService {
 
       return purchases;
     } catch (e) {
+      print('[UserPurchasesService] Error fetching user purchases: $e');
       rethrow;
     }
   }

@@ -5,6 +5,10 @@ import '../pages/artist_details.dart';
 import 'package:provider/provider.dart';
 import '../providers/music_player_provider.dart';
 import '../components/music_player_bar.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
+import 'package:websonix/services/user_purchases_service.dart';
+import 'package:websonix/pages/exclusive_drops/unlock_exclusive_drops_screen.dart';
 
 class TabbedHomepage extends StatefulWidget {
   const TabbedHomepage({super.key});
@@ -60,6 +64,10 @@ class _TabbedHomepageState extends State<TabbedHomepage> {
                         audioPlayer: musicPlayer.audioPlayer,
                         songId: musicPlayer.currentSongId,
                         username: musicPlayer.currentUsername!,
+                        isExclusiveDropPreview: musicPlayer.isExclusiveDropPreview,
+                        onBuyBundle: musicPlayer.exclusiveDropSongId != null
+                            ? () => _handleExclusiveDropPurchase(context)
+                            : null,
                       ),
                     );
                   }
@@ -103,6 +111,8 @@ class _TabbedHomepageState extends State<TabbedHomepage> {
     );
   }
 
+
+
   // Get content for the selected tab
   Widget _getTabContent() {
     if (_selectedTabIndex == 0) {
@@ -115,5 +125,193 @@ class _TabbedHomepageState extends State<TabbedHomepage> {
       return ExclusiveDrops();
     }
     return Homepage();
+  }
+
+  // Handle exclusive drop purchase from music player
+  void _handleExclusiveDropPurchase(BuildContext context) async {
+    final musicPlayer = Provider.of<MusicPlayerProvider>(context, listen: false);
+    
+    if (musicPlayer.exclusiveDropSongId == null) {
+      return;
+    }
+
+    final songName = musicPlayer.currentSongName!;
+    final artistName = musicPlayer.currentUsername!;
+    final imageUrl = musicPlayer.currentImageUrl!;
+    final musicFileUrl = musicPlayer.currentMusicFileUrl!;
+    final songId = musicPlayer.exclusiveDropSongId!;
+
+    print('[TabbedHomepage] _handleExclusiveDropPurchase called with songId: $songId');
+    
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    final cosmosService = CosmosRestService();
+    final users = await cosmosService.find('users', {'uid': user.uid});
+    final userDoc = users.isNotEmpty ? users.first : null;
+    int exclusiveCoins = userDoc?['exclusive_coins'] ?? 0;
+
+    if (exclusiveCoins <= 0) {
+      // Show dialog to buy more coins
+      _showBuyMoreCoinsDialog(context);
+      return;
+    }
+
+    showDialog(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('Confirm Purchase'),
+          content: const Text('Use one exclusive coin to buy 1 stream?'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+              },
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                _processPurchase(context, songName, artistName, imageUrl, musicFileUrl, songId);
+              },
+              child: const Text('Yes'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _showBuyMoreCoinsDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          title: const Text('Insufficient Coins'),
+          content: const Text('You don\'t have enough exclusive coins. Would you like to buy more?'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+              },
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                // Navigate to UnlockExclusiveDropsScreen to buy coins
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => UnlockExclusiveDropsScreen(),
+                  ),
+                );
+              },
+              child: const Text('Buy Coins'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _processPurchase(BuildContext context, String songName,
+      String artistName, String imageUrl, String musicFileUrl, String songId) async {
+    BuildContext? dialogContext;
+
+    // Show loading indicator
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext ctx) {
+        dialogContext = ctx;
+        return const Center(child: CircularProgressIndicator());
+      },
+    );
+
+    try {
+      // Add delay to ensure dialog is shown before proceeding
+      await Future.delayed(const Duration(milliseconds: 100));
+
+      // Deduct coin
+      await _deductCoin();
+
+      // Add purchase to User_Purchases container
+      final userPurchasesService = UserPurchasesService();
+      print('[TabbedHomepage] Adding purchase to User_Purchases: $songName by $artistName');
+      await userPurchasesService.addPurchase(
+        songId: songId,
+        songTitle: songName,
+        artistName: artistName,
+        coverImageUrl: imageUrl,
+        musicFileUrl: musicFileUrl,
+        cost: 1, // 1 exclusive coin
+      );
+      print('[TabbedHomepage] Purchase added successfully');
+
+      // Close loading indicator
+      if (dialogContext != null && Navigator.canPop(dialogContext!)) {
+        Navigator.of(dialogContext!).pop();
+      }
+
+      // Update the music player provider to play the full song
+      if (context.mounted) {
+        print('Attempting to play full song with musicFileUrl: $musicFileUrl');
+
+        Provider.of<MusicPlayerProvider>(context, listen: false)
+            .playSong(
+          songName,
+          artistName,
+          imageUrl,
+          musicFileUrl,
+          isExclusiveDropPreview: false, // Now playing full song, not preview
+        );
+      }
+
+      // Show success message
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Purchase successful! Now playing full song.'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      print("Error during purchase: $e");
+      // Close loading indicator even if there's an error
+      if (dialogContext != null && Navigator.canPop(dialogContext!)) {
+        Navigator.of(dialogContext!).pop();
+      }
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: Colors.red,
+            content: Text('Error: $e'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _deductCoin() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    final cosmosService = CosmosRestService();
+    final users = await cosmosService.find('users', {'uid': user.uid});
+    final userDoc = users.isNotEmpty ? users.first : null;
+    
+    if (userDoc != null) {
+      int currentCoins = userDoc['exclusive_coins'] ?? 0;
+      if (currentCoins > 0) {
+        await cosmosService.updateOne('users', userDoc['id'], {
+          'exclusive_coins': currentCoins - 1,
+        });
+        print('[TabbedHomepage] Coin deducted successfully. New balance: ${currentCoins - 1}');
+      }
+    }
   }
 }
