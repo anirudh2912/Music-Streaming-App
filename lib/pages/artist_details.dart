@@ -347,8 +347,7 @@ class _ArtistDetailsState extends State<ArtistDetails> {
                   ),
                 ),
               ),
-              if (selectedIndex == 0 &&
-                  musicPlayer.currentSongName != null &&
+              if (musicPlayer.currentSongName != null &&
                   musicPlayer.currentUsername != null &&
                   musicPlayer.currentImageUrl != null &&
                   musicPlayer.currentMusicFileUrl != null)

@@ -126,18 +126,16 @@ class CouponUtil {
     if (!confirm) return;
 
     try {
-      // Get user's current coins
+      // Get user's current exclusive coins
       final cosmos = CosmosRestService();
-      final userDoc = await cosmos.queryCosmos(
-        url: '/coins/${Uri.encodeComponent(user.email!)}',
-        method: 'GET',
-      );
+      final users = await cosmos.find('users', {'uid': user.uid});
+      final userDoc = users.isNotEmpty ? users.first : null;
       if (userDoc == null) {
         ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('User account not found')));
         return;
       }
-      int currentCoins = userDoc['coins'] ?? 0;
+      int currentCoins = userDoc['exclusive_coins'] ?? 0;
 
       // Check if user has enough coins
       if (currentCoins < product.bitcoinCost) {
@@ -147,11 +145,9 @@ class CouponUtil {
       }
 
       // Deduct coins and update database
-      await cosmos.queryCosmos(
-        url: '/coins/${Uri.encodeComponent(user.email!)}',
-        method: 'PUT',
-        body: {'coins': currentCoins - product.bitcoinCost},
-      );
+      await cosmos.updateOne('users', user.uid, {
+        'exclusive_coins': currentCoins - product.bitcoinCost,
+      });
 
       // Store coupon details in the user's coupons
       await cosmos.queryCosmos(
@@ -340,10 +336,10 @@ class ProductCard extends StatelessWidget {
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Image.asset('lib/assets/coin_logo_white bg 1.png',
-                            width: 20, height: 20),
-                        const SizedBox(width: 4),
+                                             children: [
+                         Image.asset('lib/assets/coin2.png',
+                             width: 20, height: 20),
+                         const SizedBox(width: 4),
                         Text(
                           product.bitcoinCost.toString(),
                           style: const TextStyle(

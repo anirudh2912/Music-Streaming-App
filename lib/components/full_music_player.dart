@@ -4,6 +4,9 @@ import 'package:provider/provider.dart';
 import 'package:websonix/services/like_song_service.dart';
 import 'package:websonix/providers/liked_songs_provider.dart';
 import '../providers/music_player_provider.dart';
+import '../providers/artist_provider.dart';
+import '../services/cosmos_rest_service.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class FullMusicPlayer extends StatefulWidget {
   final String songName;
@@ -391,6 +394,165 @@ class _FullMusicPlayerState extends State<FullMusicPlayer>
     formattedLyrics = formattedLyrics.replaceAll('\\n', '\n');
 
     return formattedLyrics;
+  }
+
+    // Fetch songs by artist from Cosmos DB
+  Future<List<Map<String, dynamic>>> _fetchSongsByArtist(String artistName) async {
+    try {
+      final cosmos = CosmosRestService();
+      final baseUrl = dotenv.env['COSMOSDB_BASE_URL'];
+      final db = dotenv.env['COSMOSDB_DATABASE'];
+      final collection = dotenv.env['COSMOSDB_NFT_COLLECTION'] ?? 'nfts';
+      final url = 'https://$baseUrl.documents.azure.com:443/dbs/$db/colls/$collection/docs';
+      
+      // Get only the main artist (first artist in the list)
+      final mainArtistName = widget.artistName.split(',').first.trim();
+      print('🔍 Searching for songs by main artist: $mainArtistName');
+      
+      // First, get songs where the main artist is the primary artist
+      final primaryArtistBody = {
+        "query": "SELECT * FROM c WHERE c.username = @artistName",
+        "parameters": [
+          {"name": "@artistName", "value": mainArtistName}
+        ]
+      };
+      
+      final primaryResult = await cosmos.queryCosmos(url: url, method: 'POST', body: primaryArtistBody);
+      final primaryDocs = (primaryResult['Documents'] ?? primaryResult['documents'] ?? []) as List;
+      
+      print('📊 Found ${primaryDocs.length} songs where $mainArtistName is primary artist');
+      
+      // Second, get songs where the main artist appears as a featured artist
+      final featuredArtistBody = {
+        "query": "SELECT * FROM c WHERE CONTAINS(c.username, @artistName)",
+        "parameters": [
+          {"name": "@artistName", "value": mainArtistName}
+        ]
+      };
+      
+      final featuredResult = await cosmos.queryCosmos(url: url, method: 'POST', body: featuredArtistBody);
+      final featuredDocs = (featuredResult['Documents'] ?? featuredResult['documents'] ?? []) as List;
+      
+      print('📊 Found ${featuredDocs.length} songs where $mainArtistName appears as featured artist');
+      
+      // Combine both results
+      final allDocs = [...primaryDocs, ...featuredDocs];
+      
+      List<Map<String, dynamic>> songs = [];
+      
+      // Convert docs to our format
+      for (var doc in allDocs) {
+        final data = doc;
+        final metadata = data['metadata'] as Map<String, dynamic>;
+        final songName = metadata['name'] ?? '';
+        final songId = data['id'] ?? data['_id']?.toString() ?? '';
+        final songArtistName = data['username'] ?? '';
+        
+        print('🎵 Found song: $songName by $songArtistName (ID: $songId)');
+        
+        // Exclude the current song
+        if (songName == widget.songName && songId == widget.songId) {
+          print('❌ Excluding current song: $songName');
+          continue;
+        }
+        
+        // Only include songs where the main artist actually appears (to avoid false positives from CONTAINS)
+        if (!songArtistName.contains(mainArtistName)) {
+          print('❌ Excluding song where $mainArtistName is not in artist list: $songName');
+          continue;
+        }
+        
+        String imageUrl = metadata['image'] ?? '';
+        if (imageUrl.startsWith('ipfs://')) {
+          imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+        }
+        
+        songs.add({
+          'songName': metadata['name'] ?? 'Unknown',
+          'username': data['username'] ?? 'Unknown Artist',
+          'imageUrl': imageUrl,
+          'musicFileUrl': data['musicFileUrl'] ?? '',
+          'lyrics': metadata['lyrics'] ?? 'No lyrics available',
+          'id': data['id'] ?? data['_id']?.toString() ?? '',
+        });
+      }
+      
+      // Remove duplicates based on song ID
+      final uniqueSongs = <String, Map<String, dynamic>>{};
+      for (var song in songs) {
+        uniqueSongs[song['id']] = song;
+      }
+      
+      final finalSongs = uniqueSongs.values.toList();
+      print('🎯 Final unique songs count: ${finalSongs.length}');
+      return finalSongs;
+    } catch (e) {
+      print('Error fetching songs by artist: $e');
+      return [];
+    }
+  }
+
+  // Play a specific song
+  void _playSong(Map<String, dynamic> song) {
+    final musicPlayerProvider = context.read<MusicPlayerProvider>();
+    
+    // Update the music player with the selected song
+    musicPlayerProvider.currentSongName = song['songName'];
+    musicPlayerProvider.currentUsername = song['username'];
+    musicPlayerProvider.currentImageUrl = song['imageUrl'];
+    musicPlayerProvider.currentMusicFileUrl = song['musicFileUrl'];
+    musicPlayerProvider.lyrics = song['lyrics'];
+    
+    // Play the song using the music player provider's method
+    musicPlayerProvider.audioPlayer.setUrl(song['musicFileUrl']);
+    musicPlayerProvider.audioPlayer.play();
+    
+    // Close the full music player
+    Navigator.of(context).pop();
+  }
+
+  // Build song card widget
+  Widget _buildSongCard(Map<String, dynamic> song) {
+    return GestureDetector(
+      onTap: () => _playSong(song),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.network(
+              song['imageUrl'] ?? '',
+              height: 100,
+              width: double.infinity,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) {
+                return Container(
+                  height: 100,
+                  width: double.infinity,
+                  color: Colors.grey[800],
+                  child: const Icon(
+                    Icons.music_note,
+                    size: 40,
+                    color: Colors.white,
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            song['songName'] ?? 'Unknown Song',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -822,15 +984,8 @@ class _FullMusicPlayerState extends State<FullMusicPlayer>
                                         ),
                                         const SizedBox(height: 16),
 
-                                        // Artists Credits
-                                        _buildArtistCredit(
-                                            widget.artistName, 'Main Artist'),
-                                        const SizedBox(height: 12),
-                                        _buildArtistCredit(
-                                            'Fateh Ali Khan', 'Main Artist'),
-                                        const SizedBox(height: 12),
-                                        _buildArtistCredit(
-                                            'Shankar Mahadevan', 'Main Artist'),
+                                        // Artists Credits - Dynamic based on actual song artists
+                                        _buildDynamicArtistCredits(widget.artistName),
 
                                         const SizedBox(height: 30),
 
@@ -856,123 +1011,136 @@ class _FullMusicPlayerState extends State<FullMusicPlayer>
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
-                                              // Artist Image
-                                              ClipRRect(
-                                                borderRadius:
-                                                    const BorderRadius.only(
-                                                  topLeft: Radius.circular(8),
-                                                  topRight: Radius.circular(8),
-                                                ),
-                                                child: Image.network(
-                                                  widget.artistName,
-                                                  height: 180,
-                                                  width: double.infinity,
-                                                  fit: BoxFit.cover,
-                                                ),
-                                              ),
-                                              Padding(
-                                                padding:
-                                                    const EdgeInsets.all(12),
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Row(
-                                                      mainAxisAlignment:
-                                                          MainAxisAlignment
-                                                              .spaceBetween,
-                                                      children: [
-                                                        Column(
-                                                          crossAxisAlignment:
-                                                              CrossAxisAlignment
-                                                                  .start,
-                                                          children: const [
-                                                            Text(
-                                                              'Shankar Mahadevan',
-                                                              style: TextStyle(
-                                                                fontSize: 16,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .bold,
+                                                                                              // Artist Image
+                                               ClipRRect(
+                                                 borderRadius:
+                                                     const BorderRadius.only(
+                                                   topLeft: Radius.circular(8),
+                                                   topRight: Radius.circular(8),
+                                                 ),
+                                                 child: Consumer<ArtistProvider>(
+                                                   builder: (context, artistProvider, _) {
+                                                                                                           // Get the main artist name (first artist if multiple)
+                                                      final mainArtistName = widget.artistName.split(',').first.trim();
+                                                     
+                                                     // Find the artist data
+                                                     final artistData = artistProvider.getArtistByUsername(mainArtistName);
+                                                     final profilePicture = artistData?['profilePicture'] ?? '';
+                                                     
+                                                     if (profilePicture.isNotEmpty) {
+                                                                                                               return Image.network(
+                                                          profilePicture,
+                                                          height: 280,
+                                                          width: double.infinity,
+                                                          fit: BoxFit.cover,
+                                                          errorBuilder: (context, error, stackTrace) {
+                                                            return Container(
+                                                              height: 280,
+                                                              width: double.infinity,
+                                                              color: Colors.grey[800],
+                                                              child: const Icon(
+                                                                Icons.person,
+                                                                size: 120,
+                                                                color: Colors.white,
                                                               ),
-                                                            ),
-                                                            SizedBox(height: 4),
-                                                            Text(
-                                                              '22.3M monthly listeners',
-                                                              style: TextStyle(
-                                                                color:
-                                                                    Colors.grey,
-                                                                fontSize: 14,
-                                                              ),
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ],
-                                                    ),
-                                                    const SizedBox(height: 12),
-                                                    const Text(
-                                                      'Following the popular practice in the bollywood music where individuals with varied musical backgrounds collaborate together, Shakar Ehsaan...',
-                                                      style: TextStyle(
-                                                        color: Colors.grey,
-                                                        fontSize: 14,
-                                                      ),
-                                                    ),
-                                                    TextButton(
-                                                      onPressed: () {},
-                                                      style:
-                                                          TextButton.styleFrom(
-                                                        padding:
-                                                            EdgeInsets.zero,
-                                                        minimumSize:
-                                                            const Size(50, 30),
-                                                        tapTargetSize:
-                                                            MaterialTapTargetSize
-                                                                .shrinkWrap,
-                                                        alignment: Alignment
-                                                            .centerLeft,
-                                                      ),
-                                                      child: const Text(
-                                                        'see more',
-                                                        style: TextStyle(
-                                                          color: Colors.white,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
+                                                            );
+                                                          },
+                                                        );
+                                                      } else {
+                                                        return Container(
+                                                          height: 220,
+                                                          width: double.infinity,
+                                                          color: Colors.grey[800],
+                                                          child: const Icon(
+                                                            Icons.person,
+                                                            size: 100,
+                                                            color: Colors.white,
+                                                          ),
+                                                        );
+                                                     }
+                                                   },
+                                                 ),
+                                               ),
+                                                                                              Padding(
+                                                 padding:
+                                                     const EdgeInsets.all(12),
+                                                 child: Column(
+                                                   crossAxisAlignment:
+                                                       CrossAxisAlignment.start,
+                                                   children: [
+                                                                                                           Text(
+                                                        widget.artistName.split(',').first.trim(),
+                                                       style: const TextStyle(
+                                                         fontSize: 16,
+                                                         fontWeight:
+                                                             FontWeight
+                                                                 .bold,
+                                                       ),
+                                                     ),
+                                                   ],
+                                                 ),
+                                               ),
                                             ],
                                           ),
                                         ),
 
                                         const SizedBox(height: 30),
 
-                                        // Explore Section
-                                        const Text(
-                                          'Explore Arko',
-                                          style: TextStyle(
-                                            fontSize: 18,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
+                                                                                 // Explore Section
+                                         Text(
+                                           'Explore ${widget.artistName.split(',').first.trim()}',
+                                           style: const TextStyle(
+                                             fontSize: 18,
+                                             fontWeight: FontWeight.bold,
+                                           ),
+                                         ),
                                         const SizedBox(height: 16),
 
-                                        // Album Grid
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                                child: _buildAlbumCard(
-                                                    'बावरा हूँ')),
-                                            const SizedBox(width: 12),
-                                            Expanded(
-                                                child: _buildAlbumCard(
-                                                    'Shiv Shankar')),
-                                            const SizedBox(width: 12),
-                                            Expanded(
-                                                child: _buildAlbumCard(
-                                                    'GANESH AARTI')),
-                                          ],
-                                        ),
+                                                                                  // Dynamic Songs Grid
+                                                                                   FutureBuilder<List<Map<String, dynamic>>>(
+                                            future: _fetchSongsByArtist(widget.artistName),
+                                           builder: (context, snapshot) {
+                                            if (snapshot.connectionState == ConnectionState.waiting) {
+                                              return const Center(
+                                                child: CircularProgressIndicator(
+                                                  color: Colors.white,
+                                                ),
+                                              );
+                                            }
+                                            
+                                            if (snapshot.hasError || !snapshot.hasData || snapshot.data!.isEmpty) {
+                                              return const Center(
+                                                child: Text(
+                                                  'No songs found for this artist',
+                                                  style: TextStyle(
+                                                    color: Colors.grey,
+                                                    fontSize: 14,
+                                                  ),
+                                                ),
+                                              );
+                                            }
+                                            
+                                            final songs = snapshot.data!;
+                                            
+                                                                                          return SizedBox(
+                                              height: 140,
+                                              child: ListView.builder(
+                                               scrollDirection: Axis.horizontal,
+                                               itemCount: songs.length,
+                                               itemBuilder: (context, index) {
+                                                 final song = songs[index];
+                                                 return Container(
+                                                   width: 120,
+                                                   margin: EdgeInsets.only(
+                                                     right: index < songs.length - 1 ? 12 : 0,
+                                                   ),
+                                                   child: _buildSongCard(song),
+                                                 );
+                                               },
+                                             ),
+                                           );
+                                         },
+                                       ),
                                       ],
                                     ),
                                   ),
@@ -1014,6 +1182,44 @@ class _FullMusicPlayerState extends State<FullMusicPlayer>
       ),
     );
   }
+}
+
+Widget _buildDynamicArtistCredits(String artistName) {
+  // Split artist names by comma and trim whitespace
+  List<String> artistNames = artistName.split(',').map((name) => name.trim()).toList();
+  
+  // Remove empty strings
+  artistNames = artistNames.where((name) => name.isNotEmpty).toList();
+  
+  // If no artists, show a default message
+  if (artistNames.isEmpty) {
+    return const Text(
+      'No artist information available',
+      style: TextStyle(
+        color: Colors.grey,
+        fontSize: 14,
+      ),
+    );
+  }
+  
+  // Build credits for each artist
+  List<Widget> creditWidgets = [];
+  
+  for (int i = 0; i < artistNames.length; i++) {
+    String role = i == 0 ? 'Main Artist' : 'Featured Artist';
+    
+    creditWidgets.add(_buildArtistCredit(artistNames[i], role));
+    
+    // Add spacing between credits (except after the last one)
+    if (i < artistNames.length - 1) {
+      creditWidgets.add(const SizedBox(height: 12));
+    }
+  }
+  
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: creditWidgets,
+  );
 }
 
 Widget _buildArtistCredit(String name, String role) {
@@ -1066,29 +1272,4 @@ Widget _buildArtistCredit(String name, String role) {
   );
 }
 
-Widget _buildAlbumCard(String title) {
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: Image.network(
-          'lib/assets/arijit.jpg',
-          height: 100,
-          width: double.infinity,
-          fit: BoxFit.cover,
-        ),
-      ),
-      const SizedBox(height: 8),
-      Text(
-        title,
-        style: const TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.bold,
-        ),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-    ],
-  );
-}
+  

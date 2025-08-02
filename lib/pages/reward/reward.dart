@@ -41,111 +41,53 @@ class _RewardPageState extends State<RewardPage> {
           icon: Icon(Icons.arrow_back, color: Colors.white),
         ),
         actions: [
-          Container(
-            width: 110,
-            height: 40,
+                     Container(
+             width: 70,
+             height: 35,
             margin: EdgeInsets.only(right: 10),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(18),
             ),
-            child: Center(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Image.asset(
-                    'lib/assets/coin_logo_white bg 1.png',
-                    width: 20,
-                    height: 20,
-                  ),
-                  SizedBox(width: 4),
-                  FutureBuilder<Map<String, dynamic>?>(
-                    future: (() async {
-                      final cosmos = CosmosRestService();
-                      final result = await cosmos.queryCosmos(
-                        url: '/coins/${Uri.encodeComponent(user!.email!)}',
-                        method: 'GET',
-                      );
-                      if (result is Map<String, dynamic>?) {
-                        return result;
-                      } else if (result is Map<String, dynamic>) {
-                        return result;
-                      } else if (result is List && result.isNotEmpty) {
-                        return Map<String, dynamic>.from(result.first);
-                      }
-                      return null;
-                    })(),
-                    builder: (context, snapshot) {
-                      if (!snapshot.hasData || snapshot.data == null) {
-                        return Text("0",
-                            style: TextStyle(
-                                fontWeight: FontWeight.w600, fontSize: 15));
-                      }
-                      int coins = 0;
-                      if (snapshot.data is Map<String, dynamic> &&
-                          snapshot.data!.containsKey('coins')) {
-                        coins = snapshot.data!['coins'] ?? 0;
-                      }
-                      return Text(
-                        "$coins",
-                        style: TextStyle(
-                            fontWeight: FontWeight.w600, fontSize: 15),
-                      );
-                    },
-                  ),
-                  SizedBox(width: 4),
-                  // Image.asset(
-                  //   'lib/assets/coin_logo_white bg 1.png',
-                  //   width: 20,
-                  //   height: 20,
-                  // ),
-                  // Icon(
-                  //   Icons.monetization_on,
-                  //   color: Colors.deepOrange,
-                  //   size: 20,
-                  // ),
-                  Image.asset(
-                    'lib/assets/coin2.png',
-                    height: 20,
-                  ),
-                  SizedBox(width: 4),
-                  // Fetching the user's document to get the uid
-                  FutureBuilder<Map<String, dynamic>?>(
-                    future: (() async {
-                      final cosmos = CosmosRestService();
-                      final result = await cosmos.queryCosmos(
-                        url: '/users?uid=${user!.uid}',
-                        method: 'GET',
-                      );
-                      if (result is List && result.isNotEmpty) {
-                        return Map<String, dynamic>.from(result.first);
-                      } else if (result is Map<String, dynamic>) {
-                        return result;
-                      }
-                      return null;
-                    })(),
-                    builder: (context, userSnapshot) {
-                      if (!userSnapshot.hasData || userSnapshot.data == null) {
-                        return Text("0",
-                            style: TextStyle(
-                                fontWeight: FontWeight.w600, fontSize: 15));
-                      }
-                      final userData = userSnapshot.data;
-                      int exclusiveCoins = 0;
-                      if (userData is Map<String, dynamic> &&
-                          userData.containsKey('exclusive_coins')) {
-                        exclusiveCoins = userData['exclusive_coins'] ?? 0;
-                      }
-                      return Text(
-                        "$exclusiveCoins",
-                        style: TextStyle(
-                            fontWeight: FontWeight.w600, fontSize: 15),
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
+                                                   child: Padding(
+                padding: EdgeInsets.only(left: 12, right: 4),
+               child: Row(
+                 mainAxisAlignment: MainAxisAlignment.start,
+                 children: [
+                   Image.asset(
+                     'lib/assets/coin2.png',
+                     width: 16,
+                     height: 16,
+                   ),
+                   SizedBox(width: 3),
+                   FutureBuilder<Map<String, dynamic>?>(
+                     future: (() async {
+                       final cosmos = CosmosRestService();
+                       final users = await cosmos.find('users', {'uid': user!.uid});
+                       final userDoc = users.isNotEmpty ? users.first : null;
+                       return userDoc;
+                     })(),
+                     builder: (context, snapshot) {
+                       if (!snapshot.hasData || snapshot.data == null) {
+                         return Text("0",
+                             style: TextStyle(
+                                 fontWeight: FontWeight.w600, fontSize: 13));
+                       }
+                       int exclusiveCoins = 0;
+                       if (snapshot.data is Map<String, dynamic> &&
+                           snapshot.data!.containsKey('exclusive_coins')) {
+                         exclusiveCoins = snapshot.data!['exclusive_coins'] ?? 0;
+                       }
+                       return Text(
+                         "$exclusiveCoins",
+                         style: TextStyle(
+                             fontWeight: FontWeight.w600, fontSize: 13),
+                       );
+                     },
+                   ),
+                 ],
+               ),
+             ),
           ),
         ],
       ),
