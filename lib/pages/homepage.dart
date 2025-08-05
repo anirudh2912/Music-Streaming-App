@@ -86,21 +86,28 @@ class _HomepageState extends State<Homepage> {
                               color: Color(0xFF000000),
                               borderRadius: BorderRadius.circular(8),
                             ),
+                            padding: EdgeInsets.only(left: 8.0),
                             child: Row(
                               children: [
                                 SizedBox(
-                                  width: 60,
-                                  height: 60,
-                                  child: Image.asset(
-                                    "lib/assets/music.png",
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (context, error, stackTrace) {
-                                      return Icon(
-                                        Icons.music_note,
-                                        color: Colors.white,
-                                        size: 30,
-                                      );
-                                    },
+                                  width: 45,
+                                  height: 45,
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Image.asset(
+                                      "lib/assets/likedsongs.png",
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (context, error, stackTrace) {
+                                        return Container(
+                                          color: Colors.grey[800],
+                                          child: Icon(
+                                            Icons.music_note,
+                                            color: Colors.white,
+                                            size: 25,
+                                          ),
+                                        );
+                                      },
+                                    ),
                                   ),
                                 ),
                                 Expanded(
@@ -439,57 +446,102 @@ class _HomepageState extends State<Homepage> {
                     },
                   ),
 
-                  // Bottom banner
-                  Stack(
-                    children: [
-                      Container(
-                        width: double.infinity,
-                        height: MediaQuery.of(context).size.width,
-                        color: Colors.teal,
-                        child: Image.asset(
-                          'lib/assets/random_image.png',
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                      Positioned(
-                        top: 20,
-                        left: 20,
-                        right: 20,
-                        child: ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: Image.asset(
-                              'lib/assets/taylor.png',
-                              width: 70,
-                              height: 70,
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                          title: Text(
-                            'Bollywood Sundowner',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.black,
-                            ),
-                          ),
-                          subtitle: Text(
-                            'Playlist WebSonix',
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: Colors.black87,
-                            ),
-                          ),
-                          trailing: Icon(
-                            Icons.add_circle_outline,
-                            color: Colors.black,
-                            size: 32,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                                     // Bottom banner
+                   Consumer<ArtistProvider>(
+                     builder: (context, artistProvider, child) {
+                       final artists = artistProvider.allArtists
+                           .where((artist) {
+                             final username = artist['username'] ?? '';
+                             final artistName = artist['artistName'] ?? artist['stageName'] ?? '';
+                             return username.isNotEmpty && 
+                                    !username.toLowerCase().contains('varun') &&
+                                    !username.toLowerCase().contains('padha') &&
+                                    !artistName.toLowerCase().contains('varun') &&
+                                    !artistName.toLowerCase().contains('padha');
+                           })
+                           .take(3) // Show first 3 artists
+                           .toList();
+
+                       return Container(
+                         width: double.infinity,
+                         height: MediaQuery.of(context).size.width,
+                         color: Colors.teal,
+                         child: Stack(
+                           children: [
+                             Image.asset(
+                               'lib/assets/homesinger.png',
+                               fit: BoxFit.cover,
+                             ),
+                                                           // Artist names overlay
+                              Positioned(
+                                top: 20,
+                                left: 20,
+                                right: 20,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Featured Artists',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.bold,
+                                        shadows: [
+                                          Shadow(
+                                            offset: Offset(1, 1),
+                                            blurRadius: 3,
+                                            color: Colors.black.withOpacity(0.7),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    SizedBox(height: 8),
+                                    if (artists.isNotEmpty)
+                                      ...artists.map((artist) {
+                                        final username = artist['username'] ?? 'Unknown Artist';
+                                        return Padding(
+                                          padding: EdgeInsets.only(bottom: 4),
+                                          child: Text(
+                                            '• $username',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w500,
+                                              shadows: [
+                                                Shadow(
+                                                  offset: Offset(1, 1),
+                                                  blurRadius: 2,
+                                                  color: Colors.black.withOpacity(0.7),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        );
+                                      }).toList(),
+                                    if (artists.isEmpty)
+                                      Text(
+                                        'Loading artists...',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w500,
+                                          shadows: [
+                                            Shadow(
+                                              offset: Offset(1, 1),
+                                              blurRadius: 2,
+                                              color: Colors.black.withOpacity(0.7),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                           ],
+                         ),
+                       );
+                     },
+                   ),
                 ],
               ),
             ),
