@@ -172,9 +172,9 @@ class _BuzzBattle1State extends State<BuzzBattle1> {
           await _call.join();
           debugPrint('[BuzzBattle1] Rejoined call');
 
-          // Republish video for the current user using the correct API
-          await _call.camera.setEnabled(true);
-          await _call.microphone.setEnabled(true);
+          // Enable camera and microphone using the correct API for this version
+          await _call.setCameraEnabled(true);
+          await _call.setMicrophoneEnabled(true);
           
           debugPrint('[BuzzBattle1] Camera and microphone enabled');
           await Future.delayed(const Duration(milliseconds: 500));
