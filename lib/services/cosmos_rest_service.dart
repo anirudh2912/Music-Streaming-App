@@ -1,9 +1,11 @@
 import 'dart:io';
 import 'dart:convert';
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'package:crypto/crypto.dart';
 import 'package:hex/hex.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:http/http.dart' as http;
 
 class CosmosRestService {
   final String masterKey;
@@ -55,6 +57,71 @@ class CosmosRestService {
     
     // Fallback - using the database name from the screenshot
     return 'musicAppDB';
+  }
+
+  // Battle mode related methods
+  Future<Map<String, dynamic>?> getBattleState(String roomId) async {
+    try {
+      final response = await queryCosmos(
+        url: '${baseUrl}dbs/musicAppDB/colls/live_rooms/docs/${Uri.encodeComponent(roomId)}',
+        method: 'GET',
+      );
+      
+      if (response is Map<String, dynamic>) {
+        return {
+          'isBattleActive': response['isBattleActive'] ?? false,
+          'participants': List<Map<String, dynamic>>.from(response['participants'] ?? []),
+          'battleStartTime': response['battleStartTime'],
+          'battleEndTime': response['battleEndTime'],
+        };
+      }
+      return null;
+    } catch (e) {
+      developer.log('Error getting battle state: $e', name: 'CosmosRestService');
+      return null;
+    }
+  }
+
+  Future<bool> updateBattleState({
+    required String roomId,
+    required bool isBattleActive,
+    List<Map<String, dynamic>>? participants,
+    DateTime? battleStartTime,
+    DateTime? battleEndTime,
+  }) async {
+    try {
+      // First get the current document
+      final currentDoc = await queryCosmos(
+        url: '${baseUrl}dbs/musicAppDB/colls/live_rooms/docs/${Uri.encodeComponent(roomId)}',
+        method: 'GET',
+      );
+
+      if (currentDoc is! Map<String, dynamic>) {
+        throw Exception('Failed to get current document');
+      }
+
+      // Update the document with new battle state
+      final updatedDoc = {
+        ...currentDoc,
+        'isBattleActive': isBattleActive,
+        'participants': participants ?? currentDoc['participants'] ?? [],
+        'battleStartTime': battleStartTime?.toIso8601String(),
+        'battleEndTime': battleEndTime?.toIso8601String(),
+        '_ts': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+      };
+
+      // Replace the document
+      await queryCosmos(
+        url: '${baseUrl}dbs/musicAppDB/colls/live_rooms/docs/${Uri.encodeComponent(roomId)}',
+        method: 'PUT',
+        body: updatedDoc,
+      );
+
+      return true;
+    } catch (e) {
+      developer.log('Error updating battle state: $e', name: 'CosmosRestService');
+      return false;
+    }
   }
 
   Future<dynamic> queryCosmos(

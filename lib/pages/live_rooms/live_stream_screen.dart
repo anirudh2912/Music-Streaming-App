@@ -1,17 +1,20 @@
+import 'dart:async';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
-import 'pollwidget.dart';
-import 'gifts_screen.dart';
-import 'superchat_screen.dart';
-import 'package:websonix/services/cosmos_rest_service.dart';
+import 'package:uuid/uuid.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:stream_video/stream_video.dart';
 import '../../components/chat_input.dart';
 import 'floating_gift_picker.dart';
 import 'virtual_gift_screen.dart';
-import 'dart:math';
+import 'pollwidget.dart';
+import 'gifts_screen.dart';
+import 'superchat_screen.dart';
+import '../BATTLE/buzz_battle_1.dart';
 
 // Gift model
 class SentGift {
@@ -74,143 +77,558 @@ class Superchat {
 
 // Gift model
 class Gift {
+  final String id;
   final String icon;
   final int coins;
+  final String name;
+  final int value;
 
-  Gift({required this.icon, required this.coins});
+  Gift({
+    required this.id,
+    required this.icon,
+    required this.coins,
+    this.name = '',
+    this.value = 0,
+  });
 }
 
 class LiveStreamScreen extends StatefulWidget {
   final stream_video.Call call;
   final bool isHost;
+  final String? roomId;
+  final String? roomTitle;
+  final String? hostName;
+  final bool _navigatedToBattle = false;
 
-  const LiveStreamScreen({super.key, required this.call, required this.isHost});
+  const LiveStreamScreen({
+    super.key,
+    required this.call,
+    required this.isHost,
+    this.roomId,
+    this.roomTitle,
+    this.hostName,
+  });
 
   @override
   State<LiveStreamScreen> createState() => _LiveStreamScreenState();
 }
 
-class _LiveStreamScreenState extends State<LiveStreamScreen>
-    with TickerProviderStateMixin {
+class _LiveStreamScreenState extends State<LiveStreamScreen> with TickerProviderStateMixin {
+  // Battle mode state
+  bool _isBattleActive = false;
+  List<Map<String, dynamic>> _battleParticipants = [];
+  Timer? _battleStatePollingTimer;
+  final CosmosRestService _cosmosService = CosmosRestService();
   String _currentView = 'main';
   bool _fullscreen = false;
   final TextEditingController _chatController = TextEditingController();
   final List<ChatMessage> _chatMessages = [];
   bool _isLoading = false;
   bool _isCoHost = false;
+  bool  _navigatedToBattle = false;
   bool _hasEditAccess = false;
   final List<Map<String, dynamic>> _activeGiftAnimations = [];
   final List<SentGift> _activeSentGifts = [];
   final List<Superchat> _activeSuperchats = [];
-  final CosmosRestService _cosmosService = CosmosRestService();
-
   int _coinBalance = 200;
   final List<Gift> _gifts = [
-    Gift(icon: 'assets/giftpack/applause.png', coins: 5),
-    Gift(icon: 'assets/giftpack/bird2.png', coins: 5),
-    Gift(icon: 'assets/giftpack/bird.png', coins: 5),
-    Gift(icon: 'assets/giftpack/coffeemug.png', coins: 5),
-    Gift(icon: 'assets/giftpack/djremix.png', coins: 5),
-    Gift(icon: 'assets/giftpack/guitarhead.png', coins: 5),
-    Gift(icon: 'assets/giftpack/guitar.png', coins: 5),
-    Gift(icon: 'assets/giftpack/headset.png', coins: 5),
-    Gift(icon: 'assets/giftpack/heart.png', coins: 5),
-    Gift(icon: 'assets/giftpack/jazz.png', coins: 5),
-    Gift(icon: 'assets/giftpack/musicbee.png', coins: 5),
-    Gift(icon: 'assets/giftpack/mic.png', coins: 5),
-    Gift(icon: 'assets/giftpack/orchestra.png', coins: 5),
-    Gift(icon: 'assets/giftpack/piano.png', coins: 5),
-    Gift(icon: 'assets/giftpack/playmusic.png', coins: 5),
-    Gift(icon: 'assets/giftpack/shark.png', coins: 5),
-    Gift(icon: 'assets/giftpack/simphony.png', coins: 5),
-    Gift(icon: 'assets/giftpack/singing.png', coins: 5),
-    Gift(icon: 'assets/giftpack/violin.png', coins: 5),
-    Gift(icon: 'assets/giftpack/skull.png', coins: 5),
-    Gift(icon: 'assets/giftpack/sloth.png', coins: 5),
-    Gift(icon: 'assets/giftpack/taperecorder.png', coins: 5),
-    Gift(icon: 'assets/giftpack/gramaphone.png', coins: 5),
-    Gift(icon: 'assets/giftpack/yo.png', coins: 5),
+    Gift(id: '1', icon: 'assets/giftpack/applause.png', coins: 5),
+    Gift(id: '2', icon: 'assets/giftpack/bird2.png', coins: 5),
+    Gift(id: '3', icon: 'assets/giftpack/bird.png', coins: 5),
+    Gift(id: '4', icon: 'assets/giftpack/coffeemug.png', coins: 5),
+    Gift(id: '5', icon: 'assets/giftpack/djremix.png', coins: 5),
+    Gift(id: '6', icon: 'assets/giftpack/guitarhead.png', coins: 5),
+    Gift(id: '7', icon: 'assets/giftpack/guitar.png', coins: 5),
+    Gift(id: '8', icon: 'assets/giftpack/headset.png', coins: 5),
+    Gift(id: '9', icon: 'assets/giftpack/heart.png', coins: 5),
+    Gift(id: '10', icon: 'assets/giftpack/jazz.png', coins: 5),
+    Gift(id: '11', icon: 'assets/giftpack/musicbee.png', coins: 5),
+    Gift(id: '12', icon: 'assets/giftpack/mic.png', coins: 5),
+    Gift(id: '13', icon: 'assets/giftpack/orchestra.png', coins: 5),
+    Gift(id: '14', icon: 'assets/giftpack/piano.png', coins: 5),
+    Gift(id: '15', icon: 'assets/giftpack/playmusic.png', coins: 5),
+    Gift(id: '16', icon: 'assets/giftpack/shark.png', coins: 5),
+    Gift(id: '17', icon: 'assets/giftpack/simphony.png', coins: 5),
+    Gift(id: '18', icon: 'assets/giftpack/singing.png', coins: 5),
+    Gift(id: '19', icon: 'assets/giftpack/violin.png', coins: 5),
+    Gift(id: '20', icon: 'assets/giftpack/skull.png', coins: 5),
+    Gift(id: '21', icon: 'assets/giftpack/sloth.png', coins: 5),
+    Gift(id: '22', icon: 'assets/giftpack/taperecorder.png', coins: 5),
+    Gift(id: '23', icon: 'assets/giftpack/gramaphone.png', coins: 5),
+    Gift(id: '24', icon: 'assets/giftpack/yo.png', coins: 5),
   ];
   final TextEditingController _superchatController = TextEditingController();
-  final TextEditingController _superchatAmountController =
-      TextEditingController();
+  final TextEditingController _superchatAmountController = TextEditingController();
   bool _isTransitioningToCoHost = false;
   stream_video.Call? _currentCall;
   bool _showEmojiPicker = false;
   final GlobalKey _stickerKey = GlobalKey();
   bool _showGiftPicker = false;
   final List<ChatMessage> _localTimedMessages = [];
-
-  // Add a queue for floating gift animations
   final List<Map<String, dynamic>> _giftAnimationQueue = [];
   Map<String, dynamic>? _currentFloatingGift;
+  Timer? _pollingTimer;
+  Timer? _messageCleanupTimer;
+  Timer? _battleStateTimer;
+  final List<Map<String, dynamic>> _participants = [];
 
   @override
   void initState() {
     super.initState();
     _currentCall = widget.call;
+    // Start polling for battle state changes
+    _startBattleStatePolling();
+    _pollingTimer = Timer.periodic(const Duration(seconds: 2), (timer) async {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      try {
+        final callState = widget.call.state.value;
+        if (callState.status == stream_video.CallStatus.disconnected) {
+          debugPrint('Call disconnected, showing no stream message');
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('The stream has been disconnected.')),
+          );
+          timer.cancel();
+          Future.delayed(const Duration(seconds: 3), () {
+            if (mounted) {
+              _leaveRoom();
+              Navigator.pop(context);
+            }
+          });
+        }
+      } catch (e) {
+        debugPrint('Error checking call state: $e');
+      }
+    });
+    _currentCall!.join().then((result) {
+      debugPrint('Join call result: ${result.toString()}');
+      if (!result.isSuccess) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to join stream: ${result.toString()}')),
+        );
+      }
+    }).catchError((e) {
+      debugPrint('Error joining call: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error joining stream: $e')),
+      );
+    });
     _checkEditAccess();
     if (!widget.isHost) {
       widget.call.connectOptions = stream_video.CallConnectOptions(
         camera: stream_video.TrackOption.disabled(),
         microphone: stream_video.TrackOption.disabled(),
       );
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _initAsyncNonHost();
-      });
-    }
-    // Start periodic cleanup for timed messages
-    _startTimedMessageCleanup();
-  }
+      _pollingTimer = Timer.periodic(const Duration(seconds: 2), (timer) async {
+        try {
+          final room = await CosmosRestService().findOne(
+            'live_rooms',
+            widget.call.callCid.id,
+            extraHeaders: {
+              'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]',
+            },
+          );
 
-  Future<void> _initAsyncNonHost() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      final existingParticipant = await _cosmosService.findOne(
-          'participants', '${widget.call.callCid.id}_${user.uid}');
-      if (existingParticipant != null) {
-        setState(() {
-          _isCoHost = existingParticipant['role'] == 'host';
+          if (room != null && room['isLive'] == false) {
+            debugPrint('Stream ended, showing no stream message');
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('The live stream has ended.')),
+            );
+            timer.cancel();
+            Future.delayed(const Duration(seconds: 3), () {
+              if (mounted) {
+                _leaveRoom();
+                Navigator.pop(context);
+              }
+            });
+          }
+        } catch (e) {
+          debugPrint('Error polling room status: $e');
+        }
+      });
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        _pollingTimer = Timer.periodic(const Duration(seconds: 2), (timer) async {
+          try {
+            final roomDocument = await CosmosRestService().findOne(
+              'live_rooms',
+              widget.call.callCid.id,
+              extraHeaders: {
+                'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]',
+              },
+            );
+
+            if (roomDocument != null) {
+              final requests = List<Map<String, dynamic>>.from(roomDocument['requests'] ?? []);
+
+              final userRequest = requests.firstWhere(
+                (request) => request['userId'] == user.uid,
+                orElse: () => <String, dynamic>{},
+              );
+
+              if (userRequest.isNotEmpty &&
+                  userRequest['status'] == 'accepted' &&
+                  !_isCoHost) {
+                debugPrint('✅ User request accepted! Enabling camera and microphone...');
+                debugPrint('Request details: ${userRequest['userName']} - ${userRequest['requestedRole']}');
+
+                await widget.call.setCameraEnabled(enabled: true);
+                await widget.call.setMicrophoneEnabled(enabled: true);
+
+                setState(() {
+                  _isCoHost = true;
+                });
+
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Row(
+                        children: [
+                          const Icon(Icons.check_circle, color: Colors.white, size: 16),
+                          const SizedBox(width: 8),
+                          Text('🎉 You\'ve been accepted as co-host!'),
+                        ],
+                      ),
+                      backgroundColor: Colors.green,
+                      duration: const Duration(seconds: 3),
+                    ),
+                  );
+                }
+
+                timer.cancel();
+                debugPrint('Polling stopped - user is now co-host');
+              } else if (userRequest.isNotEmpty && userRequest['status'] == 'rejected') {
+                debugPrint('❌ User request rejected');
+
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('❌ Your join request was declined'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
+
+                timer.cancel();
+                debugPrint('Polling stopped - request was rejected');
+              }
+            }
+          } catch (e) {
+            debugPrint('❌ Error polling request status: $e');
+          }
         });
       }
+
+      _pollingTimer = Timer.periodic(const Duration(seconds: 2), (timer) async {
+        try {
+          final gifts = await CosmosRestService().find(
+            'gifts',
+            {
+              'roomId': widget.call.callCid.id,
+            },
+          );
+
+          gifts.sort((a, b) => DateTime.parse(b['timestamp']).compareTo(DateTime.parse(a['timestamp'])));
+
+          for (var gift in gifts) {
+            setState(() {
+              _activeGiftAnimations.add({
+                'icon': gift['icon'] ?? '🎁',
+                'key': UniqueKey(),
+              });
+              Future.delayed(const Duration(seconds: 5), () {
+                if (mounted) {
+                  setState(() {
+                    _activeGiftAnimations.removeWhere((anim) => anim['key'] == gift['key']);
+                  });
+                }
+              });
+            });
+          }
+        } catch (e) {
+          debugPrint('Error polling gifts: $e');
+        }
+      });
     }
-    // TODO: Implement polling or a stream for participant and gifts if needed
+    _startTimedMessageCleanup();
+    _startBattleStatePolling();
+  }
+
+  void _showGiftDialog() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext context) {
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.only(
+              topLeft: Radius.circular(20),
+              topRight: Radius.circular(20),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Send a Gift',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 16),
+              // Add your gift items here
+              // For example:
+              // Wrap(
+              //   spacing: 16,
+              //   runSpacing: 16,
+              //   children: giftItems.map((gift) => _buildGiftItem(gift)).toList(),
+              // ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  // Handle gift sending
+                },
+                child: const Text('Send Gift'),
+              ),
+              const SizedBox(height: 16),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   @override
   void dispose() {
+    _pollingTimer?.cancel();
+    _messageCleanupTimer?.cancel();
+    _battleStateTimer?.cancel();
     _chatController.dispose();
     _superchatController.dispose();
     _superchatAmountController.dispose();
+  super.dispose();
     _leaveRoom();
     super.dispose();
   }
 
   Future<void> _sendJoinRequest() async {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
-
-    final existingRequest = await _cosmosService.findOne(
-        'join_requests', '${widget.call.callCid.id}_${user.uid}');
-
-    if (existingRequest != null) {
+    if (user == null) {
+      debugPrint('User not logged in');
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Join request already sent!')),
+        const SnackBar(
+          content: Text('Please log in to send join request.'),
+          backgroundColor: Colors.orange,
+        ),
       );
       return;
     }
 
-    await _cosmosService.insertOne('join_requests', {
-      'roomId': widget.call.callCid.id,
-      'userId': user.uid,
-      'username': user.displayName ?? 'Anonymous',
-      'status': 'pending',
-      'timestamp': DateTime.now(),
-    });
+    debugPrint('=== Starting Join Request Process ===');
+    debugPrint('User ID: ${user.uid}');
+    debugPrint('Call ID: ${widget.call.callCid.id}');
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Join request sent!')),
+      const SnackBar(
+        content: Row(
+          children: [
+            SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            SizedBox(width: 12),
+            Text('Sending join request...'),
+          ],
+        ),
+        duration: Duration(seconds: 2),
+      ),
     );
+
+    try {
+      final roomId = widget.call.callCid.id;
+
+      Map<String, dynamic>? currentRoom;
+      try {
+        currentRoom = await CosmosRestService().findOne(
+          'live_rooms',
+          roomId,
+          extraHeaders: {
+            'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]',
+          },
+        );
+
+        debugPrint('Successfully fetched room: ${currentRoom?['title']}');
+      } catch (e) {
+        debugPrint('Error fetching room: $e');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('❌ Room not found or no longer available.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+
+      if (currentRoom == null) {
+        debugPrint('Room document is null');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('❌ Room not found or no longer available.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+
+      final requests = List<Map<String, dynamic>>.from(currentRoom['requests'] ?? []);
+      final existingRequest = requests.firstWhere(
+        (r) => r['userId'] == user.uid,
+        orElse: () => <String, dynamic>{},
+      );
+
+      if (existingRequest.isNotEmpty) {
+        debugPrint('User already has a request - status: ${existingRequest['status']}');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('⏳ Join request already sent! Please wait for host response.'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        return;
+      }
+
+      final joinRequestData = {
+        'userId': user.uid,
+        'userName': user.displayName ?? 'Anonymous User',
+        'userEmail': user.email ?? '',
+        'requestedRole': 'viewer',
+        'status': 'pending',
+        'timestamp': DateTime.now().toIso8601String(),
+        'requestId': 'req_${DateTime.now().millisecondsSinceEpoch}',
+      };
+
+      requests.add(joinRequestData);
+
+      final updatedRoom = Map<String, dynamic>.from(currentRoom);
+      updatedRoom['requests'] = requests;
+      updatedRoom['requestCount'] = requests.length;
+      updatedRoom['updatedAt'] = DateTime.now().toIso8601String();
+
+      debugPrint('Adding join request to requests array...');
+      debugPrint('New request data: $joinRequestData');
+
+      try {
+        await CosmosRestService().updateOne(
+          'live_rooms',
+          roomId,
+          updatedRoom,
+          extraHeaders: {
+            'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]',
+          },
+        );
+
+        debugPrint('✅ Successfully added join request');
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Row(
+              children: [
+                Icon(Icons.check_circle, color: Colors.white, size: 16),
+                SizedBox(width: 8),
+                Text('✅ Join request sent successfully!'),
+              ],
+            ),
+            backgroundColor: Colors.green,
+            duration: const Duration(seconds: 3),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      } catch (updateError) {
+        debugPrint('❌ Error updating room: $updateError');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('❌ Failed to send request: $updateError'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('❌ Error: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('❌ Error: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  void _showSuccessOverlay() {
+    if (!mounted) return;
+
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (context) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(15),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.check_circle,
+                color: Colors.green,
+                size: 50,
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Request Sent!',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Your join request has been sent to the host. You\'ll be notified once they approve it.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.grey),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(context),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.green,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: const Text('OK', style: TextStyle(color: Colors.white)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    Future.delayed(const Duration(seconds: 3), () {
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+    });
   }
 
   Future<void> _enableCoHost() async {
@@ -219,14 +637,11 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
       return;
     }
 
-    // Request permissions
     final cameraStatus = await Permission.camera.request();
     final micStatus = await Permission.microphone.request();
     if (cameraStatus.isDenied || micStatus.isDenied) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Camera and microphone permissions are required.'),
-        ),
+        const SnackBar(content: Text('Camera and microphone permissions are required.')),
       );
       return;
     }
@@ -240,9 +655,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
       final user = FirebaseAuth.instance.currentUser!;
       debugPrint('Co-host leaving current call: ${_currentCall?.callCid.id}');
       await _currentCall?.leave();
-      await Future.delayed(
-        const Duration(milliseconds: 500),
-      ); // Brief delay for resource cleanup
+      await Future.delayed(const Duration(milliseconds: 500));
 
       final client = StreamVideo.instance;
       final rejoinCall = client.makeCall(
@@ -250,17 +663,11 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
         id: widget.call.callCid.id,
       );
 
-      // Configure WebRTC tracks
-      rejoinCall.connectOptions = CallConnectOptions(
-        camera: cameraStatus.isGranted
-            ? TrackOption.enabled()
-            : TrackOption.disabled(),
-        microphone: micStatus.isGranted
-            ? TrackOption.enabled()
-            : TrackOption.disabled(),
+      rejoinCall.connectOptions = stream_video.CallConnectOptions(
+        camera: cameraStatus.isGranted ? stream_video.TrackOption.enabled() : stream_video.TrackOption.disabled(),
+        microphone: micStatus.isGranted ? stream_video.TrackOption.enabled() : stream_video.TrackOption.disabled(),
       );
 
-      // Auto-grant permissions
       rejoinCall.onPermissionRequest = (permissionRequest) {
         rejoinCall.grantPermissions(
           userId: permissionRequest.user.id,
@@ -268,7 +675,6 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
         );
       };
 
-      // Rejoin the call
       final createResult = await rejoinCall.getOrCreate(
         members: [MemberRequest(userId: user.uid, role: 'host')],
       );
@@ -278,33 +684,31 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
 
       final joinResult = await rejoinCall.join();
       if (joinResult.isSuccess) {
-        // Request and enable tracks
         await rejoinCall.requestPermissions([
-          CallPermission.sendVideo,
-          CallPermission.sendAudio,
+          stream_video.CallPermission.sendVideo,
+          stream_video.CallPermission.sendAudio,
         ]);
         await rejoinCall.setCameraEnabled(enabled: cameraStatus.isGranted);
         await rejoinCall.setMicrophoneEnabled(enabled: micStatus.isGranted);
 
-        // Update state with the new call instance
         setState(() {
           _isCoHost = true;
           _isLoading = false;
           _isTransitioningToCoHost = false;
-          _currentCall = rejoinCall; // Update the active call
+          _currentCall = rejoinCall;
         });
 
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('You are now a co-host!')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('You are now a co-host!')),
+        );
       } else {
         throw Exception('Failed to join call: ${joinResult.toString()}');
       }
     } catch (e) {
       debugPrint('Error enabling co-host: $e');
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to enable co-host: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to enable co-host: $e')),
+      );
       setState(() {
         _isLoading = false;
         _isTransitioningToCoHost = false;
@@ -313,15 +717,23 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
   }
 
   Future<void> _leaveRoom() async {
-    // Mark room as not live if host leaves
-    if (widget.isHost) {
-      await _cosmosService.updateOne('live_rooms', widget.call.callCid.id, {
-        'isLive': false
-      }, extraHeaders: {
-        'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]'
-      });
+    try {
+      if (widget.isHost) {
+        debugPrint('Host leaving, setting isLive to false');
+        await _cosmosService.updateOne(
+          'live_rooms',
+          widget.call.callCid.id,
+          {'isLive': false},
+          extraHeaders: {'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]'},
+        );
+      }
+      await widget.call.leave();
+    } catch (e) {
+      debugPrint('Error leaving room: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error leaving room: $e')),
+      );
     }
-    await widget.call.leave();
     await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
@@ -332,9 +744,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
         _fullscreen = false;
         _currentView = 'main';
       });
-      await SystemChrome.setPreferredOrientations([
-        DeviceOrientation.portraitUp,
-      ]);
+      await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       return false;
     } else {
@@ -383,22 +793,43 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
           resizeToAvoidBottomInset: true,
           body: Stack(
             children: [
-              // Background Video/Content
-              Positioned.fill(
-                child:
-                    _fullscreen ? _buildFullscreenView() : _buildMainLayout(),
+              Container(
+                width: double.infinity,
+                height: double.infinity,
+                child: _fullscreen ? _buildFullscreenView() : _buildMainLayout(),
               ),
-
-              // Remove old _activeGiftAnimations random floating icons
-              // Only use the new floating animation:
               if (_currentFloatingGift != null)
-                Positioned.fill(
-                  child: _FloatingGiftAnimation(
-                    icon: _currentFloatingGift!['icon'],
-                  ),
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0.0, end: 1.0),
+                  duration: const Duration(seconds: 3),
+                  builder: (context, value, child) {
+                    final screenHeight = MediaQuery.of(context).size.height;
+                    final bottom = 40.0 + (screenHeight * 0.2) * (1 - value);
+                    final opacity = value < 0.1 ? value * 10 : value > 0.8 ? 1 - (value - 0.8) * 5 : 1.0;
+                    return Positioned(
+                      left: MediaQuery.of(context).size.width / 2 - 32,
+                      bottom: bottom,
+                      child: Opacity(
+                        opacity: opacity,
+                        child: _currentFloatingGift!['icon'].endsWith('.png')
+                            ? Image.asset(
+                                _currentFloatingGift!['icon'],
+                                width: 64,
+                                height: 64,
+                                errorBuilder: (c, e, s) => const Icon(
+                                  Icons.card_giftcard,
+                                  color: Colors.purple,
+                                  size: 64,
+                                ),
+                              )
+                            : Text(
+                                _currentFloatingGift!['icon'],
+                                style: const TextStyle(fontSize: 64),
+                              ),
+                      ),
+                    );
+                  },
                 ),
-
-              // Floating Gift Picker
               if (_showGiftPicker)
                 Positioned.fill(
                   child: FloatingGiftPicker(
@@ -416,8 +847,6 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                     },
                   ),
                 ),
-
-              // Fullscreen UI (e.g. controls) can be added here
               if (_fullscreen)
                 Positioned(
                   top: 16,
@@ -430,7 +859,6 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                     onPressed: _toggleFullscreen,
                   ),
                 ),
-
               if (!widget.isHost && !_isCoHost)
                 Positioned(
                   bottom: 12,
@@ -439,6 +867,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                     onPressed: _sendJoinRequest,
                     mini: true,
                     backgroundColor: Colors.blue,
+                    heroTag: "join_request",
                     child: const Icon(Icons.person_add, color: Colors.white),
                   ),
                 ),
@@ -460,7 +889,9 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
         Expanded(
           child: _currentView == 'main'
               ? _buildDefaultView(false)
-              : _buildChatOverlay(),
+              : _currentView == 'gift'
+                  ? _buildGiftOverlay()
+                  : _buildChatOverlay(),
         ),
       ],
     );
@@ -470,9 +901,65 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
     return _buildLiveVideo();
   }
 
+  void _startBattleStatePolling() {
+    _battleStatePollingTimer?.cancel();
+    _battleStatePollingTimer = Timer.periodic(const Duration(seconds: 2), (timer) async {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+
+      try {
+        final roomId = widget.call.callCid.id;
+        final room = await _cosmosService.findOne(
+          'live_rooms',
+          roomId,
+          extraHeaders: {
+            'x-ms-partitionkey': '["$roomId"]',
+          },
+        );
+
+        if (room != null) {
+          final isBattleActive = room['isBattleActive'] == true;
+          debugPrint('[Battle] Room: isBattleActive=$isBattleActive');
+
+          if (isBattleActive && mounted) {
+            debugPrint('[Battle] Battle is active, redirecting to battle screen...');
+            // Cancel timer before navigation to prevent multiple pushes
+            timer.cancel();
+            
+            // Get current call state and participants
+            final callState = widget.call.state.value;
+            final participants = callState.callParticipants
+                .where((p) => p.videoTrack != null)
+                .toList();
+            
+            debugPrint('[Battle] Found ${participants.length} participants with video tracks');
+            
+            if (mounted) {
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => BuzzBattle1(
+                    call: widget.call,
+                    participants: participants,
+                    roomId: roomId,
+                  ),
+                ),
+              );
+              debugPrint('[Battle] Navigation complete');
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('[Battle] Error polling battle state: $e');
+      }
+    });
+  }
+
   Widget _buildLiveVideo() {
-    return FutureBuilder<CallState>(
-      future: widget.call.state.asStream().first,
+    return StreamBuilder<stream_video.CallState>(
+      stream: widget.call.state.asStream(),
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
@@ -480,11 +967,11 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
 
         final callState = snapshot.data!;
         final participants = callState.callParticipants;
-        final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+        final participantsWithVideo = participants.where((p) => p.videoTrack != null).toList();
 
-        // Show all participants with video except the current viewer
-        final participantsWithVideo =
-            participants.where((p) => p.videoTrack != null).toList();
+        if (_isBattleActive && _battleParticipants.length == 2) {
+          return _buildBattleModeLayout(participantsWithVideo);
+        }
 
         if (participantsWithVideo.isEmpty) {
           return Container(
@@ -515,20 +1002,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
             videoTrackType: stream_video.SfuTrackType.video,
             participant: participant,
           );
-        } else if (participantsWithVideo.length == 2) {
-          return Row(
-            children: participantsWithVideo.map((participant) {
-              return Expanded(
-                child: stream_video.StreamVideoRenderer(
-                  call: widget.call,
-                  videoTrackType: stream_video.SfuTrackType.video,
-                  participant: participant,
-                ),
-              );
-            }).toList(),
-          );
         } else {
-          // More than 2: grid
           return GridView.builder(
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
@@ -551,154 +1025,282 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
     );
   }
 
-  Widget _buildDefaultView(bool full) {
-    return Expanded(
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Arijit Singh',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
+Widget _buildBattleModeLayout(List<CallParticipantState> participants) {
+  debugPrint('[BattleModeLayout] Rendering with ${participants.length} participants');
+  for (var p in participants) {
+    debugPrint('[BattleModeLayout] Participant: ${p.userId}, VideoTrack: ${p.videoTrack != null}');
+  }
+
+  // Ensure we have at least 2 participants for battle mode
+  final battleParticipants = participants.length >= 2 
+      ? participants.sublist(0, 2) 
+      : participants;
+
+  return Column(
+    children: [
+      // First participant
+      Expanded(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Video or placeholder for first participant
+            battleParticipants.isNotEmpty && battleParticipants[0].videoTrack != null
+                ? stream_video.StreamVideoRenderer(
+                    call: widget.call,
+                    videoTrackType: stream_video.SfuTrackType.video,
+                    participant: battleParticipants[0],
+                  )
+                : Container(
+                    color: Colors.black,
+                    child: const Center(
+                      child: Text(
+                        'Waiting for Participant 1...',
+                        style: TextStyle(color: Colors.white, fontSize: 16),
                       ),
-                    ),
-                    ElevatedButton(
-                      onPressed: () {},
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.black,
-                        side: const BorderSide(color: Colors.white),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                      ),
-                      child: const Text(
-                        'Share',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Join Arijit Singh for an unforgettable live session filled with soulful melodies, personal stories ...',
-                  style: TextStyle(color: Colors.grey, fontSize: 12),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    _buildInteractionButton(
-                      image: 'assets/superchat.png',
-                      text: 'Superchat',
-                      onTap: () => _openSuperchatList(),
-                    ),
-                    _buildInteractionButton(
-                      image: 'assets/chat.png',
-                      text: 'Chat',
-                      onTap: () {
-                        setState(() {
-                          _currentView =
-                              _currentView == 'chat' ? 'main' : 'chat';
-                        });
-                      },
-                    ),
-                    _buildInteractionButton(
-                      image: '', // No image, will use emoji
-                      text: 'Virtual Gifts',
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (context) => VirtualGiftScreen(
-                              roomId: widget.call.callCid.id,
-                              availableGifts: _gifts,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  height: full ? 150 : 250,
-                  child: SingleChildScrollView(
-                    child: PollWidget(
-                      question: "Which song you like the most?",
-                      options: [
-                        PollOption(
-                          label: "Option 1",
-                          percentage: 0.47,
-                          color: Colors.green,
-                        ),
-                        PollOption(
-                          label: "Option 2",
-                          percentage: 0.63,
-                          color: Colors.cyan,
-                        ),
-                        PollOption(
-                          label: "Option 3",
-                          percentage: 0.48,
-                          color: Colors.blue,
-                        ),
-                        PollOption(
-                          label: "Option 4",
-                          percentage: 0.68,
-                          color: Colors.purple,
-                        ),
-                      ],
                     ),
                   ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SafeArea(
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          bottom: MediaQuery.of(context).viewInsets.bottom,
-                        ),
-                        child: ChatInput(
-                          controller: _chatController,
-                          onSend: () => _sendChatMessage(),
-                          onEmojiTap: () => setState(
-                            () => _showEmojiPicker = !_showEmojiPicker,
-                          ),
-                          onGiftTap: () =>
-                              setState(() => _showGiftPicker = true),
-                        ),
+            // Participant info overlay
+            if (battleParticipants.isNotEmpty)
+              _buildParticipantOverlay(battleParticipants[0].userId),
+          ],
+        ),
+      ),
+      // Divider
+      Container(height: 2, color: Colors.red),
+      // Second participant
+      Expanded(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Video or placeholder for second participant
+            battleParticipants.length > 1 && battleParticipants[1].videoTrack != null
+                ? stream_video.StreamVideoRenderer(
+                    call: widget.call,
+                    videoTrackType: stream_video.SfuTrackType.video,
+                    participant: battleParticipants[1],
+                  )
+                : Container(
+                    color: Colors.black,
+                    child: const Center(
+                      child: Text(
+                        'Waiting for Participant 2...',
+                        style: TextStyle(color: Colors.white, fontSize: 16),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+            // Participant info overlay
+            if (battleParticipants.length > 1)
+              _buildParticipantOverlay(battleParticipants[1].userId),
+          ],
+        ),
+      ),
+      // Bottom controls
+      _buildBottomControls(),
+    ],
+  );
+}
+
+  Widget _buildParticipantOverlay(String userId) {
+    // Get user info from participants list or cache
+    final participant = _battleParticipants.firstWhere(
+      (p) => p['id'] == userId,
+      orElse: () => {'name': 'Guest', 'avatarUrl': ''},
+    );
+    
+    return Positioned(
+      bottom: 10,
+      left: 10,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.black54,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(
+              radius: 16,
+              backgroundImage: NetworkImage(participant['avatarUrl'] ?? ''),
+              onBackgroundImageError: (_, __) {
+                // Handle image loading error
+              },
+              child: (participant['avatarUrl'] ?? '').isEmpty
+                  ? Text(participant['name']?.substring(0, 1) ?? 'G')
+                  : null,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              participant['name'] ?? 'Guest',
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+  
+  Widget _buildBottomControls() {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
+      color: Colors.black.withOpacity(0.7),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          IconButton(
+            icon: const Icon(Icons.thumb_up, color: Colors.white, size: 28),
+            onPressed: () {
+              // Handle like action
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.thumb_down, color: Colors.white, size: 28),
+            onPressed: () {
+              // Handle dislike action
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.emoji_emotions, color: Colors.white, size: 28),
+            onPressed: () {
+              // Handle emoji reaction
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.attach_money, color: Colors.yellow, size: 28),
+            onPressed: _showGiftDialog,
+          ),
+          IconButton(
+            icon: const Icon(Icons.close, color: Colors.red, size: 28),
+            onPressed: _leaveRoom,
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildDefaultView(bool full) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    widget.hostName ?? 'Arijit Singh',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                    ),
+                  ),
+                  ElevatedButton(
+                    onPressed: () {},
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.black,
+                      side: const BorderSide(color: Colors.white),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                    ),
+                    child: const Text(
+                      'Share',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                widget.roomTitle ?? 'Join Arijit Singh for an unforgettable live session filled with soulful melodies, personal stories ...',
+                style: const TextStyle(color: Colors.grey, fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _buildInteractionButton(
+                    image: 'assets/superchat.png',
+                    text: 'Superchat',
+                    onTap: () => _openSuperchatList(),
+                  ),
+                  _buildInteractionButton(
+                    image: 'assets/chat.png',
+                    text: 'Chat',
+                    onTap: () {
+                      setState(() {
+                        _currentView = _currentView == 'chat' ? 'main' : 'chat';
+                      });
+                    },
+                  ),
+                  _buildInteractionButton(
+                    image: 'assets/giftpack/applause.png',
+                    text: 'Virtual Gifts',
+                    onTap: () {
+                      setState(() {
+                        _currentView = 'gift';
+                      });
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: full ? 150 : 250,
+                child: SingleChildScrollView(
+                  child: PollWidget(
+                    question: "Which song do you like the most?",
+                    options: [
+                      PollOption(label: "Option 1", percentage: 0.47, color: Colors.green),
+                      PollOption(label: "Option 2", percentage: 0.63, color: Colors.cyan),
+                      PollOption(label: "Option 3", percentage: 0.48, color: Colors.blue),
+                      PollOption(label: "Option 4", percentage: 0.68, color: Colors.purple),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SafeArea(
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+                      child: ChatInput(
+                        controller: _chatController,
+                        onSend: () => _sendChatMessage(),
+                        onEmojiTap: () => setState(() => _showEmojiPicker = !_showEmojiPicker),
+                        onGiftTap: () => setState(() => _showGiftPicker = true),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -717,10 +1319,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                 child: Column(
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                       color: Colors.white,
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -734,11 +1333,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                             ),
                           ),
                           IconButton(
-                            icon: const Icon(
-                              Icons.close,
-                              color: Colors.black,
-                              size: 20,
-                            ),
+                            icon: const Icon(Icons.close, color: Colors.black, size: 20),
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(),
                             onPressed: () {
@@ -757,35 +1352,22 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                         children: [
                           Container(
                             padding: const EdgeInsets.only(left: 8),
-                            child: const Text(
-                              '💰',
-                              style: TextStyle(fontSize: 14),
-                            ),
+                            child: const Text('💰', style: TextStyle(fontSize: 14)),
                           ),
                           Flexible(
                             child: SingleChildScrollView(
                               scrollDirection: Axis.horizontal,
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 2,
-                                horizontal: 4,
-                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
                               child: Wrap(
                                 spacing: 4,
-                                children: [
-                                  ..._activeSuperchats.map(
-                                    (superchat) => _buildCompactSuperchatBubble(
-                                      CircleAvatar(
-                                        backgroundColor: superchat.avatarColor,
-                                        radius: 10,
-                                        child: Text(
-                                          superchat.avatarText,
-                                          style: const TextStyle(fontSize: 8),
-                                        ),
-                                      ),
-                                      superchat.amount.toStringAsFixed(2),
-                                    ),
+                                children: _activeSuperchats.map((superchat) => _buildCompactSuperchatBubble(
+                                  CircleAvatar(
+                                    backgroundColor: superchat.avatarColor,
+                                    radius: 10,
+                                    child: Text(superchat.avatarText, style: const TextStyle(fontSize: 8)),
                                   ),
-                                ],
+                                  superchat.amount.toStringAsFixed(2),
+                                )).toList(),
                               ),
                             ),
                           ),
@@ -798,11 +1380,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                                 shape: BoxShape.circle,
                                 border: Border.all(color: Colors.amber),
                               ),
-                              child: const Icon(
-                                Icons.add,
-                                color: Colors.amber,
-                                size: 14,
-                              ),
+                              child: const Icon(Icons.add, color: Colors.amber, size: 14),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -817,43 +1395,26 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                           children: [
                             Container(
                               padding: const EdgeInsets.only(left: 8),
-                              child: const Text(
-                                '🎁',
-                                style: TextStyle(fontSize: 16),
-                              ),
+                              child: const Text('🎁', style: TextStyle(fontSize: 16)),
                             ),
                             Flexible(
                               child: SingleChildScrollView(
                                 scrollDirection: Axis.horizontal,
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 4,
-                                  horizontal: 6,
-                                ),
+                                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
                                 child: Wrap(
                                   spacing: 8,
                                   children: () {
                                     final gifts = _activeSentGifts.toList();
-                                    gifts.sort(
-                                      (a, b) => a.coins.compareTo(b.coins),
-                                    );
-                                    return gifts
-                                        .map<Widget>(
-                                          (gift) => _buildCompactGiftBubble(
-                                            CircleAvatar(
-                                              backgroundColor: gift.avatarColor,
-                                              radius: 12,
-                                              child: Text(
-                                                gift.avatarText,
-                                                style: const TextStyle(
-                                                  fontSize: 9,
-                                                ),
-                                              ),
-                                            ),
-                                            gift.icon,
-                                            gift.coins.toString(),
-                                          ),
-                                        )
-                                        .toList();
+                                    gifts.sort((a, b) => a.coins.compareTo(b.coins));
+                                    return gifts.map<Widget>((gift) => _buildCompactGiftBubble(
+                                      CircleAvatar(
+                                        backgroundColor: gift.avatarColor,
+                                        radius: 12,
+                                        child: Text(gift.avatarText, style: const TextStyle(fontSize: 9)),
+                                      ),
+                                      gift.icon,
+                                      gift.coins.toString(),
+                                    )).toList();
                                   }(),
                                 ),
                               ),
@@ -861,64 +1422,45 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                           ],
                         ),
                       ),
-                    if (_activeSuperchats.isNotEmpty ||
-                        _activeSentGifts.isNotEmpty)
+                    if (_activeSuperchats.isNotEmpty || _activeSentGifts.isNotEmpty)
                       const Divider(height: 1, thickness: 1),
                     Flexible(
                       child: Container(
                         color: Colors.white,
                         child: FutureBuilder<List<Map<String, dynamic>>>(
-                          future: () async {
-                            return await _cosmosService.find(
-                                'messages', {'roomId': widget.call.callCid.id});
-                          }(),
+                          future: _cosmosService.find(
+                            'messages',
+                            {
+                              'roomId': widget.call.callCid.id,
+                            },
+                          ),
                           builder: (context, snapshot) {
                             if (!snapshot.hasData) {
-                              return const Center(
-                                child: CircularProgressIndicator(),
-                              );
+                              return const Center(child: CircularProgressIndicator());
                             }
+                            final messages = snapshot.data!.map((doc) => ChatMessage(
+                                  username: doc['username'] ?? 'Anonymous',
+                                  message: doc['message'] ?? '',
+                                  emojis: List<String>.from(doc['emojis'] ?? []),
+                                  isSuperchat: doc['isSuperchat'] ?? false,
+                                  superchatAmount: doc['superchatAmount']?.toDouble(),
+                                  timestamp: DateTime.tryParse(doc['timestamp'] ?? '') ?? DateTime.now(),
+                                  isGift: doc['isGift'] ?? false,
+                                  giftIcon: doc['giftIcon'],
+                                  removalTimestamp: doc['removalTimestamp'] != null
+                                      ? DateTime.tryParse(doc['removalTimestamp'] ?? '')
+                                      : null,
+                                )).toList();
                             final now = DateTime.now();
-                            // Firestore messages
-                            final messages = snapshot.data!
-                                .map((doc) => ChatMessage(
-                                      username: doc['username'] ?? 'Anonymous',
-                                      message: doc['message'] ?? '',
-                                      emojis: List<String>.from(
-                                          doc['emojis'] ?? []),
-                                      isSuperchat: doc['isSuperchat'] ?? false,
-                                      superchatAmount:
-                                          doc['superchatAmount']?.toDouble(),
-                                      timestamp: doc['timestamp']?.toDate(),
-                                      isGift: doc['isGift'] ?? false,
-                                      giftIcon: doc['giftIcon'],
-                                      removalTimestamp:
-                                          doc['removalTimestamp']?.toDate(),
-                                    ))
-                                .toList();
-                            // Local timed messages (not yet in Firestore)
                             final localMessages = _localTimedMessages
-                                .where(
-                                  (msg) =>
-                                      msg.removalTimestamp == null ||
-                                      msg.removalTimestamp!.isAfter(now),
-                                )
+                                .where((msg) => msg.removalTimestamp == null || msg.removalTimestamp!.isAfter(now))
                                 .toList();
-                            // Merge and filter out expired
                             final allMessages = [...localMessages, ...messages]
-                                .where(
-                                  (msg) =>
-                                      msg.removalTimestamp == null ||
-                                      msg.removalTimestamp!.isAfter(now),
-                                )
+                                .where((msg) => msg.removalTimestamp == null || msg.removalTimestamp!.isAfter(now))
                                 .toList();
                             allMessages.sort((a, b) {
-                              final aTime = a.timestamp ??
-                                  a.removalTimestamp ??
-                                  DateTime.now();
-                              final bTime = b.timestamp ??
-                                  b.removalTimestamp ??
-                                  DateTime.now();
+                              final aTime = a.timestamp ?? a.removalTimestamp ?? DateTime.now();
+                              final bTime = b.timestamp ?? b.removalTimestamp ?? DateTime.now();
                               return bTime.compareTo(aTime);
                             });
                             return ListView.builder(
@@ -927,27 +1469,18 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                               reverse: true,
                               itemBuilder: (context, index) {
                                 final message = allMessages[index];
-                                if (message.isGift &&
-                                    message.giftIcon != null) {
+                                if (message.isGift && message.giftIcon != null) {
                                   return Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 4,
-                                    ),
+                                    padding: const EdgeInsets.symmetric(vertical: 4),
                                     child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.center,
+                                      crossAxisAlignment: CrossAxisAlignment.center,
                                       children: [
                                         _isAssetPath(message.giftIcon!)
                                             ? Image.asset(
                                                 message.giftIcon!,
                                                 width: 32,
                                                 height: 32,
-                                                errorBuilder: (
-                                                  context,
-                                                  error,
-                                                  stackTrace,
-                                                ) =>
-                                                    Icon(
+                                                errorBuilder: (context, error, stackTrace) => const Icon(
                                                   Icons.card_giftcard,
                                                   color: Colors.purple,
                                                   size: 32,
@@ -955,9 +1488,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                                               )
                                             : Text(
                                                 message.giftIcon!,
-                                                style: const TextStyle(
-                                                  fontSize: 32,
-                                                ),
+                                                style: const TextStyle(fontSize: 32),
                                               ),
                                         const SizedBox(width: 8),
                                         Text(
@@ -983,17 +1514,12 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                     ),
                     SafeArea(
                       child: Padding(
-                        padding: EdgeInsets.only(
-                          bottom: MediaQuery.of(context).viewInsets.bottom,
-                        ),
+                        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
                         child: ChatInput(
                           controller: _chatController,
                           onSend: () => _sendChatMessage(),
-                          onEmojiTap: () => setState(
-                            () => _showEmojiPicker = !_showEmojiPicker,
-                          ),
-                          onGiftTap: () =>
-                              setState(() => _showGiftPicker = true),
+                          onEmojiTap: () => setState(() => _showEmojiPicker = !_showEmojiPicker),
+                          onGiftTap: () => setState(() => _showGiftPicker = true),
                         ),
                       ),
                     ),
@@ -1047,7 +1573,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
           avatar,
           const SizedBox(width: 2),
           _isAssetPath(icon)
-              ? Image.asset(icon, width: 32, height: 32)
+              ? Image.asset(icon, width: 32, height: 32, errorBuilder: (c, e, s) => const Icon(Icons.card_giftcard, size: 32))
               : Text(icon, style: const TextStyle(fontSize: 32)),
         ],
       ),
@@ -1072,26 +1598,16 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                 Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
                         color: Colors.amber.shade100,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
                         children: [
-                          Text(
-                            '$_coinBalance',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
+                          Text('$_coinBalance', style: const TextStyle(fontWeight: FontWeight.bold)),
                           const SizedBox(width: 4),
-                          const Icon(
-                            Icons.monetization_on,
-                            color: Colors.amber,
-                            size: 16,
-                          ),
+                          const Icon(Icons.monetization_on, color: Colors.amber, size: 16),
                         ],
                       ),
                     ),
@@ -1108,10 +1624,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.grey[200],
                           foregroundColor: Colors.black,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         ),
                       ),
                   ],
@@ -1146,15 +1659,9 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
       builder: (context) {
         return SingleChildScrollView(
           child: AlertDialog(
-            title: const Text(
-              'Send a Superchat',
-              style: TextStyle(fontSize: 16),
-            ),
+            title: const Text('Send a Superchat', style: TextStyle(fontSize: 16)),
             contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            insetPadding: const EdgeInsets.symmetric(
-              horizontal: 20,
-              vertical: 24,
-            ),
+            insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
             content: SizedBox(
               width: double.minPositive,
               child: Column(
@@ -1165,10 +1672,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                     decoration: const InputDecoration(
                       hintText: 'Your special message',
                       border: OutlineInputBorder(),
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
+                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     ),
                     maxLines: 2,
                   ),
@@ -1179,10 +1683,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                       hintText: 'Amount (\$)',
                       border: OutlineInputBorder(),
                       prefixIcon: Icon(Icons.attach_money),
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 0,
-                      ),
+                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 0),
                     ),
                     keyboardType: TextInputType.number,
                   ),
@@ -1214,25 +1715,36 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
     if (textToSend.isEmpty && !isEmoji) return;
     final user = FirebaseAuth.instance.currentUser;
     final username = user?.displayName ?? 'Anonymous';
-    await _cosmosService.insertOne('messages', {
-      'roomId': widget.call.callCid.id,
-      'username': username,
-      'message': isEmoji ? '' : textToSend,
-      'emojis': isEmoji ? [textToSend] : [],
-      'isSuperchat': false,
-      'timestamp': DateTime.now(),
-      'removalTimestamp': isEmoji ? null : DateTime.now(),
-    });
-    if (!isEmoji) {
-      setState(() {
-        _chatController.clear();
-      });
+    try {
+      await _cosmosService.insertOne(
+        'messages',
+        {
+          'id': const Uuid().v4(),
+          'username': username,
+          'message': isEmoji ? '' : textToSend,
+          'emojis': isEmoji ? [textToSend] : [],
+          'isSuperchat': false,
+          'timestamp': DateTime.now().toIso8601String(),
+          'roomId': widget.call.callCid.id,
+        },
+        extraHeaders: {'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]'},
+      );
+
+      if (!isEmoji) {
+        setState(() {
+          _chatController.clear();
+        });
+      }
+    } catch (e) {
+      debugPrint('Error sending chat message: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error sending message: $e')),
+      );
     }
   }
 
   void _sendSuperchat() async {
-    if (_superchatController.text.trim().isEmpty ||
-        _superchatAmountController.text.trim().isEmpty) return;
+    if (_superchatController.text.trim().isEmpty || _superchatAmountController.text.trim().isEmpty) return;
     double? amount = double.tryParse(_superchatAmountController.text.trim());
     if (amount == null) return;
     final user = FirebaseAuth.instance.currentUser;
@@ -1247,46 +1759,55 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
       Colors.pink,
       Colors.indigo,
     ];
-    final avatarColor =
-        avatarColors[DateTime.now().millisecond % avatarColors.length];
+    final avatarColor = avatarColors[DateTime.now().millisecond % avatarColors.length];
 
-    await _cosmosService.insertOne('messages', {
-      'roomId': widget.call.callCid.id,
-      'username': username,
-      'message': _superchatController.text.trim(),
-      'isSuperchat': true,
-      'superchatAmount': amount,
-      'timestamp': DateTime.now(),
-      'removalTimestamp': DateTime.now(),
-      'avatarColor': avatarColor.value,
-    });
+    try {
+      await _cosmosService.insertOne(
+        'messages',
+        {
+          'id': const Uuid().v4(),
+          'username': username,
+          'message': _superchatController.text.trim(),
+          'isSuperchat': true,
+          'superchatAmount': amount,
+          'timestamp': DateTime.now().toIso8601String(),
+          'roomId': widget.call.callCid.id,
+        },
+        extraHeaders: {'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]'},
+      );
 
-    setState(() {
-      _activeSuperchats.add(
-        Superchat(
-          username: username,
-          message: _superchatController.text.trim(),
-          amount: amount,
-          avatarText: username[0].toUpperCase(),
-          avatarColor: avatarColor,
-        ),
+      setState(() {
+        _activeSuperchats.add(
+          Superchat(
+            username: username,
+            message: _superchatController.text.trim(),
+            amount: amount,
+            avatarText: username[0].toUpperCase(),
+            avatarColor: avatarColor,
+          ),
+        );
+        if (_activeSuperchats.length > 10) {
+          _activeSuperchats.removeAt(0);
+        }
+        _superchatController.clear();
+        _superchatAmountController.clear();
+        _currentView = 'chat';
+        _localTimedMessages.add(
+          ChatMessage(
+            username: username,
+            message: _superchatController.text.trim(),
+            isSuperchat: true,
+            superchatAmount: amount,
+            removalTimestamp: DateTime.now().add(const Duration(seconds: 10)),
+          ),
+        );
+      });
+    } catch (e) {
+      debugPrint('Error sending superchat: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error sending superchat: $e')),
       );
-      if (_activeSuperchats.length > 10) {
-        _activeSuperchats.removeAt(0);
-      }
-      _superchatController.clear();
-      _superchatAmountController.clear();
-      _currentView = 'chat';
-      _localTimedMessages.add(
-        ChatMessage(
-          username: username,
-          message: _superchatController.text.trim(),
-          isSuperchat: true,
-          superchatAmount: amount,
-          removalTimestamp: DateTime.now().add(const Duration(seconds: 10)),
-        ),
-      );
-    });
+    }
   }
 
   Widget _buildInteractionButton({
@@ -1304,10 +1825,15 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
             height: 32,
             margin: const EdgeInsets.only(bottom: 4),
             child: image.isNotEmpty
-                ? Image.asset(image, fit: BoxFit.contain)
-                : const Center(
-                    child: Text('🎁', style: TextStyle(fontSize: 24)),
-                  ),
+                ? Image.asset(
+                    image,
+                    fit: BoxFit.contain,
+                    errorBuilder: (context, error, stackTrace) {
+                      debugPrint('Failed to load asset: $image, error: $error');
+                      return const Center(child: Text('🎁', style: TextStyle(fontSize: 24)));
+                    },
+                  )
+                : const Center(child: Text('🎁', style: TextStyle(fontSize: 24))),
           ),
           Text(
             text,
@@ -1355,30 +1881,19 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                     if (message.emojis.isNotEmpty) const SizedBox(width: 4),
                     ...message.emojis.map((emoji) {
                       if (_isAssetPath(emoji)) {
-                        return Image.asset(emoji, width: 20, height: 20);
+                        return Image.asset(emoji, width: 20, height: 20, errorBuilder: (c, e, s) => Text(emoji));
                       }
-                      return Text(
-                        emoji,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          color: Colors.black,
-                        ),
-                      );
+                      return Text(emoji, style: const TextStyle(fontSize: 16, color: Colors.black));
                     }).toList(),
                   ],
                 ),
-                if (message.message != null &&
-                    _isAssetPath(message.message) &&
-                    message.message.endsWith('.png'))
+                if (message.message.isNotEmpty && _isAssetPath(message.message) && message.message.endsWith('.png'))
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
-                    child: Image.asset(message.message, width: 40, height: 40),
+                    child: Image.asset(message.message, width: 40, height: 40, errorBuilder: (c, e, s) => const Text('')),
                   )
-                else if (message.message != null && message.message.isNotEmpty)
-                  Text(
-                    message.message,
-                    style: const TextStyle(color: Colors.black),
-                  ),
+                else if (message.message.isNotEmpty)
+                  Text(message.message, style: const TextStyle(color: Colors.black)),
               ],
             ),
           ),
@@ -1437,10 +1952,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
       onTap: () {
         if (_coinBalance < gift.coins) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Not enough coins! Buy more to continue.'),
-              duration: Duration(seconds: 2),
-            ),
+            const SnackBar(content: Text('Not enough coins! Buy more to continue.'), duration: Duration(seconds: 2)),
           );
           return;
         }
@@ -1451,9 +1963,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
               backgroundColor: Colors.black,
               child: Container(
                 padding: const EdgeInsets.all(16),
-                constraints: BoxConstraints(
-                  maxWidth: MediaQuery.of(context).size.width * 0.8,
-                ),
+                constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.8),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1461,17 +1971,12 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(20),
-                        boxShadow: [
-                          BoxShadow(color: Colors.black12, blurRadius: 6),
-                        ],
+                        boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 6)],
                       ),
-                      padding: EdgeInsets.all(12),
+                      padding: const EdgeInsets.all(12),
                       child: isAsset
-                          ? Image.asset(gift.icon, width: 64, height: 64)
-                          : Text(
-                              gift.icon,
-                              style: const TextStyle(fontSize: 100),
-                            ),
+                          ? Image.asset(gift.icon, width: 64, height: 64, errorBuilder: (c, e, s) => const Icon(Icons.card_giftcard))
+                          : Text(gift.icon, style: const TextStyle(fontSize: 100)),
                     ),
                     const SizedBox(height: 8),
                     Row(
@@ -1479,25 +1984,14 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                       children: [
                         Text(
                           '${gift.coins}',
-                          style: const TextStyle(
-                            color: Colors.black,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
+                          style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 16),
                         ),
                         const SizedBox(width: 4),
-                        const Icon(
-                          Icons.monetization_on,
-                          color: Colors.amber,
-                          size: 20,
-                        ),
+                        const Icon(Icons.monetization_on, color: Colors.amber, size: 20),
                       ],
                     ),
                     const SizedBox(height: 8),
-                    const Text(
-                      'Send to your Artist',
-                      style: TextStyle(color: Colors.grey),
-                    ),
+                    const Text('Send to your Artist', style: TextStyle(color: Colors.grey)),
                     const SizedBox(height: 16),
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
@@ -1532,13 +2026,13 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(16),
-                boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 4)],
+                boxShadow: [const BoxShadow(color: Colors.black12, blurRadius: 4)],
               ),
-              padding: EdgeInsets.all(8),
+              padding: const EdgeInsets.all(8),
               child: SizedBox(
                 width: 56,
                 height: 56,
-                child: Image.asset(gift.icon, fit: BoxFit.contain),
+                child: Image.asset(gift.icon, fit: BoxFit.contain, errorBuilder: (c, e, s) => const Icon(Icons.card_giftcard)),
               ),
             ),
             const SizedBox(height: 8),
@@ -1547,18 +2041,10 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
               children: [
                 Text(
                   '${gift.coins}',
-                  style: const TextStyle(
-                    color: Colors.black,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                  ),
+                  style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 12),
                 ),
                 const SizedBox(width: 4),
-                const Icon(
-                  Icons.monetization_on,
-                  color: Colors.amber,
-                  size: 16,
-                ),
+                const Icon(Icons.monetization_on, color: Colors.amber, size: 16),
               ],
             ),
           ],
@@ -1582,23 +2068,12 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
             const SizedBox(height: 20),
             const Text(
               "Buy Coins",
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
-              ),
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.black),
             ),
             const SizedBox(height: 16),
             _buildCoinOfferCard(),
             const SizedBox(height: 10),
-            const Text(
-              "\$4 Saved",
-              style: TextStyle(
-                color: Colors.pink,
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
-              ),
-            ),
+            const Text("\$4 Saved", style: TextStyle(color: Colors.pink, fontWeight: FontWeight.bold, fontSize: 16)),
             const SizedBox(height: 10),
             _buildUPIOption(),
             const SizedBox(height: 10),
@@ -1608,9 +2083,7 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
               style: const TextStyle(color: Colors.black),
               decoration: InputDecoration(
                 hintText: "user@upihandle",
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
               ),
             ),
@@ -1632,14 +2105,9 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.pink,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(30),
-                  ),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
                 ),
-                child: const Text(
-                  "Complete Purchase",
-                  style: TextStyle(fontSize: 16, color: Colors.white),
-                ),
+                child: const Text("Complete Purchase", style: TextStyle(fontSize: 16, color: Colors.white)),
               ),
             ),
           ],
@@ -1657,43 +2125,18 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
       ),
       child: Row(
         children: [
-          Image.asset("lib/assets/coin_logo_white bg 1.png", height: 32),
+          Image.asset("lib/assets/coin_logo.png", height: 32, errorBuilder: (c, e, s) => const Icon(Icons.monetization_on)),
           const SizedBox(width: 8),
-          const Text(
-            "15",
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: Colors.black,
-            ),
-          ),
+          const Text("15", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.black)),
           const Spacer(),
-          const Text(
-            "\$4",
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: Colors.black,
-            ),
-          ),
+          const Text("\$4", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.black)),
           const SizedBox(width: 10),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: const [
-              Text(
-                "\$8",
-                style: TextStyle(
-                  fontSize: 14,
-                  color: Colors.black,
-                  decoration: TextDecoration.lineThrough,
-                ),
-              ),
+              Text("\$8", style: TextStyle(fontSize: 14, color: Colors.black, decoration: TextDecoration.lineThrough)),
               SizedBox(height: 4),
-              Chip(
-                label: Text("50%off", style: TextStyle(color: Colors.white)),
-                backgroundColor: Colors.red,
-                visualDensity: VisualDensity.compact,
-              ),
+              Chip(label: Text("50%off", style: TextStyle(color: Colors.white)), backgroundColor: Colors.red, visualDensity: VisualDensity.compact),
             ],
           ),
         ],
@@ -1710,22 +2153,13 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
       ),
       child: Row(
         children: [
-          Image.asset("lib/assets/upi.png", height: 32),
+          Image.asset("lib/assets/upi.png", height: 32, errorBuilder: (c, e, s) => const Icon(Icons.payment)),
           const SizedBox(width: 12),
           const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                "UPI app",
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black,
-                ),
-              ),
-              Text(
-                "Pay securely using UPI app",
-                style: TextStyle(color: Colors.grey),
-              ),
+              Text("UPI app", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black)),
+              Text("Pay securely using UPI app", style: TextStyle(color: Colors.grey)),
             ],
           ),
         ],
@@ -1736,15 +2170,10 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
   Future<void> _toggleFullscreen() async {
     setState(() => _fullscreen = !_fullscreen);
     if (_fullscreen) {
-      await SystemChrome.setPreferredOrientations([
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
+      await SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     } else {
-      await SystemChrome.setPreferredOrientations([
-        DeviceOrientation.portraitUp,
-      ]);
+      await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
   }
@@ -1753,13 +2182,20 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
-    final participantDoc = await _cosmosService.findOne(
-        'participants', '${widget.call.callCid.id}_${user.uid}');
+    try {
+      final participantDoc = await _cosmosService.findOne(
+        'participants',
+        user.uid,
+        extraHeaders: {'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]'},
+      );
 
-    if (participantDoc != null) {
-      setState(() {
-        _isCoHost = participantDoc['role'] == 'host';
-      });
+      if (participantDoc != null) {
+        setState(() {
+          _hasEditAccess = participantDoc['hasEditAccess'] ?? false;
+        });
+      }
+    } catch (e) {
+      debugPrint('Error checking edit access: $e');
     }
   }
 
@@ -1769,190 +2205,149 @@ class _LiveStreamScreenState extends State<LiveStreamScreen>
       _currentFloatingGift = _giftAnimationQueue.removeAt(0);
     });
     Future.delayed(const Duration(seconds: 3), () {
-      setState(() {
-        _currentFloatingGift = null;
-      });
-      // Show next in queue
-      if (_giftAnimationQueue.isNotEmpty) {
-        Future.delayed(
-          const Duration(milliseconds: 300),
-          _showNextFloatingGift,
-        );
+      if (mounted) {
+        setState(() {
+          _currentFloatingGift = null;
+        });
+        if (_giftAnimationQueue.isNotEmpty) {
+          Future.delayed(const Duration(milliseconds: 300), _showNextFloatingGift);
+        }
       }
     });
   }
 
   void _startTimedMessageCleanup() {
-    Future.doWhile(() async {
-      await Future.delayed(const Duration(seconds: 1));
+    _messageCleanupTimer?.cancel();
+    _messageCleanupTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
       final now = DateTime.now();
-      setState(() {
-        _localTimedMessages.removeWhere(
-          (msg) =>
-              msg.removalTimestamp != null &&
-              msg.removalTimestamp!.isBefore(now),
-        );
-      });
-      return mounted;
+      bool needsUpdate = _localTimedMessages.any(
+        (msg) => msg.removalTimestamp != null && msg.removalTimestamp!.isBefore(now),
+      );
+      if (needsUpdate && mounted) {
+        setState(() {
+          _localTimedMessages.removeWhere(
+            (msg) => msg.removalTimestamp != null && msg.removalTimestamp!.isBefore(now),
+          );
+        });
+      }
     });
   }
+
+  bool _isSendingGift = false;
 
   Future<void> _sendGift(Gift gift) async {
-    final user = FirebaseAuth.instance.currentUser;
-    final username = user?.displayName ?? 'Anonymous';
-    final List<Color> avatarColors = [
-      Colors.blue,
-      Colors.red,
-      Colors.green,
-      Colors.purple,
-      Colors.orange,
-      Colors.teal,
-      Colors.pink,
-      Colors.indigo,
-    ];
-    final avatarColor =
-        avatarColors[DateTime.now().millisecond % avatarColors.length];
+    if (!mounted || _isSendingGift) return;
 
-    await _cosmosService.insertOne('gifts', {
-      'roomId': widget.call.callCid.id,
-      'senderName': username,
-      'giftIcon': gift.icon,
-      'coins': gift.coins,
-      'avatarText': username.isNotEmpty ? username[0].toUpperCase() : 'A',
-      'avatarColor': avatarColor.value,
-      'timestamp': DateTime.now(),
-    });
+    try {
+      setState(() {
+        _isSendingGift = true;
+      });
 
-    setState(() {
-      _activeSentGifts.add(
-        SentGift(
-          senderName: username,
-          icon: gift.icon,
-          coins: gift.coins,
-          avatarText: username[0].toUpperCase(),
-          avatarColor: avatarColor,
-        ),
-      );
-      if (_activeSentGifts.length > 10) {
-        _activeSentGifts.removeAt(0);
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('You must be logged in to send gifts')),
+          );
+        }
+        return;
       }
-      _localTimedMessages.add(
-        ChatMessage(
-          username: username,
-          message: '',
-          isGift: true,
-          giftIcon: gift.icon,
-          removalTimestamp: DateTime.now().add(const Duration(seconds: 10)),
-        ),
+
+      final username = user.displayName ?? 'Anonymous';
+      final userId = user.uid;
+
+      await _cosmosService.insertOne(
+        'gift_transactions',
+        {
+          'id': const Uuid().v4(),
+          'giftId': gift.id,
+          'giftName': gift.name,
+          'giftValue': gift.value,
+          'senderId': userId,
+          'senderName': username,
+          'timestamp': DateTime.now().toIso8601String(),
+          'roomId': widget.call.callCid.id,
+          'coins': gift.coins,
+          'icon': gift.icon,
+        },
+        extraHeaders: {'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]'},
       );
-      _giftAnimationQueue.add({'icon': gift.icon, 'key': UniqueKey()});
-      if (_currentFloatingGift == null) {
-        _showNextFloatingGift();
-      }
-    });
-  }
-}
 
-class FloatingEmojiPicker extends StatelessWidget {
-  final List<String> emojis;
-  final void Function(String) onEmojiSelected;
-  final VoidCallback onDismiss;
-  const FloatingEmojiPicker({
-    required this.emojis,
-    required this.onEmojiSelected,
-    required this.onDismiss,
-    super.key,
-  });
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: Stack(
-        children: [
-          GestureDetector(
-            onTap: onDismiss,
-            behavior: HitTestBehavior.translucent,
-            child: Container(width: 60, height: 220, color: Colors.transparent),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black26,
-                  blurRadius: 8,
-                  offset: Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: emojis
-                  .map(
-                    (emoji) => GestureDetector(
-                      onTap: () => onEmojiSelected(emoji),
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(vertical: 6),
-                        padding: const EdgeInsets.all(8),
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Text(
-                          emoji,
-                          style: const TextStyle(fontSize: 22),
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+      final List<Color> avatarColors = [
+        Colors.blue,
+        Colors.red,
+        Colors.green,
+        Colors.purple,
+        Colors.orange,
+        Colors.teal,
+        Colors.pink,
+        Colors.indigo,
+      ];
+      final avatarColor = avatarColors[DateTime.now().millisecond % avatarColors.length];
 
-class _FloatingGiftAnimation extends StatelessWidget {
-  final String icon;
-  const _FloatingGiftAnimation({required this.icon});
-  @override
-  Widget build(BuildContext context) {
-    final screenHeight = MediaQuery.of(context).size.height;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.0, end: 1.0),
-      duration: const Duration(seconds: 3),
-      builder: (context, value, child) {
-        final bottom =
-            40.0 + (screenHeight * 0.2) * (1 - value); // move up 20% of screen
-        final opacity = value < 0.1
-            ? value * 10
-            : value > 0.8
-                ? 1 - (value - 0.8) * 5
-                : 1.0;
-        return Positioned(
-          left: MediaQuery.of(context).size.width / 2 - 32,
-          bottom: bottom,
-          child: Opacity(
-            opacity: opacity,
-            child: icon.endsWith('.png')
-                ? Image.asset(
-                    icon,
-                    width: 64,
-                    height: 64,
-                    errorBuilder: (c, e, s) => Icon(
-                      Icons.card_giftcard,
-                      color: Colors.purple,
-                      size: 64,
-                    ),
-                  )
-                : Text(icon, style: const TextStyle(fontSize: 64)),
+      await _cosmosService.insertOne(
+        'gifts',
+        {
+          'id': const Uuid().v4(),
+          'senderName': username,
+          'icon': gift.icon,
+          'coins': gift.coins,
+          'avatarText': username[0].toUpperCase(),
+          'avatarColor': avatarColor.value,
+          'timestamp': DateTime.now().toIso8601String(),
+          'roomId': widget.call.callCid.id,
+        },
+        extraHeaders: {
+          'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]',
+        },
+      );
+
+      setState(() {
+        _activeSentGifts.add(
+          SentGift(
+            senderName: username,
+            icon: gift.icon,
+            coins: gift.coins,
+            avatarText: username[0].toUpperCase(),
+            avatarColor: avatarColor,
           ),
         );
-      },
-    );
+        if (_activeSentGifts.length > 10) {
+          _activeSentGifts.removeAt(0);
+        }
+        _localTimedMessages.add(
+          ChatMessage(
+            username: username,
+            message: '',
+            isGift: true,
+            giftIcon: gift.icon,
+            removalTimestamp: DateTime.now().add(const Duration(seconds: 10)),
+          ),
+        );
+        _giftAnimationQueue.add({'icon': gift.icon, 'key': UniqueKey()});
+        if (_currentFloatingGift == null) {
+          _showNextFloatingGift();
+        }
+        _coinBalance = (_coinBalance - gift.coins).clamp(0, _coinBalance);
+      });
+    } catch (e) {
+      debugPrint('Failed to send gift: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to send gift. Please try again.')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSendingGift = false;
+          _showGiftPicker = false;
+        });
+      }
+    }
   }
 }

@@ -244,7 +244,7 @@ class _ExplorePageState extends State<ExplorePage> {
         } else if (title == "Rooms") {
           Navigator.push(
             context,
-            MaterialPageRoute(builder: (context) => InteractiveRoomsScreen()),
+            MaterialPageRoute(builder: (context) => JoinLiveRoomsScreen()),
           );
         } else if (title == "Live Events") {
           Navigator.push(

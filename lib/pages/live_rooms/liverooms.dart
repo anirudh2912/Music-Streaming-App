@@ -1,130 +1,311 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/physics.dart';
-import 'package:websonix/pages/live_rooms/highlights.dart';
-import 'package:websonix/pages/live_rooms/live_stream_screen.dart';
-import 'package:websonix/services/cosmos_rest_service.dart';
-import 'package:stream_video/stream_video.dart';
-import 'package:websonix/providers/artist_provider.dart';
-import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:stream_video/stream_video.dart' hide ConnectionState;
+import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 
-class InteractiveRoomsScreen extends StatefulWidget {
-  const InteractiveRoomsScreen({super.key});
+import 'live_stream_screen.dart';
+import '../../services/stream_video_helper.dart';
+import '../../services/cosmos_rest_service.dart';
+import 'live_room.dart';
+
+class JoinLiveRoomsScreen extends StatefulWidget {
+  const JoinLiveRoomsScreen({Key? key}) : super(key: key);
 
   @override
-  State<InteractiveRoomsScreen> createState() => _InteractiveRoomsScreenState();
+  _JoinLiveRoomsScreenState createState() => _JoinLiveRoomsScreenState();
 }
 
-class _InteractiveRoomsScreenState extends State<InteractiveRoomsScreen> {
-  bool isUpcomingSelected = true;
-  String? _joiningRoomId;
-  final CosmosRestService _cosmosService = CosmosRestService();
-
-  final List<String> roomList = List.generate(6, (index) => 'Aniruth Ravi');
+class _JoinLiveRoomsScreenState extends State<JoinLiveRoomsScreen> {
+  final _cosmosService = CosmosRestService();   // keep one instance
+  String _selectedFilter = 'Ongoing';
+  bool _isJoining = false;
+  late Future<List<LiveRoom>> _roomsFuture;
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF1E102A),
-      body: SafeArea(
+  void initState() {
+    super.initState();
+    _loadRooms();
+  }
+
+  void _loadRooms() {
+    setState(() => _roomsFuture = _fetchActiveRooms());
+  }
+
+  /* ───────────────────────── COSMOS QUERY ───────────────────────── */
+
+  /// Returns every document where `isActive` == true.
+  Future<List<LiveRoom>> _fetchActiveRooms() async {
+    try {
+      final url = '${_cosmosService.baseUrl}/dbs/musicAppDB/colls/live_rooms/docs';
+      final body = {
+        'query'     : 'SELECT * FROM c WHERE c.isActive = true',
+        'parameters': []
+      };
+
+      final result = await _cosmosService.queryCosmos(
+        url: url,
+        method: 'POST',
+        body: body,
+      );
+
+      final docs = (result['Documents'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+
+      return docs.map(LiveRoom.fromJson).toList();
+    } catch (e, st) {
+      debugPrint('Error fetching active rooms: $e\n$st');
+      return [];
+    }
+  }
+
+  /* ───────────────────────── join room logic ────────────────────── */
+
+  Future<void> _joinRoom(String roomId, LiveRoom room) async {
+    setState(() => _isJoining = true);
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) throw Exception('User not logged in');
+
+      /* add viewer to participants */
+      final participant = {
+        'userId'   : user.uid,
+        'userName' : user.displayName ?? 'User ${user.uid.substring(0, 6)}',
+        'role'     : 'viewer',
+        'joinedAt' : DateTime.now().toIso8601String(),
+      };
+
+      await _cosmosService.updateOne(
+        'live_rooms',
+        roomId,
+        {r'$push': {'participants': participant}},
+        extraHeaders: {'x-ms-documentdb-partitionkey': '["$roomId"]'},
+      );
+
+      /* join Stream call */
+      final call = StreamVideo.instance.makeCall(
+        callType: StreamCallType.liveStream(),
+        id: roomId,
+      )..connectOptions = CallConnectOptions(
+          camera: TrackOption.disabled(),
+          microphone: TrackOption.disabled(),
+        );
+
+      final result = await call.join();
+      if (!result.isSuccess) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Failed to join room: $result')),
+          );
+        }
+        return;
+      }
+
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => LiveStreamScreen(
+            call     : call,
+            isHost   : false,
+            roomId   : room.id,
+            roomTitle: room.title,
+            hostName : room.hostName,
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Error joining room: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Error joining room: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _isJoining = false);
+    }
+  }
+
+  /* ------------- helper to create a dummy room for testing -------- */
+
+  Future<void> _createTestRoom() async {
+    try {
+      final roomId = 'test-room-${DateTime.now().millisecondsSinceEpoch}';
+      final testRoom = {
+        'id'        : roomId,
+        'title'     : 'Test Live Room',
+        'hostName'  : 'Test Host',
+        'isActive'  : true,
+        'isLive'    : true,
+        'createdAt' : DateTime.now().toIso8601String(),
+        'participants': [],
+      };
+
+      await _cosmosService.insertOne(
+        'live_rooms',
+        testRoom,
+        extraHeaders: {'x-ms-documentdb-partitionkey': '["$roomId"]'},
+      );
+
+      _loadRooms();
+    } catch (e) {
+      debugPrint('Error creating test room: $e');
+    }
+  }
+
+  /* ──────────────────────────  UI widgets  ──────────────────────── */
+
+  Widget _buildFilterChip(String label) {
+    final isSelected = _selectedFilter == label;
+    return GestureDetector(
+      onTap: () => setState(() => _selectedFilter = label),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        decoration: BoxDecoration(
+          color: isSelected ? Colors.pinkAccent : Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isSelected ? Colors.pinkAccent : Colors.grey,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: isSelected ? Colors.white : Colors.grey,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRoomCard(LiveRoom room) {
+    final diff = DateTime.now().difference(room.createdAt);
+    final timeAgo = diff.inMinutes < 60
+        ? '${diff.inMinutes} min ago'
+        : diff.inHours < 24
+            ? '${diff.inHours} hr ago'
+            : '${diff.inDays} day ago';
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Card(
+        color: Colors.grey[900],
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          padding: const EdgeInsets.all(12.0),
+          child: Row(
             children: [
-              // Header
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    "Interactive Rooms",
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
+              /* thumbnail */
+              Container(
+                width: 80,
+                height: 80,
+                decoration: BoxDecoration(
+                  color: Colors.grey[800],
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Stack(
+                  children: [
+                    const Align(
+                      alignment: Alignment.center,
+                      child: Icon(Icons.live_tv, size: 40, color: Colors.grey),
                     ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white),
-                    onPressed: () {
-                      Navigator.pop(context);
-                    },
-                  )
-                ],
-              ),
-
-              const SizedBox(height: 16),
-
-              // Tabs
-              Row(
-                children: [
-                  GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        isUpcomingSelected = true;
-                      });
-                    },
-                    child: _buildTabButton("Upcoming", isUpcomingSelected),
-                  ),
-                  const SizedBox(width: 10),
-                  GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        isUpcomingSelected = false;
-                      });
-                    },
-                    child: _buildTabButton("Ongoing", !isUpcomingSelected),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 24),
-
-              // Content in Expanded to make it scrollable and sized properly
-              Expanded(
-                child: FutureBuilder<List<Map<String, dynamic>>>(
-                  future: _fetchLiveRooms(),
-                  builder: (context, snapshot) {
-                    if (!snapshot.hasData) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    final rooms = snapshot.data!;
-                    if (rooms.isEmpty) {
-                      return const Center(
-                        child: Text(
-                          "No live rooms right now.",
-                          style: TextStyle(color: Colors.white70),
+                    if (room.isLive)
+                      Positioned(
+                        top: 4,
+                        left: 4,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.red,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Text(
+                            'LIVE',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ),
-                      );
-                    }
-                    return ListView.builder(
-                      itemCount: rooms.length,
-                      itemBuilder: (context, index) {
-                        final room = rooms[index];
-                        if (!room.containsKey('username')) {
-                          return SizedBox.shrink();
-                        }
-                        final username = room['username'];
-                        final artistProvider =
-                            Provider.of<ArtistProvider>(context, listen: false);
-                        final artist =
-                            artistProvider.getArtistByUsername(username);
-                        final profilePic = artist?['profilePicture'] ?? '';
-                        final stageName = artist?['stageName'] ?? 'Artist';
-                        final viewers = room['viewerCount'] ?? 0;
-                        final title = room['title'] ?? 'Live Show';
-                        return _buildRoomCard(
-                          context,
-                          profilePic,
-                          viewers,
-                          stageName,
-                          title,
-                          room['isLive'] == true,
-                          room['_id'].toString(),
-                          _joiningRoomId == room['_id'].toString(),
-                        );
-                      },
-                    );
-                  },
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              /* details */
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      room.title,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Hosted by ${room.username ?? room.hostName}',
+                      style: TextStyle(color: Colors.grey[400], fontSize: 14),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: room.isLive ? Colors.red : Colors.grey,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            room.isLive ? 'LIVE' : 'ENDED',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(timeAgo,
+                            style: TextStyle(
+                                color: Colors.grey[500], fontSize: 12)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              /* join button */
+              GestureDetector(
+                onTap: _isJoining ? null : () => _joinRoom(room.id, room),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 20, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: _isJoining ? Colors.grey : Colors.pinkAccent,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: _isJoining
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor:
+                                AlwaysStoppedAnimation<Color>(Colors.white),
+                          ),
+                        )
+                      : const Text(
+                          'Join',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                 ),
               ),
             ],
@@ -134,216 +315,111 @@ class _InteractiveRoomsScreenState extends State<InteractiveRoomsScreen> {
     );
   }
 
-  Widget _buildTabButton(String title, bool selected) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-      decoration: BoxDecoration(
-        color: selected ? Colors.pinkAccent : Colors.transparent,
-        borderRadius: BorderRadius.circular(25),
-        border: Border.all(color: Colors.white),
-      ),
-      child: Text(
-        title,
-        style: const TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    );
-  }
+  /* ───────────────────────── Scaffold / FutureBuilder ──────────── */
 
-  Widget _buildRoomCard(
-    BuildContext context,
-    String profilePic,
-    int viewers,
-    String artistName,
-    String eventTitle,
-    bool isLive,
-    String roomId,
-    bool isLoading,
-  ) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF30164F),
-        borderRadius: BorderRadius.circular(16),
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        title: const Text('Interactive Rooms',
+            style: TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.bold)),
+        leading: IconButton(
+          icon: const Icon(Icons.close, color: Colors.white),
+          onPressed: () => Navigator.pop(context),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add, color: Colors.white),
+            tooltip: 'Create Test Room',
+            onPressed: _createTestRoom,
+          )
+        ],
+        elevation: 0,
       ),
-      child: Row(
+      body: Column(
         children: [
-          // Profile Picture
+          /* filter chips */
           Padding(
-            padding: const EdgeInsets.all(12.0),
-            child: Stack(
+            padding: const EdgeInsets.all(16),
+            child: Row(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: profilePic.isNotEmpty
-                      ? Image.network(
-                          profilePic,
-                          width: 60,
-                          height: 60,
-                          fit: BoxFit.cover,
-                        )
-                      : Container(
-                          width: 60,
-                          height: 60,
-                          color: Colors.grey[300],
-                          child: const Icon(Icons.person, size: 40),
-                        ),
-                ),
-                if (isLive)
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.red,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Text(
-                        "LIVE",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
+                _buildFilterChip('Ongoing'),
+                const SizedBox(width: 12),
+                _buildFilterChip('Upcoming'),
+                const SizedBox(width: 12),
+                _buildFilterChip('Superfans'),
               ],
             ),
           ),
-          // Info
-          Expanded(
-            child: Padding(
-              padding:
-                  const EdgeInsets.symmetric(vertical: 16.0, horizontal: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    eventTitle,
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    artistName,
-                    style: const TextStyle(color: Colors.white70, fontSize: 13),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Icon(Icons.remove_red_eye,
-                          color: Colors.pinkAccent, size: 16),
-                      const SizedBox(width: 4),
-                      Text(
-                        "$viewers watching",
-                        style: const TextStyle(
-                            color: Colors.pinkAccent, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+          /* refresh */
+          Align(
+            alignment: Alignment.centerRight,
+            child: IconButton(
+              icon: const Icon(Icons.refresh, color: Colors.white),
+              tooltip: 'Refresh',
+              onPressed: _loadRooms,
             ),
           ),
-          // Join Button
-          Padding(
-            padding: const EdgeInsets.only(right: 16.0),
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.pinkAccent,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-              ),
-              onPressed: isLoading ? null : () => _joinRoom(roomId),
-              child: isLoading
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        color: Colors.white,
-                        strokeWidth: 2,
-                      ),
-                    )
-                  : const Text("Join"),
+          /* list */
+          Expanded(
+            child: FutureBuilder<List<LiveRoom>>(
+              future: _roomsFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(
+                      child:
+                          CircularProgressIndicator(color: Colors.pinkAccent));
+                }
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text('Error loading rooms: ${snapshot.error}',
+                            style: const TextStyle(color: Colors.white),
+                            textAlign: TextAlign.center),
+                        const SizedBox(height: 16),
+                        ElevatedButton(
+                          onPressed: _loadRooms, child: const Text('Retry')),
+                      ],
+                    ),
+                  );
+                }
+                final rooms = snapshot.data ?? [];
+                if (rooms.isEmpty) {
+                  return Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.live_tv_outlined,
+                            size: 64, color: Colors.grey[600]),
+                        const SizedBox(height: 16),
+                        Text('No ${_selectedFilter.toLowerCase()} rooms available',
+                            style:
+                                TextStyle(color: Colors.grey[400], fontSize: 16)),
+                        const SizedBox(height: 16),
+                        ElevatedButton(
+                          onPressed: _createTestRoom,
+                          child: const Text('Create Test Room'),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+                return ListView.builder(
+                  itemCount: rooms.length,
+                  itemBuilder: (_, i) => _buildRoomCard(rooms[i]),
+                );
+              },
             ),
           ),
         ],
       ),
     );
-  }
-
-  Future<void> _joinRoom(String roomId) async {
-    setState(() {
-      _joiningRoomId = roomId;
-    });
-    try {
-      final room = await _cosmosService.findOne('live_rooms', roomId);
-      if (room == null || room['isLive'] != true) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('This room is no longer live.')),
-        );
-        return;
-      }
-
-      final client = StreamVideo.instance;
-      final call = client.makeCall(
-        callType: StreamCallType.liveStream(),
-        id: roomId,
-      );
-      call.connectOptions = CallConnectOptions(
-        camera: TrackOption.disabled(),
-        microphone: TrackOption.disabled(),
-      );
-      final joinResult = await call.join();
-      if (joinResult.isSuccess) {
-        // Increment viewerCount using REST API
-        await _cosmosService.updateOne('live_rooms', roomId, {
-          'viewerCount': (room['viewerCount'] ?? 0) + 1,
-        }, extraHeaders: {
-          'x-ms-documentdb-partitionkey': '["$roomId"]'
-        });
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => LiveStreamScreen(
-              call: call,
-              isHost: false,
-            ),
-          ),
-        );
-      } else {
-        debugPrint('Failed to join call: ${joinResult.toString()}');
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text('Failed to join call: ${joinResult.toString()}')),
-        );
-      }
-    } catch (e) {
-      debugPrint('Error joining room: $e');
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Error joining room: $e')));
-    } finally {
-      if (mounted) {
-        setState(() {
-          _joiningRoomId = null;
-        });
-      }
-    }
-  }
-
-  Future<List<Map<String, dynamic>>> _fetchLiveRooms() async {
-    return await _cosmosService.find('live_rooms', {'isLive': true});
   }
 }
