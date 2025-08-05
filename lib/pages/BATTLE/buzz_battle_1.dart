@@ -7,6 +7,42 @@ import 'package:uuid/uuid.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as sv;
 import 'package:stream_video_flutter/stream_video_flutter.dart'
     show CallParticipantState, CallState, SfuTrackType;
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
+
+// Gift model (same as live rooms)
+class Gift {
+  final String id;
+  final String icon;
+  final int coins;
+  final String name;
+  final int value;
+
+  Gift({
+    required this.id,
+    required this.icon,
+    required this.coins,
+    this.name = '',
+    this.value = 0,
+  });
+}
+
+// SentGift model (same as live rooms)
+class SentGift {
+  final String senderName;
+  final String icon;
+  final int coins;
+  final String avatarText;
+  final Color avatarColor;
+
+  SentGift({
+    required this.senderName,
+    required this.icon,
+    required this.coins,
+    required this.avatarText,
+    required this.avatarColor,
+  });
+}
 
 class BuzzBattle1 extends StatefulWidget {
   final sv.Call call;
@@ -52,6 +88,38 @@ class _BuzzBattle1State extends State<BuzzBattle1> {
       'YOUR_COSMOS_DB_ENDPOINT'; // e.g., https://websonixsql.documents.azure.com:443
   static const String _cosmosDbKey = 'YOUR_COSMOS_DB_KEY';
 
+  // Gift system (same as live rooms)
+  int _coinBalance = 200;
+  final List<Gift> _gifts = [
+    Gift(id: '1', icon: 'assets/giftpack/applause.png', coins: 5),
+    Gift(id: '2', icon: 'assets/giftpack/bird2.png', coins: 5),
+    Gift(id: '3', icon: 'assets/giftpack/bird.png', coins: 5),
+    Gift(id: '4', icon: 'assets/giftpack/coffeemug.png', coins: 5),
+    Gift(id: '5', icon: 'assets/giftpack/djremix.png', coins: 5),
+    Gift(id: '6', icon: 'assets/giftpack/guitarhead.png', coins: 5),
+    Gift(id: '7', icon: 'assets/giftpack/guitar.png', coins: 5),
+    Gift(id: '8', icon: 'assets/giftpack/headset.png', coins: 5),
+    Gift(id: '9', icon: 'assets/giftpack/heart.png', coins: 5),
+    Gift(id: '10', icon: 'assets/giftpack/jazz.png', coins: 5),
+    Gift(id: '11', icon: 'assets/giftpack/musicbee.png', coins: 5),
+    Gift(id: '12', icon: 'assets/giftpack/mic.png', coins: 5),
+    Gift(id: '13', icon: 'assets/giftpack/orchestra.png', coins: 5),
+    Gift(id: '14', icon: 'assets/giftpack/piano.png', coins: 5),
+    Gift(id: '15', icon: 'assets/giftpack/playmusic.png', coins: 5),
+    Gift(id: '16', icon: 'assets/giftpack/shark.png', coins: 5),
+    Gift(id: '17', icon: 'assets/giftpack/simphony.png', coins: 5),
+    Gift(id: '18', icon: 'assets/giftpack/singing.png', coins: 5),
+    Gift(id: '19', icon: 'assets/giftpack/violin.png', coins: 5),
+    Gift(id: '20', icon: 'assets/giftpack/skull.png', coins: 5),
+    Gift(id: '21', icon: 'assets/giftpack/sloth.png', coins: 5),
+    Gift(id: '22', icon: 'assets/giftpack/taperecorder.png', coins: 5),
+    Gift(id: '23', icon: 'assets/giftpack/gramaphone.png', coins: 5),
+    Gift(id: '24', icon: 'assets/giftpack/yo.png', coins: 5),
+  ];
+  final List<Map<String, dynamic>> _activeGiftAnimations = [];
+  final List<SentGift> _activeSentGifts = [];
+  bool _showGiftPicker = false;
+
   @override
   void initState() {
     super.initState();
@@ -69,22 +137,63 @@ class _BuzzBattle1State extends State<BuzzBattle1> {
 
     if (_participants.isEmpty) {
       debugPrint('[BuzzBattle1] No participants with active video tracks');
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No active video streams available')),
-      );
+      // Use post frame callback to show snackbar after widget is built
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('No active video streams available')),
+          );
+        }
+      });
     }
 
     // Initialize call state subscription
     _callSub = _call.state.listen(_updateCallState);
-    _updateCallState(_call.state.value);
+    
+    // Use post frame callback to ensure widget is fully built before updating state
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _updateCallState(_call.state.value);
+      }
+    });
 
     // Start timers
     _startBattleTimer();
     _startReconnectTimer();
 
-    // Update streamStatus and fetch votes
-    _updateStreamStatus();
-    _fetchVotes();
+    // Use post frame callback for async operations to ensure widget is fully built
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        // Update streamStatus and fetch votes
+        _updateStreamStatus();
+        _fetchVotes();
+        // Load user's coin balance from database
+        _loadUserCoinBalance();
+      }
+    });
+  }
+
+  // Load user's coin balance from database
+  Future<void> _loadUserCoinBalance() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user?.email == null) return;
+
+    try {
+      debugPrint('[BuzzBattle1] Loading user coin balance...');
+      final cosmos = CosmosRestService();
+      final coinDoc = await cosmos.findOne('coins', user!.email!);
+      
+      if (coinDoc != null && mounted) {
+        setState(() {
+          _coinBalance = coinDoc['coins'] ?? 200;
+        });
+        debugPrint('[BuzzBattle1] Loaded coin balance: $_coinBalance');
+      } else {
+        debugPrint('[BuzzBattle1] No coin document found, using default balance');
+      }
+    } catch (e) {
+      debugPrint('[BuzzBattle1] Error loading coin balance: $e');
+    }
   }
 
   // Update streamStatus in Cosmos DB
@@ -173,8 +282,8 @@ class _BuzzBattle1State extends State<BuzzBattle1> {
           debugPrint('[BuzzBattle1] Rejoined call');
 
           // Enable camera and microphone using the correct API for this version
-          await _call.setCameraEnabled(true);
-          await _call.setMicrophoneEnabled(true);
+          await _call.setCameraEnabled(enabled: true);
+          await _call.setMicrophoneEnabled(enabled: true);
           
           debugPrint('[BuzzBattle1] Camera and microphone enabled');
           await Future.delayed(const Duration(milliseconds: 500));
@@ -313,30 +422,38 @@ class _BuzzBattle1State extends State<BuzzBattle1> {
   // UI
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: const Color(0xFFB0B0B0),
-        body: Column(
+        backgroundColor: const Color(0xFF3A1100),
+        body: Stack(
           children: [
-            _header(),
-            Expanded(
-              child: Column(
-                children: [
-                  _pane('artist1',
-                      _participants.isNotEmpty ? _participants[0] : null),
-                  Container(height: 2, color: Colors.red),
-                  _pane('artist2',
-                      _participants.length > 1 ? _participants[1] : null),
-                ],
-              ),
+            Column(
+              children: [
+                _header(),
+                Expanded(
+                  child: Column(
+                    children: [
+                      _pane('artist1',
+                          _participants.isNotEmpty ? _participants[0] : null),
+                      Container(height: 2, color: Colors.red),
+                      _pane('artist2',
+                          _participants.length > 1 ? _participants[1] : null),
+                    ],
+                  ),
+                ),
+                _bottomBar(),
+                _banner(),
+              ],
             ),
-            _bottomBar(),
-            _banner(),
+            // Gift animations overlay
+            ..._activeGiftAnimations.map((animation) => _buildGiftAnimation(animation)),
+            // Gift picker overlay
+            if (_showGiftPicker) _buildGiftPicker(),
           ],
         ),
       );
 
   // Header
   Widget _header() => Container(
-        color: const Color(0xFF6C2EB7),
+        color: const Color(0xFF3A1100),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -354,12 +471,12 @@ class _BuzzBattle1State extends State<BuzzBattle1> {
   Widget _pill(String txt) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         decoration: BoxDecoration(
-          color: const Color(0xFFB0B0B0),
+          color: const Color(0xFF000000),
           borderRadius: BorderRadius.circular(20),
         ),
         child: Text(txt,
             style: const TextStyle(
-                color: Colors.black, fontWeight: FontWeight.w600, fontSize: 16)),
+                color: Colors.white, fontWeight: FontWeight.w600, fontSize: 16)),
       );
 
   // Video pane
@@ -381,7 +498,7 @@ class _BuzzBattle1State extends State<BuzzBattle1> {
               )
             else
               Container(
-                color: Colors.black,
+                color: const Color(0xFF3A1100),
                 alignment: Alignment.center,
                 child: Image.asset(
                   id == 'artist1' ? 'assets/avatar1.png' : 'assets/avatar2.png',
@@ -445,19 +562,183 @@ class _BuzzBattle1State extends State<BuzzBattle1> {
     );
   }
 
+  // Gift sending functionality
+  Future<void> _sendGift(Gift gift) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('You must be logged in to send a gift.')),
+        );
+      }
+      return;
+    }
+
+    if (_coinBalance < gift.coins) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Not enough coins! Buy more to continue.'), 
+          duration: Duration(seconds: 2)),
+        );
+      }
+      return;
+    }
+
+    final username = user.displayName ?? 'Anonymous';
+    final userId = user.uid;
+    final cosmos = CosmosRestService();
+    
+    // Create gift data with unique ID for partition key
+    final giftId = const Uuid().v4();
+    final giftData = {
+      'id': giftId,
+      'senderName': username,
+      'senderId': userId,
+      'icon': gift.icon,
+      'coins': gift.coins,
+      'avatarText': username[0].toUpperCase(),
+      'avatarColor': Colors.blue.value,
+      'timestamp': DateTime.now().toIso8601String(),
+      'roomId': widget.roomId,
+      'battleId': _battleId,
+      'type': 'battle_gift',
+      'giftName': gift.icon.split('/').last.split('.').first,
+    };
+    
+    debugPrint('[BuzzBattle1] Attempting to send gift to Cosmos DB: ${giftData.toString()}');
+    debugPrint('[BuzzBattle1] Room ID: ${widget.roomId}');
+    debugPrint('[BuzzBattle1] Battle ID: $_battleId');
+    debugPrint('[BuzzBattle1] Gift ID: $giftId');
+    debugPrint('[BuzzBattle1] User Email: ${user.email}');
+    debugPrint('[BuzzBattle1] Current Coin Balance: $_coinBalance');
+    debugPrint('[BuzzBattle1] Gift Cost: ${gift.coins}');
+    
+    try {
+      // Try to send to Cosmos DB - let CosmosRestService handle partition key automatically
+      debugPrint('[BuzzBattle1] Calling cosmos.insertOne...');
+      final result = await cosmos.insertOne(
+        'gifts',
+        giftData,
+      );
+      
+      debugPrint('[BuzzBattle1] Gift successfully sent to Cosmos DB: $result');
+      
+      // Verify gift was stored by checking if it exists
+      try {
+        final storedGift = await cosmos.findOne('gifts', giftId);
+        if (storedGift != null) {
+          debugPrint('[BuzzBattle1] ✅ Gift verified in database');
+        } else {
+          debugPrint('[BuzzBattle1] ⚠️ Gift not found in database after insertion');
+        }
+      } catch (verifyError) {
+        debugPrint('[BuzzBattle1] Error verifying gift: $verifyError');
+      }
+      
+      // Update user's coin balance in the database
+      final userEmail = user.email;
+      if (userEmail != null) {
+        try {
+          debugPrint('[BuzzBattle1] Updating user coin balance...');
+          final coinDoc = await cosmos.findOne('coins', userEmail);
+          
+          if (coinDoc != null) {
+            // Update existing coin balance
+            await cosmos.updateOne('coins', userEmail, {
+              'coins': (coinDoc['coins'] ?? 0) - gift.coins,
+              'lastUpdated': DateTime.now().toIso8601String(),
+            }, extraHeaders: {
+              'x-ms-documentdb-partitionkey': '["$userEmail"]'
+            });
+            debugPrint('[BuzzBattle1] Coin balance updated successfully');
+          } else {
+            // Create new coin document if it doesn't exist
+            await cosmos.insertOne('coins', {
+              'id': userEmail,
+              'coins': 200 - gift.coins, // Default 200 coins minus gift cost
+              'lastUpdated': DateTime.now().toIso8601String(),
+            }, extraHeaders: {
+              'x-ms-documentdb-partitionkey': '["$userEmail"]'
+            });
+            debugPrint('[BuzzBattle1] New coin document created');
+          }
+        } catch (coinError) {
+          debugPrint('[BuzzBattle1] Failed to update coin balance: $coinError');
+          // Don't fail the gift sending if coin update fails
+        }
+      }
+      
+      // Show success message
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('✅ Gift sent successfully!'),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+      
+      // Update local state and show animation only after successful DB insert
+      setState(() {
+        _coinBalance -= gift.coins;
+        _activeGiftAnimations.add({
+          'icon': gift.icon,
+          'key': UniqueKey(),
+          'giftId': giftId, // Store gift ID for proper cleanup
+        });
+      });
+      
+      // Refresh coin balance from database to ensure consistency
+      _loadUserCoinBalance();
+
+      // Remove gift animation after 5 seconds
+      Future.delayed(const Duration(seconds: 5), () {
+        if (mounted) {
+          setState(() {
+            _activeGiftAnimations.removeWhere((anim) => anim['giftId'] == giftId);
+          });
+        }
+      });
+      
+    } catch (e) {
+      // If Cosmos DB fails, show error and don't update local state
+      debugPrint('[BuzzBattle1] Cosmos DB gift sending failed: $e');
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('❌ Failed to send gift to server: $e'),
+            backgroundColor: Colors.red,
+            duration: Duration(seconds: 3),
+          ),
+        );
+      }
+    }
+  }
+
+
+
   // Bottom bar
   Widget _bottomBar() => Container(
-        color: const Color(0xFF2D1152),
+        color: const Color(0xFF000000),
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
         child: Row(children: [
-          Image.asset(
-            'assets/giftpack/applause.png',
-            width: 28,
-            height: 28,
-            errorBuilder: (context, error, stackTrace) => const Icon(
-              Icons.card_giftcard,
-              color: Colors.purpleAccent,
-              size: 28,
+          GestureDetector(
+            onTap: () {
+              setState(() {
+                _showGiftPicker = true;
+              });
+            },
+            child: Image.asset(
+              'assets/giftpack/applause.png',
+              width: 28,
+              height: 28,
+              errorBuilder: (context, error, stackTrace) => const Icon(
+                Icons.card_giftcard,
+                color: Colors.purpleAccent,
+                size: 28,
+              ),
             ),
           ),
           const Spacer(),
@@ -529,4 +810,272 @@ class _BuzzBattle1State extends State<BuzzBattle1> {
           ],
         ),
       );
+
+  // Gift animation widget
+  Widget _buildGiftAnimation(Map<String, dynamic> animation) {
+    return Positioned(
+      left: MediaQuery.of(context).size.width * 0.1,
+      bottom: MediaQuery.of(context).size.height * 0.3,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0.0, end: 1.0),
+        duration: const Duration(milliseconds: 500),
+        builder: (context, value, child) {
+          return Transform.translate(
+            offset: Offset(0, -50 * value),
+            child: Opacity(
+              opacity: value,
+              child: Image.asset(
+                animation['icon'],
+                width: 60,
+                height: 60,
+                errorBuilder: (context, error, stackTrace) => const Icon(
+                  Icons.card_giftcard,
+                  size: 60,
+                  color: Colors.amber,
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // Gift picker widget
+  Widget _buildGiftPicker() {
+    return Positioned.fill(
+      child: Container(
+        color: Colors.black54,
+        child: Column(
+          children: [
+            const Spacer(),
+            Container(
+              height: MediaQuery.of(context).size.height * 0.6,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.only(
+                  topLeft: Radius.circular(24),
+                  topRight: Radius.circular(24),
+                ),
+              ),
+              child: Column(
+                children: [
+                  // Header
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: const BorderRadius.only(
+                        topLeft: Radius.circular(24),
+                        topRight: Radius.circular(24),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Send a Virtual Gift',
+                          style: TextStyle(color: Colors.black, fontSize: 14),
+                        ),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.amber.shade100,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Row(
+                                children: [
+                                  Text('$_coinBalance', style: const TextStyle(fontWeight: FontWeight.bold)),
+                                  const SizedBox(width: 4),
+                                  const Icon(Icons.monetization_on, color: Colors.amber, size: 16),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            if (_coinBalance == 0)
+                              ElevatedButton.icon(
+                                onPressed: () {
+                                  // TODO: Implement buy more coins functionality
+                                  setState(() {
+                                    _showGiftPicker = false;
+                                  });
+                                },
+                                icon: const Icon(Icons.currency_exchange, size: 16),
+                                label: const Text('Buy More'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.grey[200],
+                                  foregroundColor: Colors.black,
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  // Gift grid
+                  Expanded(
+                    child: GridView.builder(
+                      padding: const EdgeInsets.all(16),
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        mainAxisSpacing: 16,
+                        crossAxisSpacing: 16,
+                      ),
+                      itemCount: _gifts.length,
+                      itemBuilder: (context, index) {
+                        final gift = _gifts[index];
+                        return _buildGiftItem(gift);
+                      },
+                    ),
+                  ),
+                  // Close button
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () {
+                          setState(() {
+                            _showGiftPicker = false;
+                          });
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.grey[300],
+                          foregroundColor: Colors.black,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        child: const Text('Close'),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGiftItem(Gift gift) {
+    final isAsset = gift.icon.endsWith('.png');
+    return InkWell(
+      onTap: () {
+        if (_coinBalance < gift.coins) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Not enough coins! Buy more to continue.'), duration: Duration(seconds: 2)),
+            );
+          }
+          return;
+        }
+        showDialog(
+          context: context,
+          builder: (context) {
+            return Dialog(
+              backgroundColor: Colors.black,
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 6)],
+                      ),
+                      padding: const EdgeInsets.all(12),
+                      child: isAsset
+                          ? Image.asset(gift.icon, width: 64, height: 64, errorBuilder: (c, e, s) => const Icon(Icons.card_giftcard))
+                          : Text(gift.icon, style: const TextStyle(fontSize: 100)),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Text(
+                          '${gift.coins} coins',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w500,
+                            fontSize: 16,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.monetization_on, color: Colors.amber, size: 16),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Send ${gift.icon.split('/').last.split('.').first.toUpperCase()} to your artist.',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.blue,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(120, 36),
+                      ),
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        _sendGift(gift);
+                        setState(() {
+                          _showGiftPicker = false;
+                        });
+                      },
+                      child: const Text('Send'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Image.asset(
+            gift.icon,
+            width: 56,
+            height: 56,
+            fit: BoxFit.contain,
+            errorBuilder: (context, error, stackTrace) => const Icon(
+              Icons.card_giftcard,
+              size: 56,
+              color: Colors.grey,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(
+                '${gift.coins} coins',
+                style: const TextStyle(
+                  color: Colors.black,
+                  fontWeight: FontWeight.w500,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(width: 3),
+              const Icon(Icons.monetization_on, color: Colors.amber, size: 12),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }

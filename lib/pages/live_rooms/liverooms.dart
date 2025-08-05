@@ -28,7 +28,8 @@ class _JoinLiveRoomsScreenState extends State<JoinLiveRoomsScreen> {
   }
 
   void _loadRooms() {
-    setState(() => _roomsFuture = _fetchActiveRooms());
+    _roomsFuture = _fetchActiveRooms();
+    setState(() {});
   }
 
   /* ───────────────────────── COSMOS QUERY ───────────────────────── */
