@@ -6,21 +6,30 @@ import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import 'agenda_modal.dart';
 import 'package:websonix/services/cosmos_rest_service.dart';
 import 'dart:async'; // Added for Timer
+import 'package:uuid/uuid.dart';
 
 // Chat message model
 class ChatMessage {
   final String username;
   final String message;
+  final List<String> emojis;
   final bool isSuperchat;
   final double? superchatAmount;
   final DateTime? timestamp;
+  final bool isGift;
+  final String? giftIcon;
+  final DateTime? removalTimestamp;
 
   ChatMessage({
     required this.username,
     required this.message,
+    this.emojis = const [],
     this.isSuperchat = false,
     this.superchatAmount,
     this.timestamp,
+    this.isGift = false,
+    this.giftIcon,
+    this.removalTimestamp,
   });
 }
 
@@ -46,6 +55,8 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
   final List<ChatMessage> _chatMessages = [];
   String? _agendaText;
   final CosmosRestService _cosmosService = CosmosRestService();
+  Timer? _messagePollingTimer; // Add message polling timer
+  List<ChatMessage> _cachedMessages = []; // Cache for messages
 
   @override
   void initState() {
@@ -55,6 +66,9 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
       camera: TrackOption.enabled(),
       microphone: TrackOption.enabled(),
     );
+
+    // Start message polling for real-time updates
+    _startMessagePolling();
 
     // Listen for new gifts (polling every 3 seconds)
     Timer.periodic(const Duration(seconds: 3), (timer) async {
@@ -87,9 +101,79 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
 
   @override
   void dispose() {
+    _messagePollingTimer?.cancel(); // Cancel message polling timer
     _chatController.dispose();
     _leaveRoom();
     super.dispose();
+  }
+
+  // Start message polling for real-time updates
+  void _startMessagePolling() {
+    _messagePollingTimer?.cancel();
+    _messagePollingTimer = Timer.periodic(const Duration(seconds: 3), (timer) async {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      await _fetchMessages();
+    });
+  }
+
+  // Fetch messages from Cosmos DB
+  Future<void> _fetchMessages() async {
+    try {
+      final messages = await _cosmosService.find(
+        'messages',
+        {
+          'roomId': widget.call.callCid.id,
+        },
+      );
+
+      if (mounted) {
+        final List<ChatMessage> newMessages = messages.map((doc) {
+          final messageType = doc['type'] ?? 'message';
+          final isGift = messageType == 'gift';
+          final isSuperchat = messageType == 'superchat';
+          
+          return ChatMessage(
+            username: doc['username'] ?? doc['senderName'] ?? 'Anonymous',
+            message: doc['message'] ?? '',
+            emojis: List<String>.from(doc['emojis'] ?? []),
+            isSuperchat: isSuperchat,
+            superchatAmount: doc['superchatAmount']?.toDouble(),
+            timestamp: DateTime.tryParse(doc['timestamp'] ?? '') ?? DateTime.now(),
+            isGift: isGift,
+            giftIcon: doc['giftIcon'],
+            removalTimestamp: doc['removalTimestamp'] != null
+                ? DateTime.tryParse(doc['removalTimestamp'] ?? '')
+                : null,
+          );
+        }).toList();
+
+        // Check if we have new messages
+        bool hasNewMessages = false;
+        if (_cachedMessages.isEmpty) {
+          hasNewMessages = newMessages.isNotEmpty;
+        } else {
+          // Compare timestamps to detect new messages
+          final lastCachedTimestamp = _cachedMessages
+              .map((msg) => msg.timestamp ?? DateTime.now())
+              .reduce((a, b) => a.isAfter(b) ? a : b);
+          
+          hasNewMessages = newMessages.any((msg) => 
+              (msg.timestamp ?? DateTime.now()).isAfter(lastCachedTimestamp));
+        }
+
+        if (hasNewMessages) {
+          setState(() {
+            _cachedMessages = newMessages;
+          });
+          debugPrint('New messages detected and UI updated - Total messages: ${_cachedMessages.length}');
+        }
+      }
+    } catch (e) {
+      debugPrint('Error fetching messages: $e');
+    }
   }
 
   Future<void> _acceptRequest(String requestId, String userId) async {
@@ -511,36 +595,22 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
             ),
           ),
           Expanded(
-            child: FutureBuilder<List<Map<String, dynamic>>>(
-              future: () async {
-                return await _cosmosService
-                    .find('messages', {'roomId': widget.call.callCid.id});
-              }(),
+            child: StreamBuilder<List<ChatMessage>>(
+              stream: Stream.periodic(const Duration(seconds: 1), (_) => _cachedMessages),
               builder: (context, snapshot) {
-                if (!snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final messages = snapshot.data!;
                 return ListView.builder(
                   padding: const EdgeInsets.all(8),
-                  itemCount: messages.length,
+                  itemCount: _cachedMessages.length,
                   reverse: true,
                   itemBuilder: (context, index) {
-                    final messageData = messages[index];
-                    final message = ChatMessage(
-                      username: messageData['username'] ?? 'Anonymous',
-                      message: messageData['message'],
-                      isSuperchat: messageData['isSuperchat'] ?? false,
-                      superchatAmount: (messageData['superchatAmount'] is num)
-                          ? (messageData['superchatAmount'] as num).toDouble()
-                          : null,
-                      timestamp: messageData['timestamp'] is DateTime
-                          ? messageData['timestamp']
-                          : null,
-                    );
-                    return message.isSuperchat
-                        ? _buildSuperchatMessage(message)
-                        : _buildChatMessage(message);
+                    final message = _cachedMessages[index];
+                    if (message.isSuperchat) {
+                      return _buildSuperchatMessage(message);
+                    } else if (message.isGift) {
+                      return _buildGiftMessage(message);
+                    } else {
+                      return _buildChatMessage(message);
+                    }
                   },
                 );
               },
@@ -804,15 +874,23 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
   void _sendChatMessage() async {
     if (_chatController.text.trim().isEmpty) return;
     final user = FirebaseAuth.instance.currentUser;
-    final username = user?.displayName ?? 'Anonymous';
+    if (user == null) {
+      debugPrint('User not authenticated');
+      return;
+    }
+    final username = user.displayName ?? 'Anonymous';
+    final messageId = const Uuid().v4();
 
     await _cosmosService.insertOne('messages', {
+      'id': messageId,
+      'type': 'message',
+      'senderId': user.uid,
       'roomId': widget.call.callCid.id,
       'username': username,
       'message': _chatController.text.trim(),
       'isSuperchat': false,
-      'timestamp': DateTime.now(),
-    });
+      'timestamp': DateTime.now().toIso8601String(),
+    }, extraHeaders: {'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]'});
 
     setState(() {
       _chatController.clear();
@@ -894,7 +972,47 @@ class _HostLiveStreamScreenState extends State<HostLiveStreamScreen> {
           const SizedBox(height: 8),
           Text(
             message.message,
-            style: const TextStyle(color: Colors.white),
+            style: const TextStyle(color: Colors.black),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGiftMessage(ChatMessage message) {
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.orange[300],
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.orange),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 16,
+            backgroundColor: Colors.orange,
+            child: Text(message.username[0].toUpperCase()),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  message.username,
+                  style: const TextStyle(
+                    color: Colors.black,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  'Sent a gift: ${message.giftIcon ?? '🎁'}',
+                  style: const TextStyle(color: Colors.black),
+                ),
+              ],
+            ),
           ),
         ],
       ),

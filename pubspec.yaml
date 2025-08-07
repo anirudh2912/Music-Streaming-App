@@ -134,12 +134,17 @@ flutter:
     - lib/assets/Googlecalendar.png
     - lib/assets/chat.png
     - lib/assets/Gift box.png
+    - lib/assets/gift.png
+    - lib/assets/buymore.png
     - lib/assets/Sticker.png
     - lib/assets/exclusive_coin.png
     - lib/assets/visa_logo.png
     - lib/assets/card.png
     - lib/assets/upi.png
     - lib/assets/transactionsound.mp3
+    - lib/assets/giftpack/
+
+  
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

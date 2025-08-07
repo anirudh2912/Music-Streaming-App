@@ -58,7 +58,7 @@ class FloatingGiftPicker extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Image.asset(
-                            'assets/Gift box.png',
+                            'lib/assets/Gift box.png',
                             width: 32,
                             height: 32,
                           ),
@@ -111,7 +111,7 @@ class FloatingGiftPicker extends StatelessWidget {
                             ),
                             const SizedBox(width: 4),
                             Image.asset(
-                              'assets/buymore.png',
+                              'lib/assets/buymore.png',
                               width: 16,
                               height: 16,
                             ),
@@ -187,7 +187,7 @@ class FloatingGiftPicker extends StatelessWidget {
                                             ),
                                             const SizedBox(width: 4),
                                             Image.asset(
-                                              'assets/buymore.png',
+                                              'lib/assets/buymore.png',
                                               width: 16,
                                               height: 16,
                                             ),
@@ -247,7 +247,7 @@ class FloatingGiftPicker extends StatelessWidget {
                                   ),
                                   const SizedBox(width: 3),
                                   Image.asset(
-                                    'assets/buymore.png',
+                                    'lib/assets/buymore.png',
                                     width: 12,
                                     height: 12,
                                   ),
@@ -313,7 +313,7 @@ class BuyMoreScreen extends StatelessWidget {
               child: Row(
                 children: [
                   Image.asset(
-                    'assets/buymore.png',
+                    'lib/assets/buymore.png',
                     width: 28,
                     height: 28,
                   ), // Coin icon
@@ -367,7 +367,7 @@ class BuyMoreScreen extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  Image.asset('assets/upi.png', width: 40, height: 40),
+                  Image.asset('lib/assets/upi.png', width: 40, height: 40),
                   const SizedBox(width: 12),
                   const Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

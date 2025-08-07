@@ -148,12 +148,19 @@ class GiftsScreen extends StatelessWidget {
           Center(
             child: Padding(
               padding: const EdgeInsets.all(16.0),
-              child: Text(
-                gift.icon,
-                style: const TextStyle(
-                  fontSize: 48,
-                ),
-              ),
+              child: gift.icon.endsWith('.png') && (gift.icon.startsWith('lib/assets/') || gift.icon.startsWith('assets/'))
+                ? Image.asset(
+                    gift.icon,
+                    width: 48,
+                    height: 48,
+                    errorBuilder: (c, e, s) => const Icon(Icons.card_giftcard, size: 48),
+                  )
+                : Text(
+                    gift.icon,
+                    style: const TextStyle(
+                      fontSize: 48,
+                    ),
+                  ),
             ),
           ),
         ],

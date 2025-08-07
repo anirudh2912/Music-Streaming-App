@@ -269,7 +269,6 @@ class CosmosRestService {
       {Map<String, String>? extraHeaders}) async {
     // Remove any error fields from the document before inserting
     document.remove('code');
-    document.remove('message');
     
     // Initialize headers
     final headers = extraHeaders ?? <String, String>{};
@@ -287,7 +286,7 @@ class CosmosRestService {
         url: url, method: 'POST', body: document, extraHeaders: headers);
     
     // Check if response contains error and throw exception instead of returning it
-    if (result is Map && (result.containsKey('code') || result.containsKey('message'))) {
+    if (result is Map && result.containsKey('code')) {
       print('[CosmosDB][INSERT][ERROR] Insert failed: ${result.toString()}');
       throw Exception('Insert failed: ${result['message'] ?? result['code']}');
     }
@@ -374,7 +373,7 @@ class CosmosRestService {
     }
 
     // Check if currentDoc contains error fields and skip if it does
-    if (currentDoc.containsKey('code') || currentDoc.containsKey('message')) {
+    if (currentDoc.containsKey('code')) {
       print('[CosmosDB][UPDATE][DEBUG] Skipping update - document contains error fields');
       throw Exception('Document contains error fields - cannot update');
     }
@@ -424,7 +423,6 @@ class CosmosRestService {
     
     // Remove any error fields from the document before updating
     updatedDoc.remove('code');
-    updatedDoc.remove('message');
 
     print('[CosmosDB][UPDATE][DEBUG] updatedDoc: ${updatedDoc.toString()}');
     
@@ -433,7 +431,7 @@ class CosmosRestService {
         url: url, method: 'PUT', body: updatedDoc, extraHeaders: headers);
 
     // Check if response contains error and throw exception instead of returning it
-    if (response is Map && (response.containsKey('code') || response.containsKey('message'))) {
+    if (response is Map && response.containsKey('code')) {
       print('[CosmosDB][UPDATE][ERROR] Update failed: ${response.toString()}');
       throw Exception('Update failed: ${response['message'] ?? response['code']}');
     }
@@ -525,7 +523,7 @@ class CosmosRestService {
         // Update the document
         final response = await queryCosmos(url: url, method: 'PUT', body: updatedCouponDoc, extraHeaders: headers);
         
-        if (response is Map && (response.containsKey('code') || response.containsKey('message'))) {
+        if (response is Map && response.containsKey('code')) {
           print('[DEBUG] Failed to update coupon: $response');
           throw Exception('Failed to update coupon: ${response['message'] ?? response['code']}');
         }
