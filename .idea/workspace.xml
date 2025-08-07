@@ -5,27 +5,29 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="ac55c0b7-40a2-4208-ab75-37bc7ea92faa" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/.dart_tool/dartpad/web_plugin_registrant.dart" beforeDir="false" afterPath="$PROJECT_DIR$/.dart_tool/dartpad/web_plugin_registrant.dart" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/libraries/Dart_Packages.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/lib/assets/VENNOM .JPG" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/lib/assets/transactionsound.mp3" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.dart_tool/flutter_build/dart_plugin_registrant.dart" beforeDir="false" afterPath="$PROJECT_DIR$/.dart_tool/flutter_build/dart_plugin_registrant.dart" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.dart_tool/package_config.json" beforeDir="false" afterPath="$PROJECT_DIR$/.dart_tool/package_config.json" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.dart_tool/package_config_subset" beforeDir="false" afterPath="$PROJECT_DIR$/.dart_tool/package_config_subset" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.dart_tool/version" beforeDir="false" afterPath="$PROJECT_DIR$/.dart_tool/version" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.flutter-plugins-dependencies" beforeDir="false" afterPath="$PROJECT_DIR$/.flutter-plugins-dependencies" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/Websonix_flutter.iml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/Websonix_flutter.iml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.idea/libraries/Dart_Packages.xml" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/libraries/Dart_SDK.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/libraries/Dart_SDK.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/libraries/Flutter_Plugins.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/libraries/Flutter_Plugins.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/android/gradle.properties" beforeDir="false" afterPath="$PROJECT_DIR$/android/gradle.properties" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/pages/artist_details.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/artist_details.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/pages/homepage.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/homepage.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/pages/setttings/settings_page.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/setttings/settings_page.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/pages/superListenerScreen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/superListenerScreen.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/linux/flutter/generated_plugin_registrant.cc" beforeDir="false" afterPath="$PROJECT_DIR$/linux/flutter/generated_plugin_registrant.cc" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/linux/flutter/generated_plugin_registrant.h" beforeDir="false" afterPath="$PROJECT_DIR$/linux/flutter/generated_plugin_registrant.h" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/linux/flutter/generated_plugins.cmake" beforeDir="false" afterPath="$PROJECT_DIR$/linux/flutter/generated_plugins.cmake" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/pages/exclusive_drops/checkout_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/exclusive_drops/checkout_screen.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/pages/exclusive_drops/unlock_exclusive_drops_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/exclusive_drops/unlock_exclusive_drops_screen.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/pages/login/signup.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/login/signup.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/pages/login/superlistner.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/login/superlistner.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/pages/reward/reward.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/reward/reward.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/pages/reward/shops_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/reward/shops_screen.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/pages/tabs2.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/tabs2.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/services/cosmos_rest_service.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/cosmos_rest_service.dart" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/macos/Flutter/GeneratedPluginRegistrant.swift" beforeDir="false" afterPath="$PROJECT_DIR$/macos/Flutter/GeneratedPluginRegistrant.swift" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/windows/flutter/generated_plugin_registrant.cc" beforeDir="false" afterPath="$PROJECT_DIR$/windows/flutter/generated_plugin_registrant.cc" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/windows/flutter/generated_plugin_registrant.h" beforeDir="false" afterPath="$PROJECT_DIR$/windows/flutter/generated_plugin_registrant.h" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/windows/flutter/generated_plugins.cmake" beforeDir="false" afterPath="$PROJECT_DIR$/windows/flutter/generated_plugins.cmake" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/pubspec.lock" beforeDir="false" afterPath="$PROJECT_DIR$/pubspec.lock" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/pubspec.yaml" beforeDir="false" afterPath="$PROJECT_DIR$/pubspec.yaml" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -71,7 +73,7 @@
     "cf.first.check.clang-format": "false",
     "cidr.known.project.marker": "true",
     "dart.analysis.tool.window.visible": "false",
-    "git-widget-placeholder": "#8 on Backend",
+    "git-widget-placeholder": "#8 on Rebasing Backend",
     "ignore.virus.scanning.warn.message": "true",
     "io.flutter.reload.alreadyRun": "true",
     "kotlin-language-version-configured": "true",

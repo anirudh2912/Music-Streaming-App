@@ -12,7 +12,7 @@ import 'package:websonix/pages/library/my_library.dart';
 import 'package:websonix/pages/prompttp/prompt_to_playlist.dart';
 import 'package:websonix/pages/reward/reward.dart';
 import 'package:websonix/pages/tabbed_homepage.dart';
-import '../components/premium_button_appbar.dart';
+
 import 'superListenerScreen.dart';
 import 'package:websonix/pages/blend/Handbump.dart';
 import 'package:websonix/pages/blend/blend_intro_screen.dart';
@@ -335,8 +335,6 @@ class _TabsScreenState extends State<TabsScreen> {
                 ),
               ),
             actions: [
-              PremiumButton(),
-              SizedBox(width: 10),
               IconButton(
                   onPressed: () {
                     Navigator.push(context,

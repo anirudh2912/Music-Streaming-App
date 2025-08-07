@@ -323,8 +323,16 @@ class CosmosRestService {
       [Map<String, dynamic>? query]) async {
     String sqlQuery = 'SELECT * FROM c';
     if (query != null && query.isNotEmpty) {
-      final conditions =
-          query.entries.map((e) => "c.${e.key} = '${e.value}'").join(' AND ');
+      final conditions = query.entries.map((e) {
+        final v = e.value;
+        if (v is bool) {
+          return "c.${e.key} = ${v ? 'true' : 'false'}";
+        } else if (v is num) {
+          return "c.${e.key} = $v";
+        } else {
+          return "c.${e.key} = '${v.toString()}'";
+        }
+      }).join(' AND ');
       sqlQuery += ' WHERE $conditions';
     }
 
@@ -447,5 +455,116 @@ class CosmosRestService {
     
     final url = '$baseUrl/dbs/${_getDatabase()}/colls/$collection/docs/$id';
     await queryCosmos(url: url, method: 'DEL', extraHeaders: headers);
+  }
+
+  // Fetch an unused coupon for a brand
+  Future<Map<String, dynamic>?> fetchUnusedCouponForBrand(String brandId) async {
+    print('[DEBUG] Querying for unused coupons with brandId: $brandId');
+    final result = await find('coupons', {'brandId': brandId, 'used': false});
+    print('[DEBUG] Unused coupons result: $result');
+    if (result.isNotEmpty) {
+      return result.first;
+    }
+    return null;
+  }
+
+  // Assign a coupon to a user
+  Future<void> assignCouponToUser({
+    required Map<String, dynamic> couponDocument,
+    required String userId,
+    required String userName,
+    required DateTime assignedAt,
+  }) async {
+    final couponId = couponDocument['id'];
+    print('[DEBUG] Assigning coupon - couponId: $couponId, userId: $userId');
+    
+    // Retry logic for race conditions
+    int maxRetries = 3;
+    int retryCount = 0;
+    
+    while (retryCount < maxRetries) {
+      try {
+        // First, verify the coupon exists and get its current state using a query
+        final existingCoupons = await find('coupons', {'id': couponId});
+        print('[DEBUG] Found ${existingCoupons.length} coupons with ID: $couponId');
+        
+        if (existingCoupons.isEmpty) {
+          throw Exception('Coupon with ID $couponId not found');
+        }
+        
+        final existingCoupon = existingCoupons.first;
+        print('[DEBUG] Existing coupon data: $existingCoupon');
+        
+        // Check if coupon is already used
+        if (existingCoupon['used'] == true) {
+          throw Exception('Coupon is already used');
+        }
+        
+        // Create updated document with assignment data
+        final updatedCouponDoc = Map<String, dynamic>.from(existingCoupon);
+        updatedCouponDoc['used'] = true;
+        updatedCouponDoc['assignedTo'] = userId;
+        updatedCouponDoc['assignedUserName'] = userName;
+        updatedCouponDoc['assignedAt'] = assignedAt.toUtc().toIso8601String();
+        
+        print('[DEBUG] Updated coupon document: $updatedCouponDoc');
+        
+        // Use direct PUT request to update the coupon with the original document structure
+        final url = '$baseUrl/dbs/${_getDatabase()}/colls/coupons/docs/$couponId';
+        
+        // Use brandId as partition key (coupons collection is likely partitioned by brandId)
+        final brandId = existingCoupon['brandId'] ?? couponId;
+        final headers = <String, String>{
+          'x-ms-documentdb-partitionkey': '["$brandId"]',
+        };
+        
+        print('[DEBUG] Using partition key: $brandId (from brandId field)');
+        print('[DEBUG] Request URL: $url');
+        print('[DEBUG] Request headers: $headers');
+        
+        // Update the document
+        final response = await queryCosmos(url: url, method: 'PUT', body: updatedCouponDoc, extraHeaders: headers);
+        
+        if (response is Map && (response.containsKey('code') || response.containsKey('message'))) {
+          print('[DEBUG] Failed to update coupon: $response');
+          throw Exception('Failed to update coupon: ${response['message'] ?? response['code']}');
+        }
+        
+        print('[DEBUG] Successfully updated coupon');
+        return; // Success, exit the retry loop
+        
+      } catch (e) {
+        retryCount++;
+        print('[DEBUG] Attempt $retryCount failed: $e');
+        
+        if (retryCount >= maxRetries) {
+          throw Exception('Failed to assign coupon after $maxRetries attempts: $e');
+        }
+        
+        // Wait a bit before retrying
+        await Future.delayed(Duration(milliseconds: 500 * retryCount));
+      }
+    }
+  }
+
+  // Fetch a user's assigned coupon for a brand
+  Future<Map<String, dynamic>?> fetchUserCouponForBrand(String brandId, String userId) async {
+    final result = await find('coupons', {
+      'brandId': brandId,
+      'assignedTo': userId,
+      'used': true,
+    });
+    if (result.isNotEmpty) {
+      return result.first;
+    }
+    return null;
+  }
+
+  // Check if all coupons for a brand are used
+  Future<bool> areAllCouponsUsedForBrand(String brandId) async {
+    print('[DEBUG] Checking if all coupons are used for brandId: $brandId');
+    final unused = await find('coupons', {'brandId': brandId, 'used': false});
+    print('[DEBUG] Unused coupons for $brandId: $unused');
+    return unused.isEmpty;
   }
 }
