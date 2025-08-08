@@ -68,7 +68,9 @@ class _BuzzBattle1State extends State<BuzzBattle1> {
   late Timer _battleTimer;
   late Timer _votingTimer;
   late Timer _reconnectTimer;
-  int _timeLeft = 10; // 10 seconds
+  // Countdown in seconds. Used for both battle and voting phases.
+  // Battle: 5 minutes (300s), Voting: 2 minutes (120s)
+  int _timeLeft = 300;
   bool _isVotingTime = false;
   bool _isReconnecting = false;
 
@@ -341,19 +343,41 @@ class _BuzzBattle1State extends State<BuzzBattle1> {
   // Timers
   void _startBattleTimer() {
     _battleTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return;
       if (_timeLeft > 0) {
         setState(() => _timeLeft--);
-        if (_timeLeft == 0 && !_isVotingTime) _startVoting();
-      } else {
+      }
+
+      if (_timeLeft == 0) {
         _battleTimer.cancel();
-        _showFinalResults();
+        _startVoting();
       }
     });
   }
 
   void _startVoting() {
+    // Enter voting phase and set 2-minute timer (120 seconds)
     setState(() {
       _isVotingTime = true;
+      _timeLeft = 120;
+    });
+
+    // Start voting countdown
+    _votingTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return;
+      if (_timeLeft > 0) {
+        setState(() => _timeLeft--);
+      }
+
+      if (_timeLeft == 0) {
+        _votingTimer.cancel();
+        if (mounted) {
+          setState(() {
+            _isVotingTime = false;
+          });
+        }
+        _showFinalResults();
+      }
     });
 
     // Navigate to vote screen with battle participants
