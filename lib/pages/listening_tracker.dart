@@ -156,8 +156,7 @@ Future<void> _addHistoryEntry(int totalSeconds, DateTime startTime) async {
 
     // Check if the response is an error (e.g., "NotFound")
     bool isError = historyDoc == null ||
-        (historyDoc is Map &&
-            (historyDoc.containsKey('code') || historyDoc.containsKey('message')));
+        (historyDoc is Map && historyDoc.containsKey('code'));
 
     if (!isError) {
       // Document exists, update it
@@ -215,16 +214,12 @@ Future<void> _addHistoryEntry(int totalSeconds, DateTime startTime) async {
       print('[DEBUG][userListeningStats] findOne returned: $userDoc');
       Map<String, dynamic> userData;
       bool userDocIsError = userDoc == null ||
-          (userDoc is Map &&
-              ((userDoc as Map?)?.containsKey('code') == true ||
-                  (userDoc as Map?)?.containsKey('message') == true));
+          (userDoc is Map && (userDoc as Map?)?.containsKey('code') == true);
       if (!userDocIsError) {
         userData = Map<String, dynamic>.from(userDoc as Map);
       } else {
         userData = {};
-        if (userDoc is Map &&
-            (((userDoc as Map?)?.containsKey('code') == true) ||
-                ((userDoc as Map?)?.containsKey('message') == true))) {
+        if (userDoc is Map && (userDoc as Map?)?.containsKey('code') == true) {
           print(
               '[DEBUG][userListeningStats] Skipping corrupted document with error fields.');
         }

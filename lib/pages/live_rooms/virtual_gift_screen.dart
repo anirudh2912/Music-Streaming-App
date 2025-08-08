@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'live_stream_screen.dart'; // For the Gift class
 import 'floating_gift_picker.dart';
 import 'package:websonix/services/cosmos_rest_service.dart';
+import 'package:uuid/uuid.dart';
 
 class VirtualGiftScreen extends StatefulWidget {
   final String roomId;
@@ -32,16 +33,41 @@ class _VirtualGiftScreenState extends State<VirtualGiftScreen> {
     }
     final username = user.displayName ?? 'Anonymous';
     final cosmos = CosmosRestService();
-    await cosmos.queryCosmos(
-      url: '/gifts',
-      method: 'POST',
-      body: {
-        'roomId': widget.roomId,
+    
+    // First, deduct coins from user's account in Cosmos DB
+    try {
+      await cosmos.updateOne(
+        'users',
+        user.uid,
+        {r'$inc': {'exclusive_coins': -gift.coins}},
+      );
+      debugPrint('Successfully deducted ${gift.coins} coins from user ${user.uid}');
+    } catch (e) {
+      debugPrint('Failed to deduct coins: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to deduct coins: $e')),
+      );
+      return;
+    }
+    
+    final messageId = const Uuid().v4();
+    await cosmos.insertOne(
+      'messages',
+      {
+        'id': messageId,
+        'type': 'gift',
+        'senderId': user.uid,
         'senderName': username,
-        'icon': gift.icon,
+        'message': '',
+        'giftId': gift.id,
+        'giftName': gift.name,
+        'giftValue': gift.value,
+        'giftIcon': gift.icon,
         'coins': gift.coins,
         'timestamp': DateTime.now().toIso8601String(),
+        'roomId': widget.roomId,
       },
+      extraHeaders: {'x-ms-documentdb-partitionkey': '["${widget.roomId}"]'},
     );
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -295,7 +321,7 @@ class _VirtualGiftScreenState extends State<VirtualGiftScreen> {
           ),
           const SizedBox(width: 12),
           IconButton(
-            icon: Image.asset('assets/Gift box.png', width: 32, height: 32),
+            icon: Image.asset('lib/assets/Gift box.png', width: 32, height: 32),
             onPressed: () {
               setState(() => _showGiftPicker = true);
             },

@@ -75,12 +75,12 @@ class ChatInput extends StatelessWidget {
               ),
             ),
           ),
-          if (showPhotoButton)
+          if (showEmojiButton)
             Padding(
               padding: const EdgeInsets.only(left: 4),
               child: IconButton(
-                icon: Icon(Icons.photo, color: Colors.grey, size: 28),
-                onPressed: onPhotoTap,
+                icon: Image.asset('lib/assets/Sticker.png', width: 28, height: 28),
+                onPressed: onEmojiTap,
                 splashRadius: 22,
               ),
             ),
@@ -88,7 +88,7 @@ class ChatInput extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(left: 2),
               child: IconButton(
-                icon: Image.asset('assets/Gift box.png', width: 28, height: 28),
+                icon: Image.asset('lib/assets/Gift box.png', width: 28, height: 28),
                 onPressed: onGiftTap,
                 splashRadius: 22,
               ),

@@ -9,6 +9,7 @@ import 'package:websonix/services/cosmos_rest_service.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:stream_video/stream_video.dart';
 import '../../components/chat_input.dart';
+import '../../components/floating_emoji_picker.dart';
 import 'floating_gift_picker.dart';
 import 'virtual_gift_screen.dart';
 import 'pollwidget.dart';
@@ -43,6 +44,7 @@ class ChatMessage {
   final DateTime? timestamp;
   final bool isGift;
   final String? giftIcon;
+  final int? giftCoins;
   final DateTime? removalTimestamp;
 
   ChatMessage({
@@ -54,6 +56,7 @@ class ChatMessage {
     this.timestamp,
     this.isGift = false,
     this.giftIcon,
+    this.giftCoins,
     this.removalTimestamp,
   });
 }
@@ -132,30 +135,31 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> with TickerProvider
   final List<Superchat> _activeSuperchats = [];
   int _coinBalance = 200;
   final List<Gift> _gifts = [
-    Gift(id: '1', icon: 'assets/giftpack/applause.png', coins: 5),
-    Gift(id: '2', icon: 'assets/giftpack/bird2.png', coins: 5),
-    Gift(id: '3', icon: 'assets/giftpack/bird.png', coins: 5),
-    Gift(id: '4', icon: 'assets/giftpack/coffeemug.png', coins: 5),
-    Gift(id: '5', icon: 'assets/giftpack/djremix.png', coins: 5),
-    Gift(id: '6', icon: 'assets/giftpack/guitarhead.png', coins: 5),
-    Gift(id: '7', icon: 'assets/giftpack/guitar.png', coins: 5),
-    Gift(id: '8', icon: 'assets/giftpack/headset.png', coins: 5),
-    Gift(id: '9', icon: 'assets/giftpack/heart.png', coins: 5),
-    Gift(id: '10', icon: 'assets/giftpack/jazz.png', coins: 5),
-    Gift(id: '11', icon: 'assets/giftpack/musicbee.png', coins: 5),
-    Gift(id: '12', icon: 'assets/giftpack/mic.png', coins: 5),
-    Gift(id: '13', icon: 'assets/giftpack/orchestra.png', coins: 5),
-    Gift(id: '14', icon: 'assets/giftpack/piano.png', coins: 5),
-    Gift(id: '15', icon: 'assets/giftpack/playmusic.png', coins: 5),
-    Gift(id: '16', icon: 'assets/giftpack/shark.png', coins: 5),
-    Gift(id: '17', icon: 'assets/giftpack/simphony.png', coins: 5),
-    Gift(id: '18', icon: 'assets/giftpack/singing.png', coins: 5),
-    Gift(id: '19', icon: 'assets/giftpack/violin.png', coins: 5),
-    Gift(id: '20', icon: 'assets/giftpack/skull.png', coins: 5),
-    Gift(id: '21', icon: 'assets/giftpack/sloth.png', coins: 5),
-    Gift(id: '22', icon: 'assets/giftpack/taperecorder.png', coins: 5),
-    Gift(id: '23', icon: 'assets/giftpack/gramaphone.png', coins: 5),
-    Gift(id: '24', icon: 'assets/giftpack/yo.png', coins: 5),
+    Gift(id: '1', icon: 'lib/assets/giftpack/applause.png', coins: 5),
+    Gift(id: '2', icon: 'lib/assets/giftpack/bird.png', coins: 5),
+    Gift(id: '3', icon: 'lib/assets/giftpack/bird2.png', coins: 5),
+    Gift(id: '4', icon: 'lib/assets/giftpack/coffeemug.png', coins: 5),
+    Gift(id: '5', icon: 'lib/assets/giftpack/djremix.png', coins: 5),
+    Gift(id: '6', icon: 'lib/assets/giftpack/gramaphone.png', coins: 5),
+    Gift(id: '7', icon: 'lib/assets/giftpack/guitar.png', coins: 5),
+    Gift(id: '8', icon: 'lib/assets/giftpack/guitarhead.png', coins: 5),
+    Gift(id: '9', icon: 'lib/assets/giftpack/headset.png', coins: 5),
+    Gift(id: '10', icon: 'lib/assets/giftpack/heart.png', coins: 5),
+    Gift(id: '11', icon: 'lib/assets/giftpack/jazz.png', coins: 5),
+    Gift(id: '12', icon: 'lib/assets/giftpack/mic.png', coins: 5),
+    Gift(id: '13', icon: 'lib/assets/giftpack/musicbee.png', coins: 5),
+    Gift(id: '14', icon: 'lib/assets/giftpack/musicnotes.png', coins: 5),
+    Gift(id: '15', icon: 'lib/assets/giftpack/orchestra.png', coins: 5),
+    Gift(id: '16', icon: 'lib/assets/giftpack/piano.png', coins: 5),
+    Gift(id: '17', icon: 'lib/assets/giftpack/playmusic.png', coins: 5),
+    Gift(id: '18', icon: 'lib/assets/giftpack/shark.png', coins: 5),
+    Gift(id: '19', icon: 'lib/assets/giftpack/simphony.png', coins: 5),
+    Gift(id: '20', icon: 'lib/assets/giftpack/singing.png', coins: 5),
+    Gift(id: '21', icon: 'lib/assets/giftpack/skull.png', coins: 5),
+    Gift(id: '22', icon: 'lib/assets/giftpack/sloth.png', coins: 5),
+    Gift(id: '23', icon: 'lib/assets/giftpack/taperecorder.png', coins: 5),
+    Gift(id: '24', icon: 'lib/assets/giftpack/violin.png', coins: 5),
+    Gift(id: '25', icon: 'lib/assets/giftpack/yo.png', coins: 5),
   ];
   final TextEditingController _superchatController = TextEditingController();
   final TextEditingController _superchatAmountController = TextEditingController();
@@ -170,12 +174,16 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> with TickerProvider
   Timer? _pollingTimer;
   Timer? _messageCleanupTimer;
   Timer? _battleStateTimer;
+  Timer? _messagePollingTimer; // Add message polling timer
   final List<Map<String, dynamic>> _participants = [];
+  List<ChatMessage> _cachedMessages = []; // Cache for messages
+  DateTime? _lastMessageTimestamp; // Track last message timestamp for efficient polling
 
   @override
   void initState() {
     super.initState();
     _currentCall = widget.call;
+    _fetchUserCoinBalance(); // <-- Fetch coin balance from backend
     // Start polling for battle state changes
     _startBattleStatePolling();
     _pollingTimer = Timer.periodic(const Duration(seconds: 2), (timer) async {
@@ -216,6 +224,10 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> with TickerProvider
       );
     });
     _checkEditAccess();
+    
+    // Start message polling for real-time updates
+    _startMessagePolling();
+    
     if (!widget.isHost) {
       widget.call.connectOptions = stream_video.CallConnectOptions(
         camera: stream_video.TrackOption.disabled(),
@@ -356,6 +368,132 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> with TickerProvider
     _startBattleStatePolling();
   }
 
+  Future<void> _fetchUserCoinBalance() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    try {
+      final users = await _cosmosService.find('users', {'uid': user.uid});
+      final userDoc = users.isNotEmpty ? users.first : null;
+      if (userDoc != null && mounted) {
+        setState(() {
+          _coinBalance = userDoc['exclusive_coins'] ?? 0;
+        });
+      }
+    } catch (e) {
+      debugPrint('Failed to fetch coin balance: $e');
+    }
+  }
+
+  // Start message polling for real-time updates
+  void _startMessagePolling() {
+    _messagePollingTimer?.cancel();
+    _messagePollingTimer = Timer.periodic(const Duration(seconds: 3), (timer) async {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      await _fetchMessages();
+    });
+  }
+
+  // Fetch messages from Cosmos DB
+  Future<void> _fetchMessages() async {
+    try {
+      final messages = await _cosmosService.find(
+        'messages',
+        {
+          'roomId': widget.call.callCid.id,
+        },
+      );
+
+      if (mounted) {
+        final newMessages = messages.map((doc) {
+          final messageType = doc['type'] ?? 'message';
+          final isGift = messageType == 'gift';
+          final isSuperchat = messageType == 'superchat';
+          
+          return ChatMessage(
+            username: doc['username'] ?? doc['senderName'] ?? 'Anonymous',
+            message: doc['message'] ?? '',
+            emojis: List<String>.from(doc['emojis'] ?? []),
+            isSuperchat: isSuperchat,
+            superchatAmount: doc['superchatAmount']?.toDouble(),
+            timestamp: DateTime.tryParse(doc['timestamp'] ?? '') ?? DateTime.now(),
+            isGift: isGift,
+            giftIcon: doc['giftIcon'],
+            giftCoins: doc['coins'],
+            removalTimestamp: doc['removalTimestamp'] != null
+                ? DateTime.tryParse(doc['removalTimestamp'] ?? '')
+                : null,
+          );
+        }).toList();
+
+        // Check if we have new messages
+        bool hasNewMessages = false;
+        if (_cachedMessages.isEmpty) {
+          hasNewMessages = newMessages.isNotEmpty;
+        } else {
+          // Compare timestamps to detect new messages
+          final lastCachedTimestamp = _cachedMessages
+              .map((msg) => msg.timestamp ?? DateTime.now())
+              .reduce((a, b) => a.isAfter(b) ? a : b);
+          
+          hasNewMessages = newMessages.any((msg) => 
+              (msg.timestamp ?? DateTime.now()).isAfter(lastCachedTimestamp));
+        }
+
+        if (hasNewMessages) {
+          setState(() {
+            _cachedMessages = newMessages;
+            
+            // Update _activeSuperchats from loaded messages
+            _activeSuperchats.clear();
+            for (var message in newMessages) {
+              if (message.isSuperchat && message.superchatAmount != null) {
+                _activeSuperchats.add(
+                  Superchat(
+                    username: message.username,
+                    message: message.message,
+                    amount: message.superchatAmount!,
+                    avatarText: message.username[0].toUpperCase(),
+                    avatarColor: _getAvatarColor(message.username),
+                  ),
+                );
+              }
+            }
+            // Keep only the last 10 superchats
+            if (_activeSuperchats.length > 10) {
+              _activeSuperchats.removeRange(0, _activeSuperchats.length - 10);
+            }
+            
+            // Update _activeSentGifts from loaded messages
+            _activeSentGifts.clear();
+            for (var message in newMessages) {
+              if (message.isGift && message.giftIcon != null) {
+                _activeSentGifts.add(
+                  SentGift(
+                    senderName: message.username,
+                    icon: message.giftIcon!,
+                    coins: message.giftCoins ?? 0,
+                    avatarText: message.username[0].toUpperCase(),
+                    avatarColor: _getAvatarColor(message.username),
+                  ),
+                );
+              }
+            }
+            // Keep only the last 10 gifts
+            if (_activeSentGifts.length > 10) {
+              _activeSentGifts.removeRange(0, _activeSentGifts.length - 10);
+            }
+          });
+          debugPrint('New messages detected and UI updated - Total messages: ${_cachedMessages.length}');
+        }
+      }
+    } catch (e) {
+      debugPrint('Error fetching messages: $e');
+    }
+  }
+
   void _showGiftDialog() {
     showModalBottomSheet(
       context: context,
@@ -410,12 +548,12 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> with TickerProvider
     _pollingTimer?.cancel();
     _messageCleanupTimer?.cancel();
     _battleStateTimer?.cancel();
+    _messagePollingTimer?.cancel(); // Cancel message polling timer
     _chatController.dispose();
     _superchatController.dispose();
     _superchatAmountController.dispose();
-  super.dispose();
-    _leaveRoom();
     super.dispose();
+    _leaveRoom();
   }
 
   Future<void> _sendJoinRequest() async {
@@ -847,6 +985,25 @@ class _LiveStreamScreenState extends State<LiveStreamScreen> with TickerProvider
                     },
                   ),
                 ),
+              if (_showEmojiPicker)
+                Positioned(
+                  bottom: 120,
+                  right: 16,
+                  child: FloatingEmojiPicker(
+                    emojis: ['😂', '❤️', '👍', '🎵', '🎶', '🔥'],
+                    onEmojiSelected: (emoji) {
+                      _sendChatMessage(message: emoji, isEmoji: true);
+                      setState(() {
+                        _showEmojiPicker = false;
+                      });
+                    },
+                    onDismiss: () {
+                      setState(() {
+                        _showEmojiPicker = false;
+                      });
+                    },
+                  ),
+                ),
               if (_fullscreen)
                 Positioned(
                   top: 16,
@@ -1235,12 +1392,12 @@ Widget _buildBattleModeLayout(List<CallParticipantState> participants) {
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
                   _buildInteractionButton(
-                    image: 'assets/superchat.png',
+                    image: 'lib/assets/super_chat.png',
                     text: 'Superchat',
                     onTap: () => _openSuperchatList(),
                   ),
                   _buildInteractionButton(
-                    image: 'assets/chat.png',
+                    image: 'lib/assets/chat.png',
                     text: 'Chat',
                     onTap: () {
                       setState(() {
@@ -1249,7 +1406,7 @@ Widget _buildBattleModeLayout(List<CallParticipantState> participants) {
                     },
                   ),
                   _buildInteractionButton(
-                    image: 'assets/giftpack/applause.png',
+                    image: 'lib/assets/gift.png',
                     text: 'Virtual Gifts',
                     onTap: () {
                       setState(() {
@@ -1427,35 +1584,14 @@ Widget _buildBattleModeLayout(List<CallParticipantState> participants) {
                     Flexible(
                       child: Container(
                         color: Colors.white,
-                        child: FutureBuilder<List<Map<String, dynamic>>>(
-                          future: _cosmosService.find(
-                            'messages',
-                            {
-                              'roomId': widget.call.callCid.id,
-                            },
-                          ),
+                        child: StreamBuilder<List<ChatMessage>>(
+                          stream: Stream.periodic(const Duration(seconds: 1), (_) => _cachedMessages),
                           builder: (context, snapshot) {
-                            if (!snapshot.hasData) {
-                              return const Center(child: CircularProgressIndicator());
-                            }
-                            final messages = snapshot.data!.map((doc) => ChatMessage(
-                                  username: doc['username'] ?? 'Anonymous',
-                                  message: doc['message'] ?? '',
-                                  emojis: List<String>.from(doc['emojis'] ?? []),
-                                  isSuperchat: doc['isSuperchat'] ?? false,
-                                  superchatAmount: doc['superchatAmount']?.toDouble(),
-                                  timestamp: DateTime.tryParse(doc['timestamp'] ?? '') ?? DateTime.now(),
-                                  isGift: doc['isGift'] ?? false,
-                                  giftIcon: doc['giftIcon'],
-                                  removalTimestamp: doc['removalTimestamp'] != null
-                                      ? DateTime.tryParse(doc['removalTimestamp'] ?? '')
-                                      : null,
-                                )).toList();
                             final now = DateTime.now();
                             final localMessages = _localTimedMessages
                                 .where((msg) => msg.removalTimestamp == null || msg.removalTimestamp!.isAfter(now))
                                 .toList();
-                            final allMessages = [...localMessages, ...messages]
+                            final allMessages = [...localMessages, ..._cachedMessages]
                                 .where((msg) => msg.removalTimestamp == null || msg.removalTimestamp!.isAfter(now))
                                 .toList();
                             allMessages.sort((a, b) {
@@ -1581,22 +1717,32 @@ Widget _buildBattleModeLayout(List<CallParticipantState> participants) {
   }
 
   Widget _buildGiftOverlay({bool isFullscreen = false}) {
-    return Container(
-      color: Colors.white,
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            color: Colors.white,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Send a Virtual Gift',
-                  style: TextStyle(color: Colors.black, fontSize: 14),
-                ),
-                Row(
+    return Stack(
+      children: [
+        Container(
+          color: Colors.white,
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                color: Colors.white,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.start,
                   children: [
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.black),
+                      onPressed: () {
+                        setState(() {
+                          _currentView = 'main';
+                        });
+                      },
+                    ),
+                    const SizedBox(width: 4),
+                    const Text(
+                      'Send a Virtual Gift',
+                      style: TextStyle(color: Colors.black, fontSize: 14),
+                    ),
+                    Spacer(),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
@@ -1629,27 +1775,27 @@ Widget _buildBattleModeLayout(List<CallParticipantState> participants) {
                       ),
                   ],
                 ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: GridView.builder(
-              padding: const EdgeInsets.all(8),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
-                childAspectRatio: 1.0,
-                crossAxisSpacing: 8,
-                mainAxisSpacing: 8,
               ),
-              itemCount: _gifts.length,
-              itemBuilder: (context, index) {
-                final gift = _gifts[index];
-                return _buildGiftItem(gift);
-              },
-            ),
+              Expanded(
+                child: GridView.builder(
+                  padding: const EdgeInsets.all(8),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    childAspectRatio: 1.0,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  ),
+                  itemCount: _gifts.length,
+                  itemBuilder: (context, index) {
+                    final gift = _gifts[index];
+                    return _buildGiftItem(gift);
+                  },
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -1710,119 +1856,140 @@ Widget _buildBattleModeLayout(List<CallParticipantState> participants) {
     );
   }
 
-void _sendChatMessage() async {
-  final text = _chatController.text.trim();
-  if (text.isEmpty) return;
+  void _sendChatMessage({String? message, bool isEmoji = false}) async {
+    String textToSend = message ?? _chatController.text.trim();
+    if (textToSend.isEmpty && !isEmoji) return;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      debugPrint('User not authenticated');
+      return;
+    }
+    final username = user.displayName ?? 'Anonymous';
+    try {
+      final messageId = const Uuid().v4();
+      await _cosmosService.insertOne(
+        'messages',
+        {
+          'id': messageId,
+          'type': 'message',
+          'senderId': user.uid,
+          'username': username,
+          'message': isEmoji ? '' : textToSend,
+          'emojis': isEmoji ? [textToSend] : [],
+          'isSuperchat': false,
+          'timestamp': DateTime.now().toIso8601String(),
+          'roomId': widget.call.callCid.id,
+        },
+        extraHeaders: {'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]'},
+      );
 
-  final user      = FirebaseAuth.instance.currentUser;
-  final username  = user?.displayName ?? 'Anonymous';
-  final roomId    = widget.call.callCid.id;   // ← partition key in this container
-
-  final payload = {
-    'id'        : const Uuid().v4(),          // ① unique id
-    'roomId'    : roomId,                     // ② partition-key value
-    'username'  : username,
-    'message'   : text,
-    'isSuperchat': false,
-    'timestamp' : DateTime.now().toIso8601String(), // ③ serialisable
-  };
-
-  try {
-    await _cosmosService.insertOne(
-      'messages',
-      payload,
-      extraHeaders: {
-        // ② inform Cosmos which partition this doc belongs to
-        'x-ms-documentdb-partitionkey': '["$roomId"]',
-      },
-    );
-    _chatController.clear();
-  } catch (e) {
-    debugPrint('[CHAT] Send failed: $e');
-    if (mounted) {
+      if (!isEmoji) {
+        setState(() {
+          _chatController.clear();
+        });
+      }
+    } catch (e) {
+      debugPrint('Error sending chat message: $e');
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to send message')),
+        SnackBar(content: Text('Error sending message: $e')),
       );
     }
   }
-}
 
-
-void _sendSuperchat() async {
-  // basic validation
-  final text   = _superchatController.text.trim();
-  final amount = double.tryParse(_superchatAmountController.text.trim());
-  if (text.isEmpty || amount == null) return;
-
-  final user      = FirebaseAuth.instance.currentUser;
-  final username  = user?.displayName ?? 'Anonymous';
-  final roomId    = widget.call.callCid.id;        // partition key
-  final String id = const Uuid().v4();             // unique doc id
-
-  // payload that satisfies every Cosmos rule
-  final payload = {
-    'id'            : id,
-    'roomId'        : roomId,                      // partition-key value
-    'username'      : username,
-    'message'       : text,
-    'isSuperchat'   : true,
-    'superchatAmount': amount,
-    'timestamp'     : DateTime.now().toIso8601String(),
-  };
-
-  try {
-    await _cosmosService.insertOne(
-      'messages',
-      payload,
-      extraHeaders: {
-        // partition key header must match /roomId
-        'x-ms-documentdb-partitionkey': '["$roomId"]',
-      },
-    );
-
-    // UI-side bookkeeping
-    setState(() {
-      final colorList = [
-        Colors.blue, Colors.red, Colors.green, Colors.purple,
-        Colors.orange, Colors.teal, Colors.pink, Colors.indigo,
-      ];
-      final avatarColor =
-          colorList[DateTime.now().millisecond % colorList.length];
-
-      _activeSuperchats.add(
-        Superchat(
-          username     : username,
-          message      : text,
-          amount       : amount,
-          avatarText   : username[0].toUpperCase(),
-          avatarColor  : avatarColor,
-        ),
+  void _sendSuperchat() async {
+    if (_superchatController.text.trim().isEmpty || _superchatAmountController.text.trim().isEmpty) return;
+    double? amount = double.tryParse(_superchatAmountController.text.trim());
+    if (amount == null) return;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      debugPrint('User not authenticated');
+      return;
+    }
+    final username = user.displayName ?? 'Anonymous';
+    
+    // First, deduct coins from user's account in Cosmos DB
+    try {
+      await _cosmosService.updateOne(
+        'users',
+        user.uid,
+        {r'$inc': {'exclusive_coins': -amount}},
       );
-      if (_activeSuperchats.length > 10) _activeSuperchats.removeAt(0);
+      debugPrint('Successfully deducted ${amount} coins from user ${user.uid} for superchat');
+    } catch (e) {
+      debugPrint('Failed to deduct coins for superchat: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to deduct coins: $e')),
+        );
+      }
+      return;
+    }
+    
+    final List<Color> avatarColors = [
+      Colors.blue,
+      Colors.red,
+      Colors.green,
+      Colors.purple,
+      Colors.orange,
+      Colors.teal,
+      Colors.pink,
+      Colors.indigo,
+    ];
+    final avatarColor = avatarColors[DateTime.now().millisecond % avatarColors.length];
 
-      _localTimedMessages.add(
-        ChatMessage(
-          username          : username,
-          message           : text,
-          isSuperchat       : true,
-          superchatAmount   : amount,
-          removalTimestamp  : DateTime.now().add(const Duration(seconds: 10)),
-        ),
+    try {
+      final superchatId = const Uuid().v4();
+      await _cosmosService.insertOne(
+        'messages',
+        {
+          'id': superchatId,
+          'type': 'superchat',
+          'senderId': user.uid,
+          'username': username,
+          'message': _superchatController.text.trim(),
+          'isSuperchat': true,
+          'superchatAmount': amount,
+          'timestamp': DateTime.now().toIso8601String(),
+          'roomId': widget.call.callCid.id,
+        },
+        extraHeaders: {'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]'},
       );
 
-      _superchatController.clear();
-      _superchatAmountController.clear();
-      _currentView = 'chat';
-    });
-  } catch (e) {
-    debugPrint('[CHAT] Superchat insert failed: $e');
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Failed to send superchat')),
-    );
+      setState(() {
+        _activeSuperchats.add(
+          Superchat(
+            username: username,
+            message: _superchatController.text.trim(),
+            amount: amount,
+            avatarText: username[0].toUpperCase(),
+            avatarColor: avatarColor,
+          ),
+        );
+        if (_activeSuperchats.length > 10) {
+          _activeSuperchats.removeAt(0);
+        }
+        _superchatController.clear();
+        _superchatAmountController.clear();
+        _currentView = 'chat';
+        _localTimedMessages.add(
+          ChatMessage(
+            username: username,
+            message: _superchatController.text.trim(),
+            isSuperchat: true,
+            superchatAmount: amount,
+            removalTimestamp: DateTime.now().add(const Duration(seconds: 10)),
+          ),
+        );
+        // Update local coin balance
+        _coinBalance = (_coinBalance - amount.toInt()).clamp(0, _coinBalance);
+      });
+    } catch (e) {
+      debugPrint('Error sending superchat: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error sending superchat: $e')),
+      );
+    }
   }
-}
-
 
   Widget _buildInteractionButton({
     required String image,
@@ -1865,6 +2032,23 @@ void _sendSuperchat() async {
 
   bool _isAssetPath(String path) {
     return path.startsWith('assets/') || path.startsWith('lib/assets/');
+  }
+
+  Color _getAvatarColor(String username) {
+    final colors = [
+      Colors.red,
+      Colors.blue,
+      Colors.green,
+      Colors.orange,
+      Colors.purple,
+      Colors.teal,
+      Colors.pink,
+      Colors.indigo,
+      Colors.amber,
+      Colors.cyan,
+    ];
+    final index = username.hashCode % colors.length;
+    return colors[index];
   }
 
   Widget _buildChatMessage(ChatMessage message) {
@@ -2002,6 +2186,8 @@ void _sendSuperchat() async {
                         ),
                         const SizedBox(width: 4),
                         const Icon(Icons.monetization_on, color: Colors.amber, size: 20),
+                        const SizedBox(width: 8),
+                        Image.asset('lib/assets/buymore.png', width: 32, height: 32, errorBuilder: (c, e, s) => const SizedBox()),
                       ],
                     ),
                     const SizedBox(height: 8),
@@ -2253,53 +2439,121 @@ void _sendSuperchat() async {
 
   bool _isSendingGift = false;
 
-Future<void> _sendGift(Gift gift) async {
-  if (!mounted || _isSendingGift) return;
+  Future<void> _sendGift(Gift gift) async {
+    if (!mounted || _isSendingGift) return;
 
-  setState(() => _isSendingGift = true);
+    try {
+      setState(() {
+        _isSendingGift = true;
+      });
 
-  final user = FirebaseAuth.instance.currentUser;
-  if (user == null) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('You must be logged in to send gifts')));
-    setState(() => _isSendingGift = false);
-    return;
-  }
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('You must be logged in to send gifts')),
+          );
+        }
+        return;
+      }
 
-  final username = user.displayName ?? 'Anonymous';
-  final roomId = widget.call.callCid.id; // partition key
-  final avatarColors = [
-    Colors.blue,
-    Colors.red,
-    Colors.green,
-    Colors.purple,
-    Colors.orange,
-    Colors.teal,
-    Colors.pink,
-    Colors.indigo,
-  ];
-  final avatarColor = avatarColors[DateTime.now().millisecond % avatarColors.length];
+      final username = user.displayName ?? 'Anonymous';
+      final userId = user.uid;
 
-  try {
-    // 1️⃣ insert into gift_transactions
-    await _cosmosService.insertOne(
-      'gift_transactions',
-      {
-        'id': const Uuid().v4(),
-        'roomId': roomId, // partition-key value
-        'giftId': gift.id,
-      },
-    );
-  } catch (e) {
-    // Handle the error (e.g., show a snackbar or log the error)
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Failed to send gift: $e')),
-    );
-  } finally {
-    // Reset the sending state regardless of success or failure
-    if (mounted) {
-      setState(() => _isSendingGift = false);
+      // First, deduct coins from user's account in Cosmos DB
+      try {
+        await _cosmosService.updateOne(
+          'users',
+          userId,
+          {r'$inc': {'exclusive_coins': -gift.coins}},
+        );
+        debugPrint('Successfully deducted ${gift.coins} coins from user $userId');
+      } catch (e) {
+        debugPrint('Failed to deduct coins: $e');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Failed to deduct coins: $e')),
+          );
+        }
+        return;
+      }
+
+      final List<Color> avatarColors = [
+        Colors.blue,
+        Colors.red,
+        Colors.green,
+        Colors.purple,
+        Colors.orange,
+        Colors.teal,
+        Colors.pink,
+        Colors.indigo,
+      ];
+      final avatarColor = avatarColors[DateTime.now().millisecond % avatarColors.length];
+
+      await _cosmosService.insertOne(
+        'messages',
+        {
+          'id': const Uuid().v4(),
+          'type': 'gift',
+          'senderId': userId,
+          'senderName': username,
+          'message': '',
+          'giftId': gift.id,
+          'giftName': gift.name,
+          'giftValue': gift.value,
+          'giftIcon': gift.icon,
+          'coins': gift.coins,
+          'avatarText': username[0].toUpperCase(),
+          'avatarColor': avatarColor.value,
+          'timestamp': DateTime.now().toIso8601String(),
+          'roomId': widget.call.callCid.id,
+        },
+        extraHeaders: {'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]'},
+      );
+
+      setState(() {
+        _activeSentGifts.add(
+          SentGift(
+            senderName: username,
+            icon: gift.icon,
+            coins: gift.coins,
+            avatarText: username[0].toUpperCase(),
+            avatarColor: avatarColor,
+          ),
+        );
+        if (_activeSentGifts.length > 10) {
+          _activeSentGifts.removeAt(0);
+        }
+        _localTimedMessages.add(
+          ChatMessage(
+            username: username,
+            message: '',
+            isGift: true,
+            giftIcon: gift.icon,
+            giftCoins: gift.coins,
+            removalTimestamp: DateTime.now().add(const Duration(seconds: 10)),
+          ),
+        );
+        _giftAnimationQueue.add({'icon': gift.icon, 'key': UniqueKey()});
+        if (_currentFloatingGift == null) {
+          _showNextFloatingGift();
+        }
+        _coinBalance = (_coinBalance - gift.coins.toInt()).clamp(0, _coinBalance);
+      });
+    } catch (e) {
+      debugPrint('Failed to send gift: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to send gift. Please try again.')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSendingGift = false;
+          _showGiftPicker = false;
+        });
+      }
     }
   }
-}
 }

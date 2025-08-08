@@ -310,30 +310,17 @@ class _HomepageState extends State<Homepage> {
                         )
                       ],
                     ),
-                    height: 150,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          Expanded(
-                            flex: 2,
-                            child: Text(
-                              'Top Songs of the week...',
-                              style: TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          SizedBox(width: 10),
-                          Expanded(
-                            flex: 1,
-                            child: Image.asset('lib/assets/dragons.png',
-                                height: 200, fit: BoxFit.fitHeight),
-                          ),
-                        ],
+                    height: 70,
+                    alignment: Alignment.center,
+                    child: const Text(
+                      'Top Songs of the week...',
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
                     ),
                   ),
                   const SizedBox(height: 20),

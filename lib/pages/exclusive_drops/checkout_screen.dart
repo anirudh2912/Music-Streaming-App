@@ -597,7 +597,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ? 100 // 100 streams = 100 coins
               : 10; // 10 streams = 10 coins
 
-      print('🔄 Starting purchase process for $exclusiveCoinsToAdd coins');
+    // Update the user's exclusive coins using CosmosRestService
+    final cosmosService = CosmosRestService();
+    await cosmosService.updateOne('users', uid, {
+      r'$inc': {'exclusive_coins': exclusiveCoinsToAdd},
+    }, extraHeaders: {
+      'x-ms-documentdb-partitionkey': '["$uid"]'
+    });
 
       // Step 1: Send WEBS tokens to user (this will automatically opt-in if needed and fund their account)
       print('🪙 Sending WEBS tokens to user...');
@@ -613,7 +619,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       print('✅ WEBS tokens transferred successfully');
 
       // Step 2: Update exclusive_coins in database (separate from the coins field that WebsTokenService updates)
-      final cosmosService = CosmosRestService();
+      
       await cosmosService.updateOne('users', uid, {
         'exclusive_coins': exclusiveCoinsToAdd,
       }, extraHeaders: {

@@ -15,6 +15,16 @@ class RewardPage extends StatefulWidget {
 class _RewardPageState extends State<RewardPage> {
   final user = FirebaseAuth.instance.currentUser;
   String selectedSection = "Common"; // Default section
+  
+  // Add a key to force rebuild of coin balance
+  Key _coinBalanceKey = UniqueKey();
+  
+  // Method to refresh coin balance
+  void _refreshCoinBalance() {
+    setState(() {
+      _coinBalanceKey = UniqueKey();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -61,6 +71,7 @@ class _RewardPageState extends State<RewardPage> {
                    ),
                    SizedBox(width: 3),
                    FutureBuilder<Map<String, dynamic>?>(
+                     key: _coinBalanceKey,
                      future: (() async {
                        final cosmos = CosmosRestService();
                        final users = await cosmos.find('users', {'uid': user!.uid});
@@ -157,7 +168,7 @@ class _RewardPageState extends State<RewardPage> {
       case "SuperFan":
         return Superfan();
       case "Shop":
-        return ShopsScreen(); // Navigate to the Shop screen
+        return ShopsScreen(onCoinBalanceChanged: _refreshCoinBalance); // Pass refresh callback
       default:
         return Common();
     }

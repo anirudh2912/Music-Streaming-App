@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:websonix/pages/login/algorand_account_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:lottie/lottie.dart';
@@ -14,6 +15,7 @@ import './profile.dart';
 import 'package:websonix/pages/tabs2.dart';
 import 'package:websonix/services/cosmos_rest_service.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class SignupPage extends StatefulWidget {
   const SignupPage({super.key});
@@ -28,6 +30,7 @@ class _SignupPageState extends State<SignupPage> {
   String? email, password;
   bool isLoginMode = false; // Start with signup mode
   bool isVerificationSent = false;
+  bool agreedToTerms = false; // Checkbox state for terms and conditions
 
   // Check if user profile exists using SQL query
   Future<bool> _checkProfileExists(String userId) async {
@@ -161,6 +164,64 @@ class _SignupPageState extends State<SignupPage> {
     }
   }
 
+  // Method to open URLs
+  Future<void> _launchURL(String url) async {
+    try {
+      // Ensure URL has proper scheme
+      String formattedUrl = url;
+      if (!url.startsWith('http://') && !url.startsWith('https://')) {
+        formattedUrl = 'https://$url';
+      }
+
+      final Uri uri = Uri.parse(formattedUrl);
+
+      // Force external browser launch
+      bool launched = false;
+
+      // Try with external application mode (forces browser)
+      try {
+        await launchUrl(
+          uri,
+          mode: LaunchMode.externalApplication,
+        );
+        launched = true;
+      } catch (e) {
+        print('External application launch failed: $e');
+      }
+
+      // If external failed, try with inAppWebView mode
+      if (!launched) {
+        try {
+          await launchUrl(
+            uri,
+            mode: LaunchMode.inAppWebView,
+          );
+          launched = true;
+        } catch (e) {
+          print('InAppWebView launch failed: $e');
+        }
+      }
+
+      // If both failed, show error
+      if (!launched) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text("Could not open the link. Please try again later."),
+            duration: Duration(seconds: 3),
+          ),
+        );
+      }
+    } catch (e) {
+      print('URL launch error: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Could not open the link. Please try again later."),
+          duration: Duration(seconds: 3),
+        ),
+      );
+    }
+  }
+
   Future<void> _signUpWithEmail() async {
     if (email == null ||
         email!.isEmpty ||
@@ -168,6 +229,16 @@ class _SignupPageState extends State<SignupPage> {
         password!.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("Please enter email and password")),
+      );
+      return;
+    }
+
+    // Check if user agreed to terms and conditions (only for signup)
+    if (!agreedToTerms) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text(
+                "Please agree to the Terms & Conditions and Privacy Policy")),
       );
       return;
     }
@@ -462,7 +533,6 @@ class _SignupPageState extends State<SignupPage> {
 
   @override
   Widget build(BuildContext context) {
-    // MediaQuery implementation
     final Size screenSize = MediaQuery.of(context).size;
     final double screenWidth = screenSize.width;
     final double screenHeight = screenSize.height;
@@ -481,32 +551,39 @@ class _SignupPageState extends State<SignupPage> {
         ),
         child: SingleChildScrollView(
           child: Padding(
-            padding: EdgeInsets.all(screenWidth * 0.04), // Responsive padding
+            padding: EdgeInsets.all(screenWidth * 0.04),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                SizedBox(height: screenHeight * 0.08), // Responsive spacing
+                SizedBox(height: screenHeight * 0.08),
                 Stack(children: [
                   Lottie.asset(
-                      'lib/assets/animations/girl_listening_to_music.json',
-                      width: screenWidth * 0.7,
-                      height: screenHeight * 0.25),
+                    'lib/assets/animations/girl_listening_to_music.json',
+                    width: screenWidth * 0.7,
+                    height: screenHeight * 0.25,
+                  ),
                 ]),
                 SizedBox(height: screenHeight * 0.025),
-                Text(
-                  "Your Favourite Artist",
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                      fontSize: screenWidth * 0.08),
-                ),
-                Text(
-                  "ONLY on WebSoniX",
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w500,
-                      fontSize: screenWidth * 0.055),
+                Column(
+                  children: [
+                    Text(
+                      "Experience Music",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        fontSize: screenWidth * 0.08,
+                      ),
+                    ),
+                    Text(
+                      "don't just stream!",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w500,
+                        fontSize: screenWidth * 0.06,
+                      ),
+                    ),
+                  ],
                 ),
                 SizedBox(height: screenHeight * 0.045),
 
@@ -570,7 +647,62 @@ class _SignupPageState extends State<SignupPage> {
                     ),
                   ),
                 ),
-                SizedBox(height: screenHeight * 0.03),
+                SizedBox(height: screenHeight * 0.02),
+
+                // Terms and Conditions Checkbox (only show in signup mode)
+                if (!isLoginMode) ...[
+                  Row(
+                    children: [
+                      Checkbox(
+                        value: agreedToTerms,
+                        onChanged: (bool? value) {
+                          setState(() {
+                            agreedToTerms = value ?? false;
+                          });
+                        },
+                        activeColor: Color(0xFFEC8136),
+                        checkColor: Colors.white,
+                      ),
+                      Expanded(
+                        child: RichText(
+                          text: TextSpan(
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: screenWidth * 0.035,
+                            ),
+                            children: [
+                              TextSpan(text: "I have read and agree to the "),
+                              TextSpan(
+                                text: "Terms & Conditions",
+                                style: TextStyle(
+                                  color: Color(0xFFEC8136),
+                                  decoration: TextDecoration.underline,
+                                ),
+                                recognizer: TapGestureRecognizer()
+                                  ..onTap = () =>
+                                      _launchURL('https://tuneix.live/terms'),
+                              ),
+                              TextSpan(text: " and "),
+                              TextSpan(
+                                text: "Privacy Policy",
+                                style: TextStyle(
+                                  color: Color(0xFFEC8136),
+                                  decoration: TextDecoration.underline,
+                                ),
+                                recognizer: TapGestureRecognizer()
+                                  ..onTap = () =>
+                                      _launchURL('https://tuneix.live/privacy'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: screenHeight * 0.02),
+                ],
+
+                SizedBox(height: screenHeight * 0.01),
 
                 // Primary Action Button (Login/Signup)
                 GestureDetector(
@@ -644,7 +776,7 @@ class _SignupPageState extends State<SignupPage> {
                   onPressed: () {
                     setState(() {
                       isLoginMode = !isLoginMode;
-                      isVerificationSent = false; // Reset flag when toggling
+                      isVerificationSent = false;
                     });
                   },
                   child: Text(

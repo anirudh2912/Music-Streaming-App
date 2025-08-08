@@ -247,7 +247,7 @@ class _UnlockExclusiveDropsScreenState
   Future<Map<String, dynamic>?> _getUserData() async {
     if (uid == null) return null;
     try {
-      final docs = await _cosmosService.find('users', {'_id': uid});
+      final docs = await _cosmosService.find('users', {'uid': uid});
       if (docs.isEmpty) return null;
       return Map<String, dynamic>.from(docs.first);
     } catch (e) {
