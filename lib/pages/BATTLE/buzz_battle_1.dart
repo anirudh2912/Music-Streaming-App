@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-
+import 'package:websonix/services/webs_token_service.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
@@ -569,134 +569,171 @@ class _BuzzBattle1State extends State<BuzzBattle1> {
   }
 
   // Gift sending functionality
-  Future<void> _sendGift(Gift gift) async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('You must be logged in to send a gift.')),
-        );
-      }
-      return;
-    }
-
-    if (_coinBalance < gift.coins) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Not enough coins! Buy more to continue.'), 
-          duration: Duration(seconds: 2)),
-        );
-      }
-      return;
-    }
-
-    final username = user.displayName ?? 'Anonymous';
-    final userId = user.uid;
-    final cosmos = CosmosRestService();
-    
-    // Create gift data with unique ID for partition key
-    final giftId = const Uuid().v4();
-    final giftData = {
-      'id': giftId,
-      'senderName': username,
-      'senderId': userId,
-      'icon': gift.icon,
-      'coins': gift.coins,
-      'avatarText': username[0].toUpperCase(),
-      'avatarColor': Colors.blue.value,
-      'timestamp': DateTime.now().toIso8601String(),
-      'roomId': widget.roomId,
-      'battleId': _battleId,
-      'type': 'battle_gift',
-      'giftName': gift.icon.split('/').last.split('.').first,
-    };
-    
-    debugPrint('[BuzzBattle1] Attempting to send gift to Cosmos DB: ${giftData.toString()}');
-    debugPrint('[BuzzBattle1] Room ID: ${widget.roomId}');
-    debugPrint('[BuzzBattle1] Battle ID: $_battleId');
-    debugPrint('[BuzzBattle1] Gift ID: $giftId');
-    debugPrint('[BuzzBattle1] User Email: ${user.email}');
-    debugPrint('[BuzzBattle1] Current Coin Balance: $_coinBalance');
-    debugPrint('[BuzzBattle1] Gift Cost: ${gift.coins}');
-    
-    try {
-      // Align with live rooms: save gift into messages and deduct users.exclusive_coins
-      debugPrint('[BuzzBattle1] Writing gift to messages collection...');
-      await cosmos.insertOne(
-        'messages',
-        {
-          'id': giftId,
-          'type': 'gift',
-          'senderId': userId,
-          'senderName': username,
-          'message': '',
-          'giftId': gift.id,
-          'giftName': gift.icon.split('/').last.split('.').first,
-          'giftValue': gift.value,
-          'giftIcon': gift.icon,
-          'coins': gift.coins,
-          'avatarText': username[0].toUpperCase(),
-          'avatarColor': Colors.blue.value,
-          'timestamp': DateTime.now().toIso8601String(),
-          'roomId': widget.roomId,
-        },
-        extraHeaders: {'x-ms-documentdb-partitionkey': '["${widget.roomId}"]'},
+Future<void> _sendGift(Gift gift) async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('You must be logged in to send a gift.')),
       );
+    }
+    return;
+  }
 
-      try {
-        await cosmos.updateOne('users', userId, {r'$inc': {'exclusive_coins': -gift.coins}});
-      } catch (coinError) {
-        debugPrint('[BuzzBattle1] Failed to decrement exclusive_coins: $coinError');
-      }
+  // Check exclusive coins balance
+  if (_coinBalance < gift.coins) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Not enough coins! Buy more to continue.'), 
+        duration: Duration(seconds: 2)),
+      );
+    }
+    return;
+  }
+
+  // Check WEBS tokens balance before proceeding
+  int currentWebsBalance = await WebsTokenService.getUserWebsBalance(user.uid);
+  if (currentWebsBalance < gift.coins) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Not enough WEBS tokens! Please get more to continue.'), 
+        duration: Duration(seconds: 2)),
+      );
+    }
+    return;
+  }
+
+  final username = user.displayName ?? 'Anonymous';
+  final userId = user.uid;
+  final cosmos = CosmosRestService();
+  
+  // Create gift data with unique ID for partition key
+  final giftId = const Uuid().v4();
+  final giftData = {
+    'id': giftId,
+    'senderName': username,
+    'senderId': userId,
+    'icon': gift.icon,
+    'coins': gift.coins,
+    'avatarText': username[0].toUpperCase(),
+    'avatarColor': Colors.blue.value,
+    'timestamp': DateTime.now().toIso8601String(),
+    'roomId': widget.roomId,
+    'battleId': _battleId,
+    'type': 'battle_gift',
+    'giftName': gift.icon.split('/').last.split('.').first,
+  };
+  
+  debugPrint('[BuzzBattle1] Attempting to send gift to Cosmos DB: ${giftData.toString()}');
+  debugPrint('[BuzzBattle1] Room ID: ${widget.roomId}');
+  debugPrint('[BuzzBattle1] Battle ID: $_battleId');
+  debugPrint('[BuzzBattle1] Gift ID: $giftId');
+  debugPrint('[BuzzBattle1] User Email: ${user.email}');
+  debugPrint('[BuzzBattle1] Current Exclusive Coin Balance: $_coinBalance');
+  debugPrint('[BuzzBattle1] Current WEBS Token Balance: $currentWebsBalance');
+  debugPrint('[BuzzBattle1] Gift Cost: ${gift.coins}');
+  
+  try {
+    // Save gift into messages collection
+    debugPrint('[BuzzBattle1] Writing gift to messages collection...');
+    await cosmos.insertOne(
+      'messages',
+      {
+        'id': giftId,
+        'type': 'gift',
+        'senderId': userId,
+        'senderName': username,
+        'message': '',
+        'giftId': gift.id,
+        'giftName': gift.icon.split('/').last.split('.').first,
+        'giftValue': gift.value,
+        'giftIcon': gift.icon,
+        'coins': gift.coins,
+        'avatarText': username[0].toUpperCase(),
+        'avatarColor': Colors.blue.value,
+        'timestamp': DateTime.now().toIso8601String(),
+        'roomId': widget.roomId,
+      },
+      extraHeaders: {'x-ms-documentdb-partitionkey': '["${widget.roomId}"]'},
+    );
+
+    // First deduct exclusive coins
+    debugPrint('[BuzzBattle1] Deducting exclusive coins...');
+    await cosmos.updateOne('users', userId, {r'$inc': {'exclusive_coins': -gift.coins}});
+    debugPrint('[BuzzBattle1] Exclusive coins deducted successfully');
+
+    // Now deduct WEBS tokens
+    debugPrint('[BuzzBattle1] Deducting WEBS tokens...');
+    bool websDeductionSuccess = await WebsTokenService.deductWebsTokens(
+        userId, gift.coins);
+
+    if (!websDeductionSuccess) {
+      // Rollback exclusive coins deduction if WEBS token deduction fails
+      debugPrint('[BuzzBattle1] WEBS token deduction failed, rolling back exclusive coins...');
+      await cosmos.updateOne('users', userId, {r'$inc': {'exclusive_coins': gift.coins}});
       
-      // Show success message
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('✅ Gift sent successfully!'),
-            backgroundColor: Colors.green,
-            duration: Duration(seconds: 2),
-          ),
-        );
-      }
-      
-      // Update local state and show animation only after successful DB insert
-      setState(() {
-        _coinBalance -= gift.coins;
-        _activeGiftAnimations.add({
-          'icon': gift.icon,
-          'key': UniqueKey(),
-          'giftId': giftId, // Store gift ID for proper cleanup
-        });
-      });
-      
-      // Refresh coin balance from database to ensure consistency
-      _loadUserCoinBalance();
-
-      // Remove gift animation after 5 seconds
-      Future.delayed(const Duration(seconds: 5), () {
-        if (mounted) {
-          setState(() {
-            _activeGiftAnimations.removeWhere((anim) => anim['giftId'] == giftId);
-          });
-        }
-      });
-      
-    } catch (e) {
-      // If Cosmos DB fails, show error and don't update local state
-      debugPrint('[BuzzBattle1] Cosmos DB gift sending failed: $e');
-      
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('❌ Failed to send gift to server: $e'),
+          const SnackBar(
+            content: Text('❌ Failed to deduct WEBS tokens. Gift sending cancelled.'),
             backgroundColor: Colors.red,
             duration: Duration(seconds: 3),
           ),
         );
       }
+      return;
+    }
+
+    debugPrint('[BuzzBattle1] WEBS tokens deducted successfully');
+    
+    // Show success message
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('✅ Gift sent successfully! Both coins and WEBS tokens deducted.'),
+          backgroundColor: Colors.green,
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+    
+    // Update local state and show animation only after successful deductions
+    setState(() {
+      _coinBalance -= gift.coins;
+      _activeGiftAnimations.add({
+        'icon': gift.icon,
+        'key': UniqueKey(),
+        'giftId': giftId,
+      });
+    });
+    
+    // Refresh coin balance from database to ensure consistency
+    _loadUserCoinBalance();
+
+    // Remove gift animation after 5 seconds
+    Future.delayed(const Duration(seconds: 5), () {
+      if (mounted) {
+        setState(() {
+          _activeGiftAnimations.removeWhere((anim) => anim['giftId'] == giftId);
+        });
+      }
+    });
+    
+  } catch (e) {
+    // If any operation fails, show error and don't update local state
+    debugPrint('[BuzzBattle1] Gift sending failed: $e');
+    
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('❌ Failed to send gift: $e'),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 3),
+        ),
+      );
     }
   }
+}
 
 
 
