@@ -9,6 +9,7 @@ import 'package:stream_video_flutter/stream_video_flutter.dart'
     show CallParticipantState, CallState, SfuTrackType;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:websonix/services/cosmos_rest_service.dart';
+import 'package:websonix/components/live_chat_overlay.dart';
 
 // Gift model (same as live rooms)
 class Gift {
@@ -91,30 +92,30 @@ class _BuzzBattle1State extends State<BuzzBattle1> {
   // Gift system (same as live rooms)
   int _coinBalance = 200;
   final List<Gift> _gifts = [
-    Gift(id: '1', icon: 'assets/giftpack/applause.png', coins: 5),
-    Gift(id: '2', icon: 'assets/giftpack/bird2.png', coins: 5),
-    Gift(id: '3', icon: 'assets/giftpack/bird.png', coins: 5),
-    Gift(id: '4', icon: 'assets/giftpack/coffeemug.png', coins: 5),
-    Gift(id: '5', icon: 'assets/giftpack/djremix.png', coins: 5),
-    Gift(id: '6', icon: 'assets/giftpack/guitarhead.png', coins: 5),
-    Gift(id: '7', icon: 'assets/giftpack/guitar.png', coins: 5),
-    Gift(id: '8', icon: 'assets/giftpack/headset.png', coins: 5),
-    Gift(id: '9', icon: 'assets/giftpack/heart.png', coins: 5),
-    Gift(id: '10', icon: 'assets/giftpack/jazz.png', coins: 5),
-    Gift(id: '11', icon: 'assets/giftpack/musicbee.png', coins: 5),
-    Gift(id: '12', icon: 'assets/giftpack/mic.png', coins: 5),
-    Gift(id: '13', icon: 'assets/giftpack/orchestra.png', coins: 5),
-    Gift(id: '14', icon: 'assets/giftpack/piano.png', coins: 5),
-    Gift(id: '15', icon: 'assets/giftpack/playmusic.png', coins: 5),
-    Gift(id: '16', icon: 'assets/giftpack/shark.png', coins: 5),
-    Gift(id: '17', icon: 'assets/giftpack/simphony.png', coins: 5),
-    Gift(id: '18', icon: 'assets/giftpack/singing.png', coins: 5),
-    Gift(id: '19', icon: 'assets/giftpack/violin.png', coins: 5),
-    Gift(id: '20', icon: 'assets/giftpack/skull.png', coins: 5),
-    Gift(id: '21', icon: 'assets/giftpack/sloth.png', coins: 5),
-    Gift(id: '22', icon: 'assets/giftpack/taperecorder.png', coins: 5),
-    Gift(id: '23', icon: 'assets/giftpack/gramaphone.png', coins: 5),
-    Gift(id: '24', icon: 'assets/giftpack/yo.png', coins: 5),
+    Gift(id: '1', icon: 'lib/assets/giftpack/applause.png', coins: 5),
+    Gift(id: '2', icon: 'lib/assets/giftpack/bird2.png', coins: 5),
+    Gift(id: '3', icon: 'lib/assets/giftpack/bird.png', coins: 5),
+    Gift(id: '4', icon: 'lib/assets/giftpack/coffeemug.png', coins: 5),
+    Gift(id: '5', icon: 'lib/assets/giftpack/djremix.png', coins: 5),
+    Gift(id: '6', icon: 'lib/assets/giftpack/guitarhead.png', coins: 5),
+    Gift(id: '7', icon: 'lib/assets/giftpack/guitar.png', coins: 5),
+    Gift(id: '8', icon: 'lib/assets/giftpack/headset.png', coins: 5),
+    Gift(id: '9', icon: 'lib/assets/giftpack/heart.png', coins: 5),
+    Gift(id: '10', icon: 'lib/assets/giftpack/jazz.png', coins: 5),
+    Gift(id: '11', icon: 'lib/assets/giftpack/musicbee.png', coins: 5),
+    Gift(id: '12', icon: 'lib/assets/giftpack/mic.png', coins: 5),
+    Gift(id: '13', icon: 'lib/assets/giftpack/orchestra.png', coins: 5),
+    Gift(id: '14', icon: 'lib/assets/giftpack/piano.png', coins: 5),
+    Gift(id: '15', icon: 'lib/assets/giftpack/playmusic.png', coins: 5),
+    Gift(id: '16', icon: 'lib/assets/giftpack/shark.png', coins: 5),
+    Gift(id: '17', icon: 'lib/assets/giftpack/simphony.png', coins: 5),
+    Gift(id: '18', icon: 'lib/assets/giftpack/singing.png', coins: 5),
+    Gift(id: '19', icon: 'lib/assets/giftpack/violin.png', coins: 5),
+    Gift(id: '20', icon: 'lib/assets/giftpack/skull.png', coins: 5),
+    Gift(id: '21', icon: 'lib/assets/giftpack/sloth.png', coins: 5),
+    Gift(id: '22', icon: 'lib/assets/giftpack/taperecorder.png', coins: 5),
+    Gift(id: '23', icon: 'lib/assets/giftpack/gramaphone.png', coins: 5),
+    Gift(id: '24', icon: 'lib/assets/giftpack/yo.png', coins: 5),
   ];
   final List<Map<String, dynamic>> _activeGiftAnimations = [];
   final List<SentGift> _activeSentGifts = [];
@@ -173,26 +174,31 @@ class _BuzzBattle1State extends State<BuzzBattle1> {
     });
   }
 
-  // Load user's coin balance from database
+  // Load user's coin balance from database (match live rooms: users.exclusive_coins)
   Future<void> _loadUserCoinBalance() async {
     final user = FirebaseAuth.instance.currentUser;
-    if (user?.email == null) return;
+    if (user == null) return;
 
     try {
-      debugPrint('[BuzzBattle1] Loading user coin balance...');
+      debugPrint('[BuzzBattle1] Loading user exclusive_coins...');
       final cosmos = CosmosRestService();
-      final coinDoc = await cosmos.findOne('coins', user!.email!);
-      
-      if (coinDoc != null && mounted) {
+      final userDoc = await cosmos.findOne('users', user.uid);
+
+      if (userDoc != null && mounted) {
         setState(() {
-          _coinBalance = coinDoc['coins'] ?? 200;
+          _coinBalance = (userDoc['exclusive_coins'] ?? 0) as int;
         });
-        debugPrint('[BuzzBattle1] Loaded coin balance: $_coinBalance');
+        debugPrint('[BuzzBattle1] Loaded exclusive_coins: $_coinBalance');
       } else {
-        debugPrint('[BuzzBattle1] No coin document found, using default balance');
+        debugPrint('[BuzzBattle1] User doc not found; setting coins to 0');
+        if (mounted) {
+          setState(() {
+            _coinBalance = 0;
+          });
+        }
       }
     } catch (e) {
-      debugPrint('[BuzzBattle1] Error loading coin balance: $e');
+      debugPrint('[BuzzBattle1] Error loading exclusive_coins: $e');
     }
   }
 
@@ -614,58 +620,33 @@ class _BuzzBattle1State extends State<BuzzBattle1> {
     debugPrint('[BuzzBattle1] Gift Cost: ${gift.coins}');
     
     try {
-      // Try to send to Cosmos DB - let CosmosRestService handle partition key automatically
-      debugPrint('[BuzzBattle1] Calling cosmos.insertOne...');
-      final result = await cosmos.insertOne(
-        'gifts',
-        giftData,
+      // Align with live rooms: save gift into messages and deduct users.exclusive_coins
+      debugPrint('[BuzzBattle1] Writing gift to messages collection...');
+      await cosmos.insertOne(
+        'messages',
+        {
+          'id': giftId,
+          'type': 'gift',
+          'senderId': userId,
+          'senderName': username,
+          'message': '',
+          'giftId': gift.id,
+          'giftName': gift.icon.split('/').last.split('.').first,
+          'giftValue': gift.value,
+          'giftIcon': gift.icon,
+          'coins': gift.coins,
+          'avatarText': username[0].toUpperCase(),
+          'avatarColor': Colors.blue.value,
+          'timestamp': DateTime.now().toIso8601String(),
+          'roomId': widget.roomId,
+        },
+        extraHeaders: {'x-ms-documentdb-partitionkey': '["${widget.roomId}"]'},
       );
-      
-      debugPrint('[BuzzBattle1] Gift successfully sent to Cosmos DB: $result');
-      
-      // Verify gift was stored by checking if it exists
+
       try {
-        final storedGift = await cosmos.findOne('gifts', giftId);
-        if (storedGift != null) {
-          debugPrint('[BuzzBattle1] ✅ Gift verified in database');
-        } else {
-          debugPrint('[BuzzBattle1] ⚠️ Gift not found in database after insertion');
-        }
-      } catch (verifyError) {
-        debugPrint('[BuzzBattle1] Error verifying gift: $verifyError');
-      }
-      
-      // Update user's coin balance in the database
-      final userEmail = user.email;
-      if (userEmail != null) {
-        try {
-          debugPrint('[BuzzBattle1] Updating user coin balance...');
-          final coinDoc = await cosmos.findOne('coins', userEmail);
-          
-          if (coinDoc != null) {
-            // Update existing coin balance
-            await cosmos.updateOne('coins', userEmail, {
-              'coins': (coinDoc['coins'] ?? 0) - gift.coins,
-              'lastUpdated': DateTime.now().toIso8601String(),
-            }, extraHeaders: {
-              'x-ms-documentdb-partitionkey': '["$userEmail"]'
-            });
-            debugPrint('[BuzzBattle1] Coin balance updated successfully');
-          } else {
-            // Create new coin document if it doesn't exist
-            await cosmos.insertOne('coins', {
-              'id': userEmail,
-              'coins': 200 - gift.coins, // Default 200 coins minus gift cost
-              'lastUpdated': DateTime.now().toIso8601String(),
-            }, extraHeaders: {
-              'x-ms-documentdb-partitionkey': '["$userEmail"]'
-            });
-            debugPrint('[BuzzBattle1] New coin document created');
-          }
-        } catch (coinError) {
-          debugPrint('[BuzzBattle1] Failed to update coin balance: $coinError');
-          // Don't fail the gift sending if coin update fails
-        }
+        await cosmos.updateOne('users', userId, {r'$inc': {'exclusive_coins': -gift.coins}});
+      } catch (coinError) {
+        debugPrint('[BuzzBattle1] Failed to decrement exclusive_coins: $coinError');
       }
       
       // Show success message
@@ -731,7 +712,7 @@ class _BuzzBattle1State extends State<BuzzBattle1> {
               });
             },
             child: Image.asset(
-              'assets/giftpack/applause.png',
+              'lib/assets/gift.png',
               width: 28,
               height: 28,
               errorBuilder: (context, error, stackTrace) => const Icon(
@@ -742,16 +723,48 @@ class _BuzzBattle1State extends State<BuzzBattle1> {
             ),
           ),
           const Spacer(),
-          Image.asset(
-            'assets/share.png',
-            width: 28,
-            height: 28,
-            errorBuilder: (context, error, stackTrace) => const Icon(
-              Icons.share,
-              color: Colors.white,
-              size: 28,
-            ),
-          ),
+          // Replace share with chat toggle like live rooms
+          Builder(builder: (context) {
+            return GestureDetector(
+              onTap: () {
+                setState(() {
+                  _showGiftPicker = false;
+                });
+                showDialog(
+                  context: context,
+                  barrierColor: Colors.black54,
+                  builder: (_) {
+                    return Dialog(
+                      backgroundColor: Colors.transparent,
+                      insetPadding: EdgeInsets.zero,
+                      child: SizedBox.expand(
+                        child: LiveChatOverlay(
+                          roomId: widget.roomId,
+                          onClose: () => Navigator.of(context).pop(),
+                          onGiftTap: () {
+                            Navigator.of(context).pop();
+                            setState(() {
+                              _showGiftPicker = true;
+                            });
+                          },
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+              child: Image.asset(
+                'lib/assets/chat.png',
+                width: 28,
+                height: 28,
+                errorBuilder: (context, error, stackTrace) => const Icon(
+                  Icons.chat_bubble_outline,
+                  color: Colors.white,
+                  size: 28,
+                ),
+              ),
+            );
+          }),
           const Spacer(),
           Image.asset(
             'assets/superchat.png',

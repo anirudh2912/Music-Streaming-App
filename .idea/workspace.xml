@@ -6,7 +6,8 @@
   <component name="ChangeListManager">
     <list default="true" id="ac55c0b7-40a2-4208-ab75-37bc7ea92faa" name="Changes" comment="">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/pages/homepage.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/homepage.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/pages/BATTLE/buzz_battle_1.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/BATTLE/buzz_battle_1.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/pages/reward/shops_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/reward/shops_screen.dart" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
