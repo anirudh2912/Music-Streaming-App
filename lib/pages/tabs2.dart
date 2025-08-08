@@ -593,39 +593,46 @@ class _SlidingBuzzCardState extends State<_SlidingBuzzCard>
     setState(() => _loadingLastMessage = true);
     try {
       final currentUserId = FirebaseAuth.instance.currentUser!.uid;
-      final ids = [currentUserId, widget.matchedUserId]..sort();
-      final sessionId = 'session_${ids[0]}_${ids[1]}';
-
-      print('[BUZZ][DEBUG] Fetching last message for session: $sessionId');
-
-      // Fetch recent messages for this session, newest first
-      final messages = await _cosmosService.find('buzz_messages', {
-        'sessionId': sessionId
-      });
-      // Sort by timestamp descending (assumes ISO string)
-      messages.sort((a, b) {
-        final at = a['timestamp'];
-        final bt = b['timestamp'];
-        if (at is String && bt is String) {
-          return bt.compareTo(at);
-        }
-        return 0;
+      
+      // Find all sessions between these two users
+      final allSessions = await _cosmosService.find('buzz_sessions', {
+        'users': {
+          r'$all': [currentUserId, widget.matchedUserId]
+        },
+        'last_message': {'\$exists': true}  // Only look for sessions with a last message
       });
 
-      String? lastMsgText;
-      for (final msg in messages) {
-        if (msg['senderId'] == widget.matchedUserId && (msg['text'] ?? '').toString().isNotEmpty) {
-          lastMsgText = msg['text'];
-          break;
-        }
+      if (allSessions.isEmpty) {
+        print('[BUZZ][DEBUG] No sessions with feedback messages found');
+        setState(() {
+          lastMessageText = null;
+          _loadingLastMessage = false;
+        });
+        return;
       }
+
+      // Sort sessions by last message timestamp (newest first)
+      allSessions.sort((a, b) {
+        try {
+          final aTime = DateTime.parse(a['last_message']?['timestamp'] ?? '').millisecondsSinceEpoch;
+          final bTime = DateTime.parse(b['last_message']?['timestamp'] ?? '').millisecondsSinceEpoch;
+          return bTime.compareTo(aTime);
+        } catch (e) {
+          print('[BUZZ][ERROR] Error parsing last message timestamps: $e');
+          return 0;
+        }
+      });
+
+      // Get the most recent feedback message
+      final lastFeedback = allSessions.first['last_message'];
+      final lastMsgText = lastFeedback?['text']?.toString();
       
       setState(() {
         lastMessageText = lastMsgText;
         _loadingLastMessage = false;
       });
       
-      print('[BUZZ][DEBUG] Last message: $lastMsgText');
+      print('[BUZZ][DEBUG] Last feedback message: $lastMsgText');
     } catch (e) {
       print('[BUZZ][ERROR] Error fetching last message: $e');
       setState(() {

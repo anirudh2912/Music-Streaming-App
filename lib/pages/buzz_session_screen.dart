@@ -22,7 +22,7 @@ class _BuzzSessionScreenState extends State<BuzzSessionScreen> {
   final ScrollController _scrollController = ScrollController();
   late String currentUserId;
   late Timer _timer;
-  int _remainingTime = 120;
+  int _remainingTime = 900;
   bool _isPopupShown = false;
 
   List<Map<String, dynamic>> _playlist = [];

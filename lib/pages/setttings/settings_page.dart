@@ -7,6 +7,7 @@ import 'package:websonix/pages/Settings/datasaving.dart';
 import 'package:websonix/pages/Settings/mediaquality.dart';
 import 'package:websonix/pages/Settings/playback.dart';
 import 'package:websonix/pages/Settings/privacyandsocial.dart';
+import 'package:websonix/pages/settings/notification_settings_screen.dart';
 import 'package:websonix/pages/superListenerScreen.dart';
 import 'package:provider/provider.dart';
 import '../../providers/music_player_provider.dart';
@@ -111,9 +112,17 @@ class SettingsPage extends StatelessWidget {
                         ),
                         _buildSettingsItem(
                           onTap: () {
-                            Navigator.push(context, MaterialPageRoute(builder: (context) => DataSavingOfflineScreen(),));
+                            Navigator.push(context, MaterialPageRoute(builder: (context) => const NotificationSettingsScreen()));
                           },
                           icon: Icons.notifications_none,
+                          title: 'Notifications',
+                          subtitle: 'Manage app notifications',
+                        ),
+                        _buildSettingsItem(
+                          onTap: () {
+                            Navigator.push(context, MaterialPageRoute(builder: (context) => DataSavingOfflineScreen(),));
+                          },
+                          icon: Icons.signal_cellular_alt_outlined,
                           title: 'Data Saving',
                           subtitle: 'Make songs available offline',
                         ),

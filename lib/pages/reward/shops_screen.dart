@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:websonix/services/cosmos_rest_service.dart';
+import 'package:websonix/services/webs_token_service.dart';
 
 class ShopsScreen extends StatefulWidget {
   const ShopsScreen({super.key});
@@ -137,17 +138,48 @@ class CouponUtil {
       }
       int currentCoins = userDoc['exclusive_coins'] ?? 0;
 
-      // Check if user has enough coins
+      // Check if user has enough exclusive coins
       if (currentCoins < product.bitcoinCost) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Not enough coins to redeem this coupon')));
         return;
       }
 
-      // Deduct coins and update database
+      // Check if user has enough WEBS tokens (using same amount as product cost)
+      int websTokensToDeduct = product.bitcoinCost;
+      int currentWebsBalance =
+          await WebsTokenService.getUserWebsBalance(user.uid);
+
+      if (currentWebsBalance < websTokensToDeduct) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Not enough WEBS tokens to redeem this coupon')));
+        return;
+      }
+
+      // First deduct exclusive coins from database
       await cosmos.updateOne('users', user.uid, {
         'exclusive_coins': currentCoins - product.bitcoinCost,
       });
+
+      print(
+          '[ShopsScreen] Exclusive coins deducted successfully. New balance: ${currentCoins - product.bitcoinCost}');
+
+      // Now deduct WEBS tokens
+      bool websDeductionSuccess =
+          await WebsTokenService.deductWebsTokens(user.uid, websTokensToDeduct);
+
+      if (!websDeductionSuccess) {
+        // Rollback exclusive coins deduction if WEBS token deduction fails
+        await cosmos.updateOne('users', user.uid, {
+          'exclusive_coins': currentCoins,
+        });
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content:
+                Text('Failed to deduct WEBS tokens. Transaction cancelled.')));
+        return;
+      }
+
+      print('[ShopsScreen] WEBS tokens deducted successfully');
 
       // Store coupon details in the user's coupons
       await cosmos.queryCosmos(
@@ -183,7 +215,7 @@ class CouponUtil {
       // Show success message
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(
-              'Successfully redeemed ${product.brandName} coupon! Check your coupons section.')));
+              'Successfully redeemed ${product.brandName} coupon! Both exclusive coins and WEBS tokens deducted. Check your coupons section.')));
     } catch (e) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
@@ -336,10 +368,10 @@ class ProductCard extends StatelessWidget {
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
-                                             children: [
-                         Image.asset('lib/assets/coin2.png',
-                             width: 20, height: 20),
-                         const SizedBox(width: 4),
+                      children: [
+                        Image.asset('lib/assets/coin2.png',
+                            width: 20, height: 20),
+                        const SizedBox(width: 4),
                         Text(
                           product.bitcoinCost.toString(),
                           style: const TextStyle(

@@ -30,7 +30,6 @@ class _BuzzFeedbackScreenState extends State<BuzzFeedbackScreen> {
 
   Future<void> _fetchLastMessages() async {
     try {
-      // Fetch session document
       final sessionDocs = await _cosmosService.find('buzz_sessions', {'id': widget.sessionId});
       if (sessionDocs.isEmpty) {
         setState(() {
@@ -42,7 +41,6 @@ class _BuzzFeedbackScreenState extends State<BuzzFeedbackScreen> {
       }
       final sessionDoc = sessionDocs.first;
 
-      // Fetch latest messages for this session - limited
       final messages = await _cosmosService.find('buzz_messages', {'sessionId': widget.sessionId});
       messages.sort((a, b) {
         final at = a['timestamp'];
@@ -91,7 +89,6 @@ class _BuzzFeedbackScreenState extends State<BuzzFeedbackScreen> {
     }
 
     try {
-      // Save feedback entry with vibe & recommendation
       await _cosmosService.insertOne('buzz_session_feedback', {
         'sessionId': widget.sessionId,
         'userId': currentUserId,
@@ -100,14 +97,12 @@ class _BuzzFeedbackScreenState extends State<BuzzFeedbackScreen> {
         'timestamp': DateTime.now().toIso8601String(),
       });
 
-      // Update last message in session document and user's record
       final sessionDocs = await _cosmosService.find('buzz_sessions', {'id': widget.sessionId});
       if (sessionDocs.isNotEmpty) {
         final sessionDoc = sessionDocs.first;
         final users = List<String>.from(sessionDoc['joined'] ?? []);
         final otherUserId = users.firstWhere((id) => id != currentUserId, orElse: () => '');
 
-        // Update last message in the session doc (for UI next time)
         await _cosmosService.updateOne(
           'buzz_sessions',
           widget.sessionId,
@@ -118,10 +113,9 @@ class _BuzzFeedbackScreenState extends State<BuzzFeedbackScreen> {
               'timestamp': DateTime.now().toIso8601String(),
             }
           },
-          extraHeaders: {'x-ms-partitionkey': '["${widget.sessionId}"]'},
+          extraHeaders: {'x-ms-documentdb-partitionkey': '["${widget.sessionId}"]'},
         );
 
-        // Optionally, save feedback about the other user, including the last message text
         if (otherUserId.isNotEmpty && userLastMessage != null && userLastMessage!.isNotEmpty) {
           await _cosmosService.insertOne('buzz_user_feedback', {
             'userId': otherUserId,

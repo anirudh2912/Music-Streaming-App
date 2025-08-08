@@ -21,7 +21,7 @@ class RouletteService {
     _selectRandomController();
 
     // Start rotation timer to change controller every 20 seconds
-    _rotationTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+    _rotationTimer = Timer.periodic(const Duration(seconds: 300), (_) {
       if (_isActive) {
         _selectRandomController();
       }

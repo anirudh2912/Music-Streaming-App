@@ -9,6 +9,7 @@ import 'package:websonix/pages/artist_details.dart';
 import 'package:websonix/providers/music_player_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:websonix/services/webs_token_service.dart';
 
 // Global preview management
 class PreviewManager {
@@ -834,32 +835,55 @@ class _ExclusiveDropsState extends State<ExclusiveDrops> with WidgetsBindingObse
     );
   }
 
-  Future<void> _deductCoin() async {
-    try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) {
-        throw Exception("User not authenticated");
-      }
-
-      final cosmosService = CosmosRestService();
-      final users = await cosmosService.find('users', {'uid': user.uid});
-      final userDoc = users.isNotEmpty ? users.first : null;
-      int currentCoins = userDoc?['exclusive_coins'] ?? 0;
-
-      if (currentCoins <= 0) {
-        throw Exception("Insufficient coins");
-      }
-
-      await cosmosService.updateOne(
-          'users', user.uid, {'exclusive_coins': currentCoins - 1},
-          extraHeaders: {'x-ms-documentdb-partitionkey': '["${user.uid}"]'});
-
-      print("Coin deducted successfully");
-    } catch (e) {
-      print("Error in _deductCoin: $e");
-      throw e; // Re-throw to be caught by the calling function
+Future<void> _deductCoin() async {
+  try {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      throw Exception("User not authenticated");
     }
+
+    final cosmosService = CosmosRestService();
+    final users = await cosmosService.find('users', {'uid': user.uid});
+    final userDoc = users.isNotEmpty ? users.first : null;
+    int currentCoins = userDoc?['exclusive_coins'] ?? 0;
+
+    if (currentCoins <= 0) {
+      throw Exception("Insufficient coins");
+    }
+
+    // Check if user has enough WEBS tokens before proceeding
+    const int websTokensToDeduct = 1;
+    int currentWebsBalance = await WebsTokenService.getUserWebsBalance(user.uid);
+    
+    if (currentWebsBalance < websTokensToDeduct) {
+      throw Exception("Insufficient WEBS tokens");
+    }
+
+    // First deduct the exclusive coin from the database
+    await cosmosService.updateOne(
+        'users', user.uid, {'exclusive_coins': currentCoins - 1},
+        extraHeaders: {'x-ms-documentdb-partitionkey': '["${user.uid}"]'});
+
+    print("Exclusive coin deducted successfully");
+
+    // Now deduct WEBS tokens
+    bool websDeductionSuccess = await WebsTokenService.deductWebsTokens(
+        user.uid, websTokensToDeduct);
+
+    if (!websDeductionSuccess) {
+      // Rollback exclusive coin deduction if WEBS token deduction fails
+      await cosmosService.updateOne(
+          'users', user.uid, {'exclusive_coins': currentCoins},
+          extraHeaders: {'x-ms-documentdb-partitionkey': '["${user.uid}"]'});
+      throw Exception("Failed to deduct WEBS tokens. Transaction rolled back.");
+    }
+
+    print("Both exclusive coin and WEBS token deducted successfully");
+  } catch (e) {
+    print("Error in _deductCoin: $e");
+    throw e; // Re-throw to be caught by the calling function
   }
+}
 
   void _confirmPurchase(BuildContext context, String songName,
       String artistName, String imageUrl, String musicFileUrl, String songId) async {

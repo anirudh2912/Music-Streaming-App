@@ -36,8 +36,8 @@ class _SignupPageState extends State<SignupPage> {
       final cosmos = CosmosRestService(); // Use .env config
       final query = 'SELECT * FROM c WHERE c.id = "$userId"';
       print('[LOGIN] Cosmos SQL Query: $query');
-final url =
-    '${cosmos.baseUrl}/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/users/docs';
+      final url =
+          '${cosmos.baseUrl}/dbs/${dotenv.env['COSMOSDB_DATABASE']}/colls/users/docs';
       final users = await cosmos.queryCosmos(
         url: url,
         method: 'POST',
@@ -118,6 +118,49 @@ final url =
     }
   }
 
+  // Add this function to your SignupPage class
+  Future<void> _ensureUserHasAlgorandAccount(String userId) async {
+    try {
+      print('[ALGORAND_CHECK] 🔍 Checking Algorand account for user: $userId');
+      final cosmos = CosmosRestService();
+
+      Map<String, dynamic>? algorandAccount;
+      bool accountExists = false;
+
+      try {
+        algorandAccount = await cosmos.findOne('algorand_accounts', userId);
+        if (algorandAccount != null &&
+            algorandAccount.containsKey('publicAddress')) {
+          accountExists = true;
+        }
+      } catch (e) {
+        print('[ALGORAND_CHECK] 🔍 Cosmos query result: $e');
+        if (e.toString().contains('NotFound') ||
+            e
+                .toString()
+                .contains('Entity with the specified id does not exist')) {
+          print(
+              '[ALGORAND_CHECK] 📝 No Algorand account found - will create new one');
+          accountExists = false;
+        } else {
+          print('[ALGORAND_CHECK] ❌ Unexpected error: $e');
+          throw e;
+        }
+      }
+
+      if (!accountExists) {
+        print('[ALGORAND_CHECK] 🎯 Creating missing Algorand account...');
+        await generateAndStoreAlgorandAccount(userId);
+        print('[ALGORAND_CHECK] ✅ Algorand account creation completed');
+      } else {
+        print(
+            '[ALGORAND_CHECK] ✅ Algorand account exists: ${algorandAccount?['publicAddress']}');
+      }
+    } catch (e) {
+      print('[ALGORAND_CHECK] ❌ Error in _ensureUserHasAlgorandAccount: $e');
+    }
+  }
+
   Future<void> _signUpWithEmail() async {
     if (email == null ||
         email!.isEmpty ||
@@ -132,7 +175,7 @@ final url =
     try {
       // Create new user
       firebase_auth.UserCredential userCredential =
-      await _auth.createUserWithEmailAndPassword(
+          await _auth.createUserWithEmailAndPassword(
         email: email!,
         password: password!,
       );
@@ -199,7 +242,7 @@ final url =
 
     try {
       firebase_auth.UserCredential userCredential =
-      await _auth.signInWithEmailAndPassword(
+          await _auth.signInWithEmailAndPassword(
         email: email!,
         password: password!,
       );
@@ -219,6 +262,7 @@ final url =
       }
 
       String userId = user!.uid;
+      await _ensureUserHasAlgorandAccount(userId);
 
       // Authenticate with Stream Video
       await _authenticateWithStream();
@@ -257,14 +301,14 @@ final url =
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
               content:
-              Text("Please enter your password to resend verification")),
+                  Text("Please enter your password to resend verification")),
         );
         return;
       }
 
       // Try to sign in first to get user object
       firebase_auth.UserCredential userCredential =
-      await _auth.signInWithEmailAndPassword(
+          await _auth.signInWithEmailAndPassword(
         email: email!,
         password: password!,
       );
@@ -293,7 +337,7 @@ final url =
       }
 
       final GoogleSignInAuthentication googleAuth =
-      await googleUser.authentication;
+          await googleUser.authentication;
 
       // Create a new credential
       final credential = firebase_auth.GoogleAuthProvider.credential(
@@ -328,6 +372,7 @@ final url =
       } else {
         print('[LOGIN] User already exists in Cosmos DB, skipping insert.');
       }
+      await _ensureUserHasAlgorandAccount(userId);
 
       // Authenticate with Stream Video
       await _authenticateWithStream();
@@ -355,7 +400,7 @@ final url =
         try {
           // Try to sign in first to get user object
           firebase_auth.UserCredential userCredential =
-          await _auth.signInWithEmailAndPassword(
+              await _auth.signInWithEmailAndPassword(
             email: email!,
             password: password ?? '', // Password is needed for signing in
           );
@@ -396,7 +441,7 @@ final url =
       userId: userId,
       apiKey: '4qn5ju5appyz',
       apiSecret:
-      'hzr4a6wysytn9aakke6wr2e4vducs8jgxzhgvsgv43dttzc3x8ampydcdxj9ny27',
+          'hzr4a6wysytn9aakke6wr2e4vducs8jgxzhgvsgv43dttzc3x8ampydcdxj9ny27',
     );
 
     // Initialize the Stream Video client using the custom token
@@ -435,197 +480,197 @@ final url =
           ),
         ),
         child: SingleChildScrollView(
-        child: Padding(
-          padding: EdgeInsets.all(screenWidth * 0.04), // Responsive padding
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              SizedBox(height: screenHeight * 0.08), // Responsive spacing
-              Stack(children: [
-                Lottie.asset(
-                    'lib/assets/animations/girl_listening_to_music.json',
-                    width: screenWidth * 0.7,
-                    height: screenHeight * 0.25),
-              ]),
-              SizedBox(height: screenHeight * 0.025),
-              Text(
-                "Your Favourite Artist",
-                style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                    fontSize: screenWidth * 0.08),
-              ),
-              Text(
-                "ONLY on WebSoniX",
-                style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w500,
-                    fontSize: screenWidth * 0.055),
-              ),
-              SizedBox(height: screenHeight * 0.045),
+          child: Padding(
+            padding: EdgeInsets.all(screenWidth * 0.04), // Responsive padding
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                SizedBox(height: screenHeight * 0.08), // Responsive spacing
+                Stack(children: [
+                  Lottie.asset(
+                      'lib/assets/animations/girl_listening_to_music.json',
+                      width: screenWidth * 0.7,
+                      height: screenHeight * 0.25),
+                ]),
+                SizedBox(height: screenHeight * 0.025),
+                Text(
+                  "Your Favourite Artist",
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      fontSize: screenWidth * 0.08),
+                ),
+                Text(
+                  "ONLY on WebSoniX",
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w500,
+                      fontSize: screenWidth * 0.055),
+                ),
+                SizedBox(height: screenHeight * 0.045),
 
-              // Show verification message if just signed up
-              if (isVerificationSent && isLoginMode)
-                Container(
-                  padding: EdgeInsets.all(16),
-                  margin: EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: Colors.green.withOpacity(0.2),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    "A verification email has been sent. Please check your inbox and verify your email before logging in.",
-                    style: TextStyle(color: Colors.white),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-
-              Container(
-                width: screenWidth * 0.9,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  color: Colors.white.withOpacity(0.1),
-                ),
-                child: TextField(
-                  onChanged: (value) {
-                    email = value;
-                  },
-                  style: TextStyle(color: Colors.white),
-                  decoration: InputDecoration(
-                    hintText: "Email",
-                    hintStyle: TextStyle(color: Colors.white70),
-                    prefixIcon: Icon(Icons.email, color: Colors.white70),
-                    border: InputBorder.none,
-                    contentPadding:
-                    EdgeInsets.symmetric(vertical: 16, horizontal: 10),
-                  ),
-                ),
-              ),
-              SizedBox(height: screenHeight * 0.02),
-              Container(
-                width: screenWidth * 0.9,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  color: Colors.white.withOpacity(0.1),
-                ),
-                child: TextField(
-                  onChanged: (value) {
-                    password = value;
-                  },
-                  obscureText: true,
-                  style: TextStyle(color: Colors.white),
-                  decoration: InputDecoration(
-                    hintText: "Password",
-                    hintStyle: TextStyle(color: Colors.white70),
-                    prefixIcon: Icon(Icons.lock, color: Colors.white70),
-                    border: InputBorder.none,
-                    contentPadding:
-                    EdgeInsets.symmetric(vertical: 16, horizontal: 10),
-                  ),
-                ),
-              ),
-              SizedBox(height: screenHeight * 0.03),
-
-              // Primary Action Button (Login/Signup)
-              GestureDetector(
-                onTap: isLoginMode ? _signInWithEmail : _signUpWithEmail,
-                child: Container(
-                  width: screenWidth * 0.9,
-                  height: screenHeight * 0.06,
-                  decoration: BoxDecoration(
-                    color: Color(0xFFEC8136),
-                    borderRadius: BorderRadius.circular(25),
-                  ),
-                  child: Center(
+                // Show verification message if just signed up
+                if (isVerificationSent && isLoginMode)
+                  Container(
+                    padding: EdgeInsets.all(16),
+                    margin: EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: Colors.green.withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                     child: Text(
-                      isLoginMode ? "LOG IN" : "SIGN UP",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: screenWidth * 0.045,
-                        fontWeight: FontWeight.bold,
+                      "A verification email has been sent. Please check your inbox and verify your email before logging in.",
+                      style: TextStyle(color: Colors.white),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+
+                Container(
+                  width: screenWidth * 0.9,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: Colors.white.withOpacity(0.1),
+                  ),
+                  child: TextField(
+                    onChanged: (value) {
+                      email = value;
+                    },
+                    style: TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      hintText: "Email",
+                      hintStyle: TextStyle(color: Colors.white70),
+                      prefixIcon: Icon(Icons.email, color: Colors.white70),
+                      border: InputBorder.none,
+                      contentPadding:
+                          EdgeInsets.symmetric(vertical: 16, horizontal: 10),
+                    ),
+                  ),
+                ),
+                SizedBox(height: screenHeight * 0.02),
+                Container(
+                  width: screenWidth * 0.9,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: Colors.white.withOpacity(0.1),
+                  ),
+                  child: TextField(
+                    onChanged: (value) {
+                      password = value;
+                    },
+                    obscureText: true,
+                    style: TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      hintText: "Password",
+                      hintStyle: TextStyle(color: Colors.white70),
+                      prefixIcon: Icon(Icons.lock, color: Colors.white70),
+                      border: InputBorder.none,
+                      contentPadding:
+                          EdgeInsets.symmetric(vertical: 16, horizontal: 10),
+                    ),
+                  ),
+                ),
+                SizedBox(height: screenHeight * 0.03),
+
+                // Primary Action Button (Login/Signup)
+                GestureDetector(
+                  onTap: isLoginMode ? _signInWithEmail : _signUpWithEmail,
+                  child: Container(
+                    width: screenWidth * 0.9,
+                    height: screenHeight * 0.06,
+                    decoration: BoxDecoration(
+                      color: Color(0xFFEC8136),
+                      borderRadius: BorderRadius.circular(25),
+                    ),
+                    child: Center(
+                      child: Text(
+                        isLoginMode ? "LOG IN" : "SIGN UP",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: screenWidth * 0.045,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
 
-              SizedBox(height: screenHeight * 0.02),
+                SizedBox(height: screenHeight * 0.02),
 
-              if (isLoginMode) _buildResendVerificationButton(),
+                if (isLoginMode) _buildResendVerificationButton(),
 
-              // Google Sign-in Button
-              GestureDetector(
-                onTap: _signInWithGoogle,
-                child: Container(
-                  width: screenWidth * 0.9,
-                  height: screenHeight * 0.06,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(25),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.1),
-                        blurRadius: 4,
-                        offset: Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Image.network(
-                        'https://cdn-icons-png.flaticon.com/512/2991/2991148.png',
-                        height: 24,
-                        width: 24,
-                      ),
-                      SizedBox(width: 10),
-                      Text(
-                        "Continue with Google",
-                        style: TextStyle(
-                          color: Colors.black87,
-                          fontSize: screenWidth * 0.04,
-                          fontWeight: FontWeight.w500,
+                // Google Sign-in Button
+                GestureDetector(
+                  onTap: _signInWithGoogle,
+                  child: Container(
+                    width: screenWidth * 0.9,
+                    height: screenHeight * 0.06,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(25),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.1),
+                          blurRadius: 4,
+                          offset: Offset(0, 2),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Image.network(
+                          'https://cdn-icons-png.flaticon.com/512/2991/2991148.png',
+                          height: 24,
+                          width: 24,
+                        ),
+                        SizedBox(width: 10),
+                        Text(
+                          "Continue with Google",
+                          style: TextStyle(
+                            color: Colors.black87,
+                            fontSize: screenWidth * 0.04,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
 
-              SizedBox(height: screenHeight * 0.02),
+                SizedBox(height: screenHeight * 0.02),
 
-              TextButton(
-                onPressed: () {
-                  setState(() {
-                    isLoginMode = !isLoginMode;
-                    isVerificationSent = false; // Reset flag when toggling
-                  });
-                },
-                child: Text(
-                  isLoginMode
-                      ? "Don't have an account? Sign Up"
-                      : "Already have an account? Log In",
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: screenWidth * 0.035,
+                TextButton(
+                  onPressed: () {
+                    setState(() {
+                      isLoginMode = !isLoginMode;
+                      isVerificationSent = false; // Reset flag when toggling
+                    });
+                  },
+                  child: Text(
+                    isLoginMode
+                        ? "Don't have an account? Sign Up"
+                        : "Already have an account? Log In",
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: screenWidth * 0.035,
+                    ),
                   ),
                 ),
-              ),
 
-              SizedBox(height: screenHeight * 0.04),
+                SizedBox(height: screenHeight * 0.04),
 
-              Divider(
-                color: Color(0xFF656565),
-                thickness: 1,
-                indent: screenWidth * 0.18,
-                endIndent: screenWidth * 0.18,
-              ),
+                Divider(
+                  color: Color(0xFF656565),
+                  thickness: 1,
+                  indent: screenWidth * 0.18,
+                  endIndent: screenWidth * 0.18,
+                ),
 
-              SizedBox(height: screenHeight * 0.01),
-            ],
+                SizedBox(height: screenHeight * 0.01),
+              ],
+            ),
           ),
-        ),
         ),
       ),
     );

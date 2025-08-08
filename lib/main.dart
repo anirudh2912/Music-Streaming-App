@@ -19,6 +19,8 @@ import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_analytics/observer.dart';
 import 'package:websonix/pages/blend/join_blend_screen.dart';
 import 'package:websonix/services/notification_service.dart';
+import 'package:websonix/services/local_notification_service.dart';
+import 'package:websonix/utils/notification_helper.dart';
 import 'package:websonix/join_audio_room_loading.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:websonix/pages/jam/jam_centra.dart';
@@ -575,20 +577,29 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
 // Custom token service
 Future<void> main() async {
+  // Initialize Flutter bindings
   WidgetsFlutterBinding.ensureInitialized();
-  await dotenv.load();
-  print(
-      'COSMOSDB_BASE_URL:  [32m${dotenv.env['COSMOSDB_BASE_URL']} [0m'); // Debug print
+
+  // Load environment variables
+  await dotenv.load(fileName: ".env");
+  print('COSMOSDB_BASE_URL: ${dotenv.env['COSMOSDB_BASE_URL']}');
+
+  // Initialize Firebase
   await Firebase.initializeApp(
     name: "WebSoniX-ji",
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
+  // Initialize notification services
+  final notificationHelper = NotificationHelper();
+  await notificationHelper.initialize();
+
+  // Initialize audio service
   final audioHandler = await AudioService.init(
     builder: () => AudioPlayerHandler(),
     config: const AudioServiceConfig(
-      androidNotificationChannelId: 'com.yourcompany.websonix.audio',
-      androidNotificationChannelName: 'WebSoniX Music',
+      androidNotificationChannelId: 'com.websonix.app.audio',
+      androidNotificationChannelName: 'Websonix Audio',
       androidNotificationOngoing: true,
       androidStopForegroundOnPause: true,
     ),

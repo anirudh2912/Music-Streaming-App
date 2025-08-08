@@ -1710,105 +1710,119 @@ Widget _buildBattleModeLayout(List<CallParticipantState> participants) {
     );
   }
 
-  void _sendChatMessage({String? message, bool isEmoji = false}) async {
-    String textToSend = message ?? _chatController.text.trim();
-    if (textToSend.isEmpty && !isEmoji) return;
-    final user = FirebaseAuth.instance.currentUser;
-    final username = user?.displayName ?? 'Anonymous';
-    try {
-      await _cosmosService.insertOne(
-        'messages',
-        {
-          'id': const Uuid().v4(),
-          'username': username,
-          'message': isEmoji ? '' : textToSend,
-          'emojis': isEmoji ? [textToSend] : [],
-          'isSuperchat': false,
-          'timestamp': DateTime.now().toIso8601String(),
-          'roomId': widget.call.callCid.id,
-        },
-        extraHeaders: {'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]'},
-      );
+void _sendChatMessage() async {
+  final text = _chatController.text.trim();
+  if (text.isEmpty) return;
 
-      if (!isEmoji) {
-        setState(() {
-          _chatController.clear();
-        });
-      }
-    } catch (e) {
-      debugPrint('Error sending chat message: $e');
+  final user      = FirebaseAuth.instance.currentUser;
+  final username  = user?.displayName ?? 'Anonymous';
+  final roomId    = widget.call.callCid.id;   // ← partition key in this container
+
+  final payload = {
+    'id'        : const Uuid().v4(),          // ① unique id
+    'roomId'    : roomId,                     // ② partition-key value
+    'username'  : username,
+    'message'   : text,
+    'isSuperchat': false,
+    'timestamp' : DateTime.now().toIso8601String(), // ③ serialisable
+  };
+
+  try {
+    await _cosmosService.insertOne(
+      'messages',
+      payload,
+      extraHeaders: {
+        // ② inform Cosmos which partition this doc belongs to
+        'x-ms-documentdb-partitionkey': '["$roomId"]',
+      },
+    );
+    _chatController.clear();
+  } catch (e) {
+    debugPrint('[CHAT] Send failed: $e');
+    if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error sending message: $e')),
+        const SnackBar(content: Text('Failed to send message')),
       );
     }
   }
+}
 
-  void _sendSuperchat() async {
-    if (_superchatController.text.trim().isEmpty || _superchatAmountController.text.trim().isEmpty) return;
-    double? amount = double.tryParse(_superchatAmountController.text.trim());
-    if (amount == null) return;
-    final user = FirebaseAuth.instance.currentUser;
-    final username = user?.displayName ?? 'Anonymous';
-    final List<Color> avatarColors = [
-      Colors.blue,
-      Colors.red,
-      Colors.green,
-      Colors.purple,
-      Colors.orange,
-      Colors.teal,
-      Colors.pink,
-      Colors.indigo,
-    ];
-    final avatarColor = avatarColors[DateTime.now().millisecond % avatarColors.length];
 
-    try {
-      await _cosmosService.insertOne(
-        'messages',
-        {
-          'id': const Uuid().v4(),
-          'username': username,
-          'message': _superchatController.text.trim(),
-          'isSuperchat': true,
-          'superchatAmount': amount,
-          'timestamp': DateTime.now().toIso8601String(),
-          'roomId': widget.call.callCid.id,
-        },
-        extraHeaders: {'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]'},
+void _sendSuperchat() async {
+  // basic validation
+  final text   = _superchatController.text.trim();
+  final amount = double.tryParse(_superchatAmountController.text.trim());
+  if (text.isEmpty || amount == null) return;
+
+  final user      = FirebaseAuth.instance.currentUser;
+  final username  = user?.displayName ?? 'Anonymous';
+  final roomId    = widget.call.callCid.id;        // partition key
+  final String id = const Uuid().v4();             // unique doc id
+
+  // payload that satisfies every Cosmos rule
+  final payload = {
+    'id'            : id,
+    'roomId'        : roomId,                      // partition-key value
+    'username'      : username,
+    'message'       : text,
+    'isSuperchat'   : true,
+    'superchatAmount': amount,
+    'timestamp'     : DateTime.now().toIso8601String(),
+  };
+
+  try {
+    await _cosmosService.insertOne(
+      'messages',
+      payload,
+      extraHeaders: {
+        // partition key header must match /roomId
+        'x-ms-documentdb-partitionkey': '["$roomId"]',
+      },
+    );
+
+    // UI-side bookkeeping
+    setState(() {
+      final colorList = [
+        Colors.blue, Colors.red, Colors.green, Colors.purple,
+        Colors.orange, Colors.teal, Colors.pink, Colors.indigo,
+      ];
+      final avatarColor =
+          colorList[DateTime.now().millisecond % colorList.length];
+
+      _activeSuperchats.add(
+        Superchat(
+          username     : username,
+          message      : text,
+          amount       : amount,
+          avatarText   : username[0].toUpperCase(),
+          avatarColor  : avatarColor,
+        ),
+      );
+      if (_activeSuperchats.length > 10) _activeSuperchats.removeAt(0);
+
+      _localTimedMessages.add(
+        ChatMessage(
+          username          : username,
+          message           : text,
+          isSuperchat       : true,
+          superchatAmount   : amount,
+          removalTimestamp  : DateTime.now().add(const Duration(seconds: 10)),
+        ),
       );
 
-      setState(() {
-        _activeSuperchats.add(
-          Superchat(
-            username: username,
-            message: _superchatController.text.trim(),
-            amount: amount,
-            avatarText: username[0].toUpperCase(),
-            avatarColor: avatarColor,
-          ),
-        );
-        if (_activeSuperchats.length > 10) {
-          _activeSuperchats.removeAt(0);
-        }
-        _superchatController.clear();
-        _superchatAmountController.clear();
-        _currentView = 'chat';
-        _localTimedMessages.add(
-          ChatMessage(
-            username: username,
-            message: _superchatController.text.trim(),
-            isSuperchat: true,
-            superchatAmount: amount,
-            removalTimestamp: DateTime.now().add(const Duration(seconds: 10)),
-          ),
-        );
-      });
-    } catch (e) {
-      debugPrint('Error sending superchat: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error sending superchat: $e')),
-      );
-    }
+      _superchatController.clear();
+      _superchatAmountController.clear();
+      _currentView = 'chat';
+    });
+  } catch (e) {
+    debugPrint('[CHAT] Superchat insert failed: $e');
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Failed to send superchat')),
+    );
   }
+}
+
 
   Widget _buildInteractionButton({
     required String image,
@@ -2239,115 +2253,53 @@ Widget _buildBattleModeLayout(List<CallParticipantState> participants) {
 
   bool _isSendingGift = false;
 
-  Future<void> _sendGift(Gift gift) async {
-    if (!mounted || _isSendingGift) return;
+Future<void> _sendGift(Gift gift) async {
+  if (!mounted || _isSendingGift) return;
 
-    try {
-      setState(() {
-        _isSendingGift = true;
-      });
+  setState(() => _isSendingGift = true);
 
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('You must be logged in to send gifts')),
-          );
-        }
-        return;
-      }
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('You must be logged in to send gifts')));
+    setState(() => _isSendingGift = false);
+    return;
+  }
 
-      final username = user.displayName ?? 'Anonymous';
-      final userId = user.uid;
+  final username = user.displayName ?? 'Anonymous';
+  final roomId = widget.call.callCid.id; // partition key
+  final avatarColors = [
+    Colors.blue,
+    Colors.red,
+    Colors.green,
+    Colors.purple,
+    Colors.orange,
+    Colors.teal,
+    Colors.pink,
+    Colors.indigo,
+  ];
+  final avatarColor = avatarColors[DateTime.now().millisecond % avatarColors.length];
 
-      await _cosmosService.insertOne(
-        'gift_transactions',
-        {
-          'id': const Uuid().v4(),
-          'giftId': gift.id,
-          'giftName': gift.name,
-          'giftValue': gift.value,
-          'senderId': userId,
-          'senderName': username,
-          'timestamp': DateTime.now().toIso8601String(),
-          'roomId': widget.call.callCid.id,
-          'coins': gift.coins,
-          'icon': gift.icon,
-        },
-        extraHeaders: {'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]'},
-      );
-
-      final List<Color> avatarColors = [
-        Colors.blue,
-        Colors.red,
-        Colors.green,
-        Colors.purple,
-        Colors.orange,
-        Colors.teal,
-        Colors.pink,
-        Colors.indigo,
-      ];
-      final avatarColor = avatarColors[DateTime.now().millisecond % avatarColors.length];
-
-      await _cosmosService.insertOne(
-        'gifts',
-        {
-          'id': const Uuid().v4(),
-          'senderName': username,
-          'icon': gift.icon,
-          'coins': gift.coins,
-          'avatarText': username[0].toUpperCase(),
-          'avatarColor': avatarColor.value,
-          'timestamp': DateTime.now().toIso8601String(),
-          'roomId': widget.call.callCid.id,
-        },
-        extraHeaders: {
-          'x-ms-documentdb-partitionkey': '["${widget.call.callCid.id}"]',
-        },
-      );
-
-      setState(() {
-        _activeSentGifts.add(
-          SentGift(
-            senderName: username,
-            icon: gift.icon,
-            coins: gift.coins,
-            avatarText: username[0].toUpperCase(),
-            avatarColor: avatarColor,
-          ),
-        );
-        if (_activeSentGifts.length > 10) {
-          _activeSentGifts.removeAt(0);
-        }
-        _localTimedMessages.add(
-          ChatMessage(
-            username: username,
-            message: '',
-            isGift: true,
-            giftIcon: gift.icon,
-            removalTimestamp: DateTime.now().add(const Duration(seconds: 10)),
-          ),
-        );
-        _giftAnimationQueue.add({'icon': gift.icon, 'key': UniqueKey()});
-        if (_currentFloatingGift == null) {
-          _showNextFloatingGift();
-        }
-        _coinBalance = (_coinBalance - gift.coins).clamp(0, _coinBalance);
-      });
-    } catch (e) {
-      debugPrint('Failed to send gift: $e');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to send gift. Please try again.')),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isSendingGift = false;
-          _showGiftPicker = false;
-        });
-      }
+  try {
+    // 1️⃣ insert into gift_transactions
+    await _cosmosService.insertOne(
+      'gift_transactions',
+      {
+        'id': const Uuid().v4(),
+        'roomId': roomId, // partition-key value
+        'giftId': gift.id,
+      },
+    );
+  } catch (e) {
+    // Handle the error (e.g., show a snackbar or log the error)
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Failed to send gift: $e')),
+    );
+  } finally {
+    // Reset the sending state regardless of success or failure
+    if (mounted) {
+      setState(() => _isSendingGift = false);
     }
   }
+}
 }

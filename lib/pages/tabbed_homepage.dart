@@ -9,6 +9,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:websonix/services/cosmos_rest_service.dart';
 import 'package:websonix/services/user_purchases_service.dart';
 import 'package:websonix/pages/exclusive_drops/unlock_exclusive_drops_screen.dart';
+import 'package:websonix/services/webs_token_service.dart';
 
 class TabbedHomepage extends StatefulWidget {
   const TabbedHomepage({super.key});
@@ -64,7 +65,8 @@ class _TabbedHomepageState extends State<TabbedHomepage> {
                         audioPlayer: musicPlayer.audioPlayer,
                         songId: musicPlayer.currentSongId,
                         username: musicPlayer.currentUsername!,
-                        isExclusiveDropPreview: musicPlayer.isExclusiveDropPreview,
+                        isExclusiveDropPreview:
+                            musicPlayer.isExclusiveDropPreview,
                         onBuyBundle: musicPlayer.exclusiveDropSongId != null
                             ? () => _handleExclusiveDropPurchase(context)
                             : null,
@@ -111,8 +113,6 @@ class _TabbedHomepageState extends State<TabbedHomepage> {
     );
   }
 
-
-
   // Get content for the selected tab
   Widget _getTabContent() {
     if (_selectedTabIndex == 0) {
@@ -129,8 +129,9 @@ class _TabbedHomepageState extends State<TabbedHomepage> {
 
   // Handle exclusive drop purchase from music player
   void _handleExclusiveDropPurchase(BuildContext context) async {
-    final musicPlayer = Provider.of<MusicPlayerProvider>(context, listen: false);
-    
+    final musicPlayer =
+        Provider.of<MusicPlayerProvider>(context, listen: false);
+
     if (musicPlayer.exclusiveDropSongId == null) {
       return;
     }
@@ -141,8 +142,9 @@ class _TabbedHomepageState extends State<TabbedHomepage> {
     final musicFileUrl = musicPlayer.currentMusicFileUrl!;
     final songId = musicPlayer.exclusiveDropSongId!;
 
-    print('[TabbedHomepage] _handleExclusiveDropPurchase called with songId: $songId');
-    
+    print(
+        '[TabbedHomepage] _handleExclusiveDropPurchase called with songId: $songId');
+
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
@@ -173,7 +175,8 @@ class _TabbedHomepageState extends State<TabbedHomepage> {
             TextButton(
               onPressed: () {
                 Navigator.of(dialogContext).pop();
-                _processPurchase(context, songName, artistName, imageUrl, musicFileUrl, songId);
+                _processPurchase(context, songName, artistName, imageUrl,
+                    musicFileUrl, songId);
               },
               child: const Text('Yes'),
             ),
@@ -189,7 +192,8 @@ class _TabbedHomepageState extends State<TabbedHomepage> {
       builder: (BuildContext context) {
         return AlertDialog(
           title: const Text('Insufficient Coins'),
-          content: const Text('You don\'t have enough exclusive coins. Would you like to buy more?'),
+          content: const Text(
+              'You don\'t have enough exclusive coins. Would you like to buy more?'),
           actions: [
             TextButton(
               onPressed: () {
@@ -216,8 +220,13 @@ class _TabbedHomepageState extends State<TabbedHomepage> {
     );
   }
 
-  Future<void> _processPurchase(BuildContext context, String songName,
-      String artistName, String imageUrl, String musicFileUrl, String songId) async {
+  Future<void> _processPurchase(
+      BuildContext context,
+      String songName,
+      String artistName,
+      String imageUrl,
+      String musicFileUrl,
+      String songId) async {
     BuildContext? dialogContext;
 
     // Show loading indicator
@@ -239,7 +248,8 @@ class _TabbedHomepageState extends State<TabbedHomepage> {
 
       // Add purchase to User_Purchases container
       final userPurchasesService = UserPurchasesService();
-      print('[TabbedHomepage] Adding purchase to User_Purchases: $songName by $artistName');
+      print(
+          '[TabbedHomepage] Adding purchase to User_Purchases: $songName by $artistName');
       await userPurchasesService.addPurchase(
         songId: songId,
         songTitle: songName,
@@ -259,8 +269,7 @@ class _TabbedHomepageState extends State<TabbedHomepage> {
       if (context.mounted) {
         print('Attempting to play full song with musicFileUrl: $musicFileUrl');
 
-        Provider.of<MusicPlayerProvider>(context, listen: false)
-            .playSong(
+        Provider.of<MusicPlayerProvider>(context, listen: false).playSong(
           songName,
           artistName,
           imageUrl,
@@ -303,14 +312,43 @@ class _TabbedHomepageState extends State<TabbedHomepage> {
     final cosmosService = CosmosRestService();
     final users = await cosmosService.find('users', {'uid': user.uid});
     final userDoc = users.isNotEmpty ? users.first : null;
-    
+
     if (userDoc != null) {
       int currentCoins = userDoc['exclusive_coins'] ?? 0;
       if (currentCoins > 0) {
+        // Check if user has enough WEBS tokens before proceeding
+        const int websTokensToDeduct = 1;
+        int currentWebsBalance =
+            await WebsTokenService.getUserWebsBalance(user.uid);
+
+        if (currentWebsBalance < websTokensToDeduct) {
+          print('[TabbedHomepage] Insufficient WEBS tokens');
+          return;
+        }
+
+        // First deduct the exclusive coin
         await cosmosService.updateOne('users', userDoc['id'], {
           'exclusive_coins': currentCoins - 1,
         });
-        print('[TabbedHomepage] Coin deducted successfully. New balance: ${currentCoins - 1}');
+        print(
+            '[TabbedHomepage] Exclusive coin deducted successfully. New balance: ${currentCoins - 1}');
+
+        // Now deduct WEBS tokens
+        bool websDeductionSuccess = await WebsTokenService.deductWebsTokens(
+            user.uid, websTokensToDeduct);
+
+        if (!websDeductionSuccess) {
+          // Rollback exclusive coin deduction if WEBS token deduction fails
+          await cosmosService.updateOne('users', userDoc['id'], {
+            'exclusive_coins': currentCoins,
+          });
+          print(
+              '[TabbedHomepage] Failed to deduct WEBS tokens. Transaction rolled back.');
+        } else {
+          print('[TabbedHomepage] WEBS token deducted successfully');
+          print(
+              '[TabbedHomepage] Both exclusive coin and WEBS token deducted successfully');
+        }
       }
     }
   }

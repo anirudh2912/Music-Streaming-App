@@ -27,27 +27,91 @@ class _BuzzWaitingScreenState extends State<BuzzWaitingScreen> {
     super.initState();
     currentUserId = FirebaseAuth.instance.currentUser!.uid;
     final ids = [currentUserId, widget.matchedUserId]..sort();
-    sessionId = 'session_${ids[0]}_${ids[1]}';
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+  sessionId = 'session_${ids[0]}_${ids[1]}_$timestamp';
     _screenOpenedAt = DateTime.now();
     _fetchMatchedUserName();
     _initializeSession();
   }
 
-  Future<void> _initializeSession() async {
-    try {
-      await _joinSession();
-      await Future.wait([
-        _setActiveStatus(true),
-        _setReadyForChat(true),
-      ]);
-      _startSessionCheck();
-    } catch (e) {
-      print('[BUZZ][ERROR] Error initializing session: $e');
-      // Retry after delay if mounted
-      await Future.delayed(const Duration(seconds: 2));
-      if (mounted) _initializeSession();
-    }
+Future<void> _initializeSession() async {
+  try {
+    await _createOrFindSession(); // Create session but don't join yet
+    await _actuallyJoinSession(); // Now actually join when in waiting screen
+    await _setActiveStatus(true);
+    _startSessionCheck();
+  } catch (e) {
+    print('[BUZZ][ERROR] Error initializing session: $e');
+    await Future.delayed(const Duration(seconds: 2));
+    if (mounted) _initializeSession();
   }
+}
+
+// First method: Create or find session (but don't join)
+Future<void> _createOrFindSession() async {
+  try {
+    print('[BUZZ] Creating or finding session: $sessionId');
+    
+    final sessionDocs = await _cosmosService.find('buzz_sessions', {'id': sessionId});
+    
+    if (sessionDocs.isEmpty) {
+      print('[BUZZ] Creating new session with id: $sessionId');
+      await _cosmosService.insertOne('buzz_sessions', {
+        'id': sessionId,
+        'users': [currentUserId, widget.matchedUserId],
+        'joined': [], // ✅ Start with empty joined array
+        'createdAt': DateTime.now().toIso8601String(),
+        'lastUpdated': DateTime.now().toIso8601String(),
+        'status': 'waiting',
+      });
+      print('[BUZZ] Successfully created new session');
+    } else {
+      print('[BUZZ] Session already exists');
+    }
+  } catch (e) {
+    print('[BUZZ][ERROR] Error in _createOrFindSession: $e');
+    rethrow;
+  }
+}
+
+// Second method: Actually join the session (only when in waiting screen)
+Future<void> _actuallyJoinSession() async {
+  try {
+    print('[BUZZ] Actually joining session: $sessionId (user now in waiting screen)');
+    
+    final sessionDocs = await _cosmosService.find('buzz_sessions', {'id': sessionId});
+    if (sessionDocs.isEmpty) {
+      await _createOrFindSession();
+      return;
+    }
+
+    final sessionDoc = sessionDocs.first;
+    List<dynamic> joined = List<dynamic>.from(sessionDoc['joined'] ?? []);
+    
+    if (!joined.contains(currentUserId)) {
+      joined.add(currentUserId);
+      print('[BUZZ] ✅ Adding user $currentUserId to joined list (now actually in waiting screen)');
+      
+      await _cosmosService.updateOne(
+        'buzz_sessions',
+        sessionDoc['id'],
+        {
+          r'$set': {
+            'joined': joined,
+            'status': joined.length == 2 ? 'ready' : 'waiting',
+            'lastUpdated': DateTime.now().toIso8601String(),
+          }
+        },
+      );
+      print('[BUZZ] Successfully updated session with joined user');
+    }
+  } catch (e) {
+    print('[BUZZ][ERROR] Error in _actuallyJoinSession: $e');
+    rethrow;
+  }
+}
+
+
 
 void _startSessionCheck() {
   print('[BUZZ] Starting session check for session: $sessionId');
@@ -75,72 +139,37 @@ void _startSessionCheck() {
       final joined = List<String>.from(sessionData['joined'] ?? []);
       print('[BUZZ] Joined users: $joined');
 
-      // ✅ FIXED: Only proceed if BOTH users are joined
-      if (joined.length == 2) {
-        final user1 = joined[0];
-        final user2 = joined[1];
+      // ✅ SIMPLIFIED: Only check if both users are joined (in waiting screen)
+      if (joined.length == 2 && mounted && !_navigated) {
+        print('[BUZZ] ✅ BOTH users are in waiting screen! Navigating to session...');
+        _navigated = true;
+        timer.cancel();
 
-        final user1Ready = sessionData['readyForChat.$user1'] == true;
-        final user2Ready = sessionData['readyForChat.$user2'] == true;
-        final user1Active = sessionData['active.$user1'] == true;
-        final user2Active = sessionData['active.$user2'] == true;
-
-        print('[BUZZ] User1 ($user1): ready=$user1Ready, active=$user1Active');
-        print('[BUZZ] User2 ($user2): ready=$user2Ready, active=$user2Active');
-
-        // ✅ CRITICAL FIX: Check that BOTH users are active AND ready
-        bool bothUsersReady = user1Ready && user2Ready;
-        bool bothUsersActive = user1Active && user2Active;
-        bool sessionReady = sessionData['status'] == 'ready';
-
-        if (!bothUsersActive) {
-          print('[BUZZ] Not both users are active yet. User1 active: $user1Active, User2 active: $user2Active');
-          return; // ✅ Don't redirect until BOTH users are active
-        }
-
-        if (!bothUsersReady) {
-          print('[BUZZ] Not both users are ready yet. User1 ready: $user1Ready, User2 ready: $user2Ready');
-          return; // ✅ Don't redirect until BOTH users are ready
-        }
-
-        // Update session status if needed
-        if (!sessionReady) {
-          print('[BUZZ] Updating session status to ready...');
-          await _cosmosService.updateOne(
-            'buzz_sessions',
-            sessionData['id'],
-            {
-              r'$set': {
-                'status': 'ready',
-                'lastUpdated': DateTime.now().toIso8601String(),
-              },
+        // Update session status to active
+        await _cosmosService.updateOne(
+          'buzz_sessions',
+          sessionData['id'],
+          {
+            r'$set': {
+              'status': 'active',
+              'lastUpdated': DateTime.now().toIso8601String(),
             },
+          },
+        );
+
+        // Small delay to ensure UI updates
+        await Future.delayed(const Duration(milliseconds: 100));
+
+        if (mounted) {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => BuzzSessionScreen(sessionId: sessionId),
+            ),
           );
-          return; // Wait for next tick to verify status
-        }
-
-        // ✅ ONLY redirect when BOTH users are active, ready, AND session is ready
-        if (bothUsersReady && bothUsersActive && sessionReady && mounted && !_navigated) {
-          print('[BUZZ] ✅ BOTH users are active and ready! Navigating to session screen');
-          _navigated = true;
-          timer.cancel();
-
-          // Small delay to ensure UI updates
-          await Future.delayed(const Duration(milliseconds: 100));
-
-          if (mounted) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (context) => BuzzSessionScreen(sessionId: sessionId),
-              ),
-            );
-          }
-        } else {
-          print('[BUZZ] Conditions not met - bothReady: $bothUsersReady, bothActive: $bothUsersActive, sessionReady: $sessionReady');
         }
       } else {
-        print('[BUZZ] Waiting for both users to join. Currently joined: ${joined.length}/2 users');
+        print('[BUZZ] Waiting for both users. Currently joined: ${joined.length}/2 users');
       }
     } catch (e) {
       print('[BUZZ][ERROR] Error checking session status: $e');
@@ -151,6 +180,7 @@ void _startSessionCheck() {
     }
   });
 }
+
 
 
   Future<void> _fetchMatchedUserName() async {
@@ -177,128 +207,74 @@ void _startSessionCheck() {
     super.dispose();
   }
 
-  Future<void> _joinSession() async {
-    try {
-      print('[BUZZ] Joining session: $sessionId');
 
-      final sessionDocs = await _cosmosService.find('buzz_sessions', {'id': sessionId});
+Future<void> _setActiveStatus(bool isActive) async {
+  try {
+    print('[BUZZ] Setting active status to $isActive for user: $currentUserId');
 
-      if (sessionDocs.isNotEmpty) {
-        final sessionDoc = sessionDocs.first;
-        List<dynamic> users = List<dynamic>.from(sessionDoc['users'] ?? []);
-        List<dynamic> joined = List<dynamic>.from(sessionDoc['joined'] ?? []);
+    final sessionDocs = await _cosmosService.find('buzz_sessions', {'id': sessionId});
+    if (sessionDocs.isEmpty) {
+      print('[BUZZ][WARNING] No session found to update active status');
+      await _createOrFindSession(); // ✅ Use new method instead of _joinSession
+      return;
+    }
+    final sessionDoc = sessionDocs.first;
+    final updateKey = 'active.$currentUserId';
+    print('[BUZZ] Updating session ${sessionDoc['id']} with $updateKey=$isActive');
 
-        if (!users.contains(currentUserId)) {
-          users.add(currentUserId);
-          users = users.toSet().toList();
-        }
+    await _cosmosService.updateOne(
+      'buzz_sessions',
+      sessionDoc['id'],
+      {r'$set': {updateKey: isActive}},
+    );
 
-        if (!joined.contains(currentUserId)) {
-          joined.add(currentUserId);
-          print('[BUZZ] Adding user $currentUserId to joined list');
-          await _cosmosService.updateOne(
-            'buzz_sessions',
-            sessionDoc['id'],
-            {
-              r'$set': {
-                'users': users,
-                'joined': joined,
-                'status': joined.length == 2 ? 'ready' : 'waiting',
-                'lastUpdated': DateTime.now().toIso8601String(),
-              }
-            },
-          );
-          print('[BUZZ] Successfully updated session with joined user');
-        } else {
-          print('[BUZZ] User $currentUserId already in joined list');
-        }
-      } else {
-        print('[BUZZ] Creating new session with id: $sessionId');
-        await _cosmosService.insertOne('buzz_sessions', {
-          'id': sessionId,
-          'users': [currentUserId, widget.matchedUserId],
-          'joined': [currentUserId],
-          'createdAt': DateTime.now().toIso8601String(),
-          'lastUpdated': DateTime.now().toIso8601String(),
-          'status': 'waiting',
-          'readyForChat.$currentUserId': false,
-        });
-        print('[BUZZ] Successfully created new session');
-      }
-    } catch (e) {
-      print('[BUZZ][ERROR] Error in _joinSession: $e');
-      print(e.toString());
-      rethrow; // To be handled in caller
+    print('[BUZZ] Successfully updated active status');
+  } catch (e) {
+    print('[BUZZ][ERROR] Error updating active status: $e');
+    
+    if (e.toString().contains('not found') || e.toString().contains('404')) {
+      print('[BUZZ] Session not found, attempting to recreate...');
+      await _createOrFindSession(); // ✅ Use new method instead of _joinSession
+      await Future.delayed(const Duration(seconds: 1));
+      await _setActiveStatus(isActive);
     }
   }
+}
 
-  Future<void> _setActiveStatus(bool isActive) async {
-    try {
-      print('[BUZZ] Setting active status to $isActive for user: $currentUserId');
 
-      final sessionDocs = await _cosmosService.find('buzz_sessions', {'id': sessionId});
-      if (sessionDocs.isEmpty) {
-        print('[BUZZ][WARNING] No session found to update active status');
-        await _joinSession();
-        return;
-      }
-      final sessionDoc = sessionDocs.first;
-      final updateKey = 'active.$currentUserId';
-      print('[BUZZ] Updating session ${sessionDoc['id']} with $updateKey=$isActive');
+Future<void> _setReadyForChat(bool isReady) async {
+  try {
+    print('[BUZZ] Setting readyForChat=$isReady for user: $currentUserId');
 
-      await _cosmosService.updateOne(
-        'buzz_sessions',
-        sessionDoc['id'],
-        {r'$set': {updateKey: isActive}},
-      );
+    final sessionDocs = await _cosmosService.find('buzz_sessions', {'id': sessionId});
+    if (sessionDocs.isEmpty) {
+      print('[BUZZ][WARNING] No session found to update ready status');
+      await _createOrFindSession(); // ✅ Use new method instead of _joinSession
+      return;
+    }
+    final sessionDoc = sessionDocs.first;
+    final updateKey = 'readyForChat.$currentUserId';
+    print('[BUZZ] Updating session ${sessionDoc['id']} with $updateKey=$isReady');
 
-      print('[BUZZ] Successfully updated active status');
-    } catch (e) {
-      print('[BUZZ][ERROR] Error updating active status: $e');
-      print(e.toString());
+    await _cosmosService.updateOne(
+      'buzz_sessions',
+      sessionDoc['id'],
+      {r'$set': {updateKey: isReady}},
+    );
 
-      if (e.toString().contains('not found') || e.toString().contains('404')) {
-        print('[BUZZ] Session not found, attempting to recreate...');
-        await _joinSession();
-        await Future.delayed(const Duration(seconds: 1));
-        await _setActiveStatus(isActive);
-      }
+    print('[BUZZ] Successfully updated ready status');
+  } catch (e) {
+    print('[BUZZ][ERROR] Error setting ready status: $e');
+
+    if (e.toString().contains('not found') || e.toString().contains('404')) {
+      print('[BUZZ] Session not found, attempting to recreate...');
+      await _createOrFindSession(); // ✅ Use new method instead of _joinSession
+      await Future.delayed(const Duration(seconds: 1));
+      await _setReadyForChat(isReady);
     }
   }
+}
 
-  Future<void> _setReadyForChat(bool isReady) async {
-    try {
-      print('[BUZZ] Setting readyForChat=$isReady for user: $currentUserId');
-
-      final sessionDocs = await _cosmosService.find('buzz_sessions', {'id': sessionId});
-      if (sessionDocs.isEmpty) {
-        print('[BUZZ][WARNING] No session found to update ready status');
-        await _joinSession();
-        return;
-      }
-      final sessionDoc = sessionDocs.first;
-      final updateKey = 'readyForChat.$currentUserId';
-      print('[BUZZ] Updating session ${sessionDoc['id']} with $updateKey=$isReady');
-
-      await _cosmosService.updateOne(
-        'buzz_sessions',
-        sessionDoc['id'],
-        {r'$set': {updateKey: isReady}},
-      );
-
-      print('[BUZZ] Successfully updated ready status');
-    } catch (e) {
-      print('[BUZZ][ERROR] Error setting ready status: $e');
-      print(e.toString());
-
-      if (e.toString().contains('not found') || e.toString().contains('404')) {
-        print('[BUZZ] Session not found, attempting to recreate...');
-        await _joinSession();
-        await Future.delayed(const Duration(seconds: 1));
-        await _setReadyForChat(isReady);
-      }
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
