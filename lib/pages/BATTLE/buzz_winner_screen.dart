@@ -9,6 +9,7 @@ class BuzzWinnerScreen extends StatelessWidget {
     final name = winnerData['name'] ?? 'Winner';
     final profilePicture = winnerData['profilePicture'] ?? '';
     final votes = winnerData['votes'] ?? 0;
+    final bio = winnerData['bio'] ?? '';
     return Scaffold(
       body: Container(
         width: double.infinity,
@@ -49,13 +50,35 @@ class BuzzWinnerScreen extends StatelessWidget {
                 fontWeight: FontWeight.bold,
               ),
             ),
-            SizedBox(height: 4),
-            Text(
-              '$votes Votes',
-              style: TextStyle(
-                color: Colors.white.withOpacity(0.8),
-                fontSize: 16,
-                fontWeight: FontWeight.w400,
+            if (bio.isNotEmpty) ...[
+              SizedBox(height: 4),
+              Text(
+                bio,
+                style: TextStyle(
+                  color: Colors.white.withOpacity(0.7),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w400,
+                ),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+            SizedBox(height: 8),
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: Color(0xFFFFD600).withOpacity(0.2),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Color(0xFFFFD600), width: 1),
+              ),
+              child: Text(
+                '$votes Votes',
+                style: TextStyle(
+                  color: Color(0xFFFFD600),
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
             SizedBox(height: 32),
@@ -72,7 +95,10 @@ class BuzzWinnerScreen extends StatelessWidget {
               width: 260,
               height: 48,
               child: ElevatedButton(
-                onPressed: () {},
+                onPressed: () {
+                  // Navigate back to main screen
+                  Navigator.of(context).popUntil((route) => route.isFirst);
+                },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Color(0xFFFF3EDB),
                   shape: RoundedRectangleBorder(
@@ -81,7 +107,7 @@ class BuzzWinnerScreen extends StatelessWidget {
                   elevation: 0,
                 ),
                 child: Text(
-                  'Next',
+                  'Back to Home',
                   style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
