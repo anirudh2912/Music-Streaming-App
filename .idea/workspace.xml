@@ -5,24 +5,8 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="ac55c0b7-40a2-4208-ab75-37bc7ea92faa" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/.dart_tool/flutter_build/dart_plugin_registrant.dart" beforeDir="false" afterPath="$PROJECT_DIR$/.dart_tool/flutter_build/dart_plugin_registrant.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.dart_tool/package_config_subset" beforeDir="false" afterPath="$PROJECT_DIR$/.dart_tool/package_config_subset" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.flutter-plugins-dependencies" beforeDir="false" afterPath="$PROJECT_DIR$/.flutter-plugins-dependencies" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.idea/libraries/Flutter_Plugins.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/libraries/Flutter_Plugins.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/android/gradle.properties" beforeDir="false" afterPath="$PROJECT_DIR$/android/gradle.properties" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/assets/9.webp" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/components/chat_input.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/components/chat_input.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/pages/listening_tracker.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/listening_tracker.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/pages/live_rooms/floating_gift_picker.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/live_rooms/floating_gift_picker.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/pages/live_rooms/fullscreen.dart" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/pages/live_rooms/gifts_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/live_rooms/gifts_screen.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/pages/live_rooms/host_live_stream_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/live_rooms/host_live_stream_screen.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/pages/live_rooms/live.txt" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/pages/live_rooms/live_stream_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/live_rooms/live_stream_screen.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/pages/live_rooms/virtual_gift_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/live_rooms/virtual_gift_screen.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/services/cosmos_rest_service.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/cosmos_rest_service.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/pubspec.yaml" beforeDir="false" afterPath="$PROJECT_DIR$/pubspec.yaml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/pages/homepage.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/homepage.dart" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
