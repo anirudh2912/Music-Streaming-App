@@ -9,112 +9,15 @@ class Common extends StatefulWidget {
 }
 
 class _CommonState extends State<Common> {
-  // List to track which cards have been scratched and claimed
-  List<int> claimedCardIndices = [];
-  
-  // Total number of cards
-  final int totalCards = 8;
-
-  void markCardAsClaimed(int index) {
-    setState(() {
-      if (!claimedCardIndices.contains(index)) {
-        claimedCardIndices.add(index);
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
-    // Calculate remaining cards (not claimed yet)
-    List<int> availableCardIndices = List.generate(totalCards, (index) => index)
-        .where((index) => !claimedCardIndices.contains(index))
-        .toList();
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.vertical,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            "Scratch Coupons & Get a Reward",
-            style: TextStyle(
-                color: Colors.white, fontSize: 21, fontWeight: FontWeight.w700),
-          ),
-          SizedBox(
-            height: 10,
-          ),
-          SizedBox(
-              height: 160,
-              child: availableCardIndices.isEmpty
-                  ? Center(
-                      child: Text(
-                        "No scratch cards available",
-                        style: TextStyle(color: Colors.white70),
-                      ),
-                    )
-                  : ListView.builder(
-                      scrollDirection: Axis.horizontal,
-                      shrinkWrap: true,
-                      physics: BouncingScrollPhysics(),
-                      itemCount: availableCardIndices.length,
-                      itemBuilder: (context, index) {
-                        return _scratchCard(
-                          context,
-                          availableCardIndices[index],
-                          markCardAsClaimed,
-                        );
-                      })),
-          SizedBox(
-            height: 15,
-          ),
-          Text(
-            "Earn a reward today",
-            style: TextStyle(
-                color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700),
-          ),
-          SizedBox(
-            height: 10,
-          ),
-          SizedBox(
-              height: 180,
-              width: 800, // Adjust height as needed
-              child: ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  shrinkWrap: true,
-                  physics: BouncingScrollPhysics(),
-                  itemCount: 8,
-                  itemBuilder: (context, index) {
-                    return _card();
-                  })),
-          SizedBox(
-            height: 15,
-          ),
-          Text(
-            "Claimed Rewards",
-            style: TextStyle(
-                color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700),
-          ),
-          SizedBox(
-            height: 10,
-          ),
-          SizedBox(
-              height: 180,
-              child: claimedCardIndices.isEmpty
-                  ? Center(
-                      child: Text(
-                        "No rewards claimed yet",
-                        style: TextStyle(color: Colors.white70),
-                      ),
-                    )
-                  : ListView.builder(
-                      scrollDirection: Axis.horizontal,
-                      shrinkWrap: true,
-                      physics: BouncingScrollPhysics(),
-                      itemCount: claimedCardIndices.length,
-                      itemBuilder: (context, index) {
-                        return _claimedScratchCard(claimedCardIndices[index]);
-                      })),
-        ],
+    return SizedBox(
+      height: 300,
+      child: Center(
+        child: Text(
+          'Coming soon!!!',
+          style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700),
+        ),
       ),
     );
   }

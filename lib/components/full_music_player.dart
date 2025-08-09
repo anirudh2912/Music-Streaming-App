@@ -6,6 +6,7 @@ import 'package:websonix/providers/liked_songs_provider.dart';
 import '../providers/music_player_provider.dart';
 import '../providers/artist_provider.dart';
 import '../services/cosmos_rest_service.dart';
+import 'package:websonix/pages/artist_details.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class FullMusicPlayer extends StatefulWidget {
@@ -985,7 +986,7 @@ class _FullMusicPlayerState extends State<FullMusicPlayer>
                                         const SizedBox(height: 16),
 
                                         // Artists Credits - Dynamic based on actual song artists
-                                        _buildDynamicArtistCredits(widget.artistName),
+                                        _buildDynamicArtistCredits(context, widget.artistName),
 
                                         const SizedBox(height: 30),
 
@@ -1184,7 +1185,7 @@ class _FullMusicPlayerState extends State<FullMusicPlayer>
   }
 }
 
-Widget _buildDynamicArtistCredits(String artistName) {
+Widget _buildDynamicArtistCredits(BuildContext context, String artistName) {
   // Split artist names by comma and trim whitespace
   List<String> artistNames = artistName.split(',').map((name) => name.trim()).toList();
   
@@ -1208,7 +1209,7 @@ Widget _buildDynamicArtistCredits(String artistName) {
   for (int i = 0; i < artistNames.length; i++) {
     String role = i == 0 ? 'Main Artist' : 'Featured Artist';
     
-    creditWidgets.add(_buildArtistCredit(artistNames[i], role));
+    creditWidgets.add(_buildArtistCredit(context, artistNames[i], role));
     
     // Add spacing between credits (except after the last one)
     if (i < artistNames.length - 1) {
@@ -1222,7 +1223,7 @@ Widget _buildDynamicArtistCredits(String artistName) {
   );
 }
 
-Widget _buildArtistCredit(String name, String role) {
+Widget _buildArtistCredit(BuildContext context, String name, String role) {
   return Row(
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: [
@@ -1255,7 +1256,51 @@ Widget _buildArtistCredit(String name, String role) {
       ),
       const SizedBox(width: 8), // Add space between text and button
       ElevatedButton(
-        onPressed: () {},
+        onPressed: () async {
+          // Fetch artist data before navigating
+          try {
+            final artistProvider = Provider.of<ArtistProvider>(context, listen: false);
+            final artistData = artistProvider.getArtistByUsername(name);
+            
+            String artistImage = '';
+            Map<String, dynamic> fullArtistData = {
+              'username': name,
+              'stageName': name,
+              'id': name,
+            };
+            
+            if (artistData != null) {
+              artistImage = artistData['profilePicture'] ?? artistData['image'] ?? '';
+              fullArtistData.addAll(artistData);
+            }
+            
+                         Navigator.of(context).push(
+               MaterialPageRoute(
+                 builder: (context) => ArtistDetails(
+                   artistName: name,
+                   artistImage: artistImage,
+                   artistData: fullArtistData,
+                 ),
+               ),
+             );
+          } catch (e) {
+            print('Error fetching artist data: $e');
+                         // Fallback to basic navigation if data fetch fails
+             Navigator.of(context).push(
+               MaterialPageRoute(
+                 builder: (context) => ArtistDetails(
+                   artistName: name,
+                   artistImage: '',
+                   artistData: {
+                     'username': name,
+                     'stageName': name,
+                     'id': name,
+                   },
+                 ),
+               ),
+             );
+          }
+        },
         style: ElevatedButton.styleFrom(
           backgroundColor: Colors.transparent,
           side: const BorderSide(color: Colors.purple),

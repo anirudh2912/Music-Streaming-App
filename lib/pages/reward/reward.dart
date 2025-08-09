@@ -14,7 +14,7 @@ class RewardPage extends StatefulWidget {
 
 class _RewardPageState extends State<RewardPage> {
   final user = FirebaseAuth.instance.currentUser;
-  String selectedSection = "Common"; // Default section
+  String selectedSection = "Shop"; // Default section moved to Shop
   
   // Add a key to force rebuild of coin balance
   Key _coinBalanceKey = UniqueKey();
@@ -121,11 +121,11 @@ class _RewardPageState extends State<RewardPage> {
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
                   _buildToggleButton(
+                      "Shop", selectedSection == "Shop", buttonWidth),
+                  _buildToggleButton(
                       "Common", selectedSection == "Common", buttonWidth),
                   _buildToggleButton(
                       "SuperFan", selectedSection == "SuperFan", buttonWidth),
-                  _buildToggleButton(
-                      "Shop", selectedSection == "Shop", buttonWidth),
                 ],
               ),
               SizedBox(height: 15),
