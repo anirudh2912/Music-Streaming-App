@@ -5,13 +5,15 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import 'package:just_audio/just_audio.dart';
 import 'package:websonix/firebase_options.dart';
+import 'package:flutter/services.dart';
 import 'package:websonix/pages/login/signup.dart';
 import 'package:websonix/pages/splash_screen/splash_screen_for_signup.dart';
 import 'package:websonix/pages/splash_screen/splash_screen_for_user.dart';
 import 'package:websonix/pages/tabs2.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:websonix/providers/music_player_provider.dart';
 import 'package:provider/provider.dart';
-
+import 'services/version_control_service.dart';
 import 'package:app_links/app_links.dart';
 import 'package:websonix/services/stream_token_service.dart';
 import 'package:websonix/components/music_player_bar.dart';
@@ -51,26 +53,26 @@ class OnlineStatusService with WidgetsBindingObserver {
     final user = firebase_auth.FirebaseAuth.instance.currentUser;
     if (user != null) {
       _currentUserId = user.uid;
-      _setOnlineStatus(true);
-      _startHeartbeat();
+      setOnlineStatus(true); // MADE PUBLIC
+      startHeartbeat(); // MADE PUBLIC
     }
 
     firebase_auth.FirebaseAuth.instance.authStateChanges().listen((user) {
       if (user != null) {
         _currentUserId = user.uid;
-        _setOnlineStatus(true);
-        _startHeartbeat();
+        setOnlineStatus(true);
+        startHeartbeat();
       } else {
-        _setOnlineStatus(false);
-        _stopHeartbeat();
+        setOnlineStatus(false);
+        stopHeartbeat();
         _currentUserId = null;
       }
     });
   }
 
   void dispose() {
-    _setOnlineStatus(false);
-    _stopHeartbeat();
+    setOnlineStatus(false);
+    stopHeartbeat();
     WidgetsBinding.instance.removeObserver(this);
   }
 
@@ -79,29 +81,30 @@ class OnlineStatusService with WidgetsBindingObserver {
     if (_currentUserId == null) return;
 
     if (state == AppLifecycleState.resumed) {
-      _setOnlineStatus(true);
-      _startHeartbeat();
+      setOnlineStatus(true);
+      startHeartbeat();
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.detached) {
-      _setOnlineStatus(false);
-      _stopHeartbeat();
+      setOnlineStatus(false);
+      stopHeartbeat();
     }
   }
 
-  void _startHeartbeat() {
-    _stopHeartbeat();
+  // MADE THESE METHODS PUBLIC
+  void startHeartbeat() {
+    stopHeartbeat();
     _heartbeatTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      _setOnlineStatus(true);
+      setOnlineStatus(true);
     });
   }
 
-  void _stopHeartbeat() {
+  void stopHeartbeat() {
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
   }
 
-  Future<void> _setOnlineStatus(bool isOnline) async {
+  Future<void> setOnlineStatus(bool isOnline) async {
     if (_currentUserId == null) return;
 
     try {
@@ -122,7 +125,6 @@ class OnlineStatusService with WidgetsBindingObserver {
     }
   }
 }
-
 // Global AppLinks instance for deep link handling
 final AppLinks appLinks = AppLinks();
 bool _isHandlingDeepLink = false;
@@ -357,13 +359,242 @@ class MyApp extends StatefulWidget {
 
 class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   final OnlineStatusService _onlineStatusService = OnlineStatusService();
+    late VersionControlService _versionService;
+  bool _isCheckingVersion = true;
+  bool _appBlocked = false;
+  Widget? _targetScreen;
+
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _onlineStatusService.initialize();
+    _versionService = VersionControlService(CosmosRestService());
+    _checkVersionAndInitialize();
   }
+Future<void> _checkVersionAndInitialize() async {
+  try {
+    _targetScreen = await _getInitialScreen();
+    
+    final versionCheck = await _versionService.checkVersion();
+    
+    // ADD THESE DEBUG PRINTS:
+    print('[DEBUG] Version check result: $versionCheck');
+    print('[DEBUG] Force update: ${versionCheck['forceUpdate']}');
+    print('[DEBUG] Show grace period: ${versionCheck['showGracePeriod']}');
+    
+    if (versionCheck['forceUpdate'] == true) {
+      print('[DEBUG] Triggering force update dialog');
+      setState(() {
+        _appBlocked = true;
+        _isCheckingVersion = false;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _showForceUpdateDialog(versionCheck);
+      });
+    } else if (versionCheck['showGracePeriod'] == true) {
+      print('[DEBUG] Checking grace period');
+      final isInGrace = await _versionService.isInGracePeriod();
+      print('[DEBUG] Is in grace: $isInGrace');
+      
+      if (isInGrace) {
+        setState(() => _isCheckingVersion = false);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _showGracePeriodDialog(versionCheck);
+        });
+      } else {
+        print('[DEBUG] Grace period expired, forcing update');
+        setState(() {
+          _appBlocked = true;
+          _isCheckingVersion = false;
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _showForceUpdateDialog(versionCheck);
+        });
+      }
+    } else {
+      print('[DEBUG] Version is fine, continuing normally');
+      setState(() => _isCheckingVersion = false);
+    }
+  } catch (e) {
+    print('Version check failed: $e');
+    setState(() => _isCheckingVersion = false);
+  }
+}
+
+
+void _showForceUpdateDialog(Map<String, dynamic> versionInfo) {
+  print('[DEBUG] Showing force update dialog with buttons');
+  showDialog(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => PopScope(
+      canPop: false,
+      child: AlertDialog(
+        backgroundColor: const Color(0xFF3A1100),
+        title: Row(
+          children: [
+            Icon(Icons.system_update, color: Colors.red),
+            SizedBox(width: 8),
+            Text('Update Required', style: TextStyle(color: Colors.white)),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              versionInfo['message'] ?? 'Please update to continue',
+              style: TextStyle(color: Colors.white70),
+            ),
+            SizedBox(height: 16),
+            Text(
+              'Current: ${versionInfo['currentVersion']}\nLatest: ${versionInfo['latestVersion']}',
+              style: TextStyle(fontSize: 12, color: Colors.white60),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+        actions: [
+          // Two buttons side by side
+          Row(
+            children: [
+              Expanded(
+                child: TextButton(
+                  onPressed: () {
+                    print('[DEBUG] Exit app pressed');
+                    SystemNavigator.pop();
+                  },
+                  child: Text('EXIT APP', style: TextStyle(color: Colors.white70)),
+                ),
+              ),
+              SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: ElevatedButton(
+                  onPressed: () {
+                    print('[DEBUG] Update pressed: ${versionInfo['updateUrl']}');
+                    _launchUpdate(versionInfo['updateUrl']);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFEC8136),
+                  ),
+                  child: Text('UPDATE NOW', style: TextStyle(color: Colors.white)),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+void _showGracePeriodDialog(Map<String, dynamic> versionInfo) {
+  final gracePeriodEnd = versionInfo['gracePeriodEnd'] as DateTime?;
+  final daysLeft = gracePeriodEnd?.difference(DateTime.now()).inDays ?? 0;
+  
+  print('[DEBUG] Showing grace period dialog with buttons, days left: $daysLeft');
+  showDialog(
+    context: context,
+    barrierDismissible: true,
+    builder: (context) => AlertDialog(
+      backgroundColor: const Color(0xFF3A1100),
+      title: Row(
+        children: [
+          Icon(Icons.warning, color: Colors.orange),
+          SizedBox(width: 8),
+          Text('Update Available', style: TextStyle(color: Colors.white)),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            versionInfo['message'] ?? 'New version available',
+            style: TextStyle(color: Colors.white70),
+          ),
+          if (daysLeft > 0) ...[
+            SizedBox(height: 12),
+            Container(
+              padding: EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.orange.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(
+                '⚠️ You have $daysLeft days to update',
+                style: TextStyle(color: Colors.orange, fontSize: 12),
+              ),
+            ),
+          ],
+          SizedBox(height: 12),
+          Text(
+            'Current: ${versionInfo['currentVersion']}\nLatest: ${versionInfo['latestVersion']}',
+            style: TextStyle(fontSize: 12, color: Colors.white60),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+      actions: [
+        // Two buttons side by side
+        Row(
+          children: [
+            Expanded(
+              child: TextButton(
+                onPressed: () {
+                  print('[DEBUG] Use current version pressed');
+                  Navigator.of(context).pop();
+                },
+                child: Text('USE CURRENT', style: TextStyle(color: Colors.white70)),
+              ),
+            ),
+            SizedBox(width: 8),
+            Expanded(
+              flex: 2,
+              child: ElevatedButton(
+                onPressed: () {
+                  print('[DEBUG] Update pressed: ${versionInfo['updateUrl']}');
+                  _launchUpdate(versionInfo['updateUrl']);
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFEC8136),
+                ),
+                child: Text('UPDATE NOW', style: TextStyle(color: Colors.white)),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+
+Future<void> _launchUpdate(String url) async {
+  print('[DEBUG] Launching update URL: $url');
+  try {
+    final uri = Uri.parse(url);
+    if (await canLaunchUrl(uri)) {
+      print('[DEBUG] Can launch URL, opening...');
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else {
+      print('[DEBUG] Cannot launch URL');
+      // Show error message
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Unable to open app store. Please update manually.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  } catch (e) {
+    print('[DEBUG] Error launching URL: $e');
+  }
+}
+
 
   @override
   void dispose() {
@@ -372,20 +603,20 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _onlineStatusService._setOnlineStatus(true);
-      _onlineStatusService._startHeartbeat();
-    } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.detached) {
-      _onlineStatusService._setOnlineStatus(false);
-      _onlineStatusService._stopHeartbeat();
-    }
+@override
+void didChangeAppLifecycleState(AppLifecycleState state) {
+  if (state == AppLifecycleState.resumed) {
+    _onlineStatusService.setOnlineStatus(true);      
+    _onlineStatusService.startHeartbeat();           
+  } else if (state == AppLifecycleState.paused ||
+      state == AppLifecycleState.inactive ||
+      state == AppLifecycleState.detached) {
+    _onlineStatusService.setOnlineStatus(false);     
+    _onlineStatusService.stopHeartbeat();            
   }
+}
 
-  @override
+@override
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: navigatorKey,
@@ -411,21 +642,114 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           body: Stack(children: [child ?? const SizedBox.shrink()]),
         );
       },
-      home: FutureBuilder<Widget>(
-        future: _getInitialScreen(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
-          } else if (snapshot.hasError) {
-            return const Center(child: Text('Error loading screen'));
-          } else {
-            return snapshot.data!;
-          }
-        },
-      ),
-      // Add onGenerateRoute to handle dynamic routes
+      home: _buildHomeScreen(), // CHANGED FROM FutureBuilder to this method
+    );
+  }
+
+  // ADD THIS MISSING METHOD:
+  Widget _buildHomeScreen() {
+    if (_isCheckingVersion) {
+      return Scaffold(
+        backgroundColor: const Color(0xFF3A1100),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                padding: EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  children: [
+                    CircularProgressIndicator(
+                      color: const Color(0xFFEC8136),
+                    ),
+                    SizedBox(height: 16),
+                    Text(
+                      'Checking for updates...',
+                      style: TextStyle(color: Colors.white, fontSize: 16),
+                    ),
+                    SizedBox(height: 8),
+                    Text(
+                      'Please wait',
+                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_appBlocked) {
+      return Scaffold(
+        backgroundColor: const Color(0xFF3A1100),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                padding: EdgeInsets.all(20),
+                margin: EdgeInsets.symmetric(horizontal: 20),
+                decoration: BoxDecoration(
+                  color: Colors.red.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.red.withOpacity(0.3)),
+                ),
+                child: Column(
+                  children: [
+                    Icon(Icons.block, size: 64, color: Colors.red),
+                    SizedBox(height: 16),
+                    Text(
+                      '🚫 App Update Required',
+                      style: TextStyle(
+                        fontSize: 24, 
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    SizedBox(height: 12),
+                    Text(
+                      'This version of Websonix is no longer supported.\nPlease update to continue using the app.',
+                      style: TextStyle(color: Colors.white70, fontSize: 16),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // Show the target screen or fallback
+    return _targetScreen ?? FutureBuilder<Widget>(
+      future: _getInitialScreen(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return Scaffold(
+            backgroundColor: const Color(0xFF3A1100),
+            body: Center(
+              child: CircularProgressIndicator(color: const Color(0xFFEC8136)),
+            ),
+          );
+        } else if (snapshot.hasError) {
+          return Scaffold(
+            backgroundColor: const Color(0xFF3A1100),
+            body: Center(
+              child: Text('Error loading screen', style: TextStyle(color: Colors.white)),
+            ),
+          );
+        } else {
+          return snapshot.data!;
+        }
+      },
     );
   }
 
