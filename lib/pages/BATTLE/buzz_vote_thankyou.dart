@@ -40,7 +40,7 @@ class _BuzzVoteThankYouState extends State<BuzzVoteThankYou> {
         height: double.infinity,
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [Color(0xFF6C2EB7), Color(0xFF2D1152)],
+            colors: [Color(0xFF3A1100), Color(0xFF000000)],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),
