@@ -443,7 +443,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                               color: Colors.grey.shade400),
                                         ),
                                         style: const TextStyle(
-                                            color: Colors.black),
+                                            color: Color(0xFFEC8136)),
+                                        cursorColor: const Color(0xFFEC8136),
                                         keyboardType: TextInputType.datetime,
                                       ),
                                     ],
@@ -480,7 +481,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                               color: Colors.grey.shade400),
                                         ),
                                         style: const TextStyle(
-                                            color: Colors.black),
+                                            color: Color(0xFFEC8136)),
+                                        cursorColor: const Color(0xFFEC8136),
                                         keyboardType: TextInputType.number,
                                         obscureText: true,
                                         maxLength: 3,
@@ -524,7 +526,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                     hintStyle:
                                         TextStyle(color: Colors.grey.shade400),
                                   ),
-                                  style: const TextStyle(color: Colors.black),
+                                  style: const TextStyle(color: Color(0xFFEC8136)),
+                                  cursorColor: const Color(0xFFEC8136),
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
@@ -702,7 +705,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
             suffixIcon: suffix,
           ),
-          style: const TextStyle(color: Colors.black),
+          style: const TextStyle(color: Color(0xFFEC8136)),
+          cursorColor: const Color(0xFFEC8136),
         ),
       ],
     );

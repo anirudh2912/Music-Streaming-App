@@ -136,16 +136,10 @@ class _YourartistState extends State<Yourartist> {
                 fit: BoxFit.fitHeight, // Replace with your actual logo path
                 // height: 30,
               ),
-              Image.asset(
-                'lib/assets/websonix.png',
-                fit: BoxFit.contain, // Replace with your actual logo path
-                height: 14,
-              ),
             ],
           ),
         ),
         actions: [
-          Text('Premium', style: TextStyle(color: Colors.white)),
           Padding(
             padding: const EdgeInsets.all(8.0),
             child: IconButton(

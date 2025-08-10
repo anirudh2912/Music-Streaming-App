@@ -6,8 +6,11 @@ import 'package:websonix/pages/playlist_detail.dart';
 import 'package:websonix/providers/music_player_provider.dart';
 import 'package:websonix/providers/playlist_provider.dart';
 import 'package:websonix/providers/artist_provider.dart';
-import 'package:websonix/services/cosmos_rest_service.dart';
 import 'package:websonix/providers/nft_provider.dart';
+import 'package:websonix/providers/liked_songs_provider.dart';
+import 'package:websonix/services/cosmos_rest_service.dart';
+import 'package:websonix/pages/artist_details.dart';
+import 'package:websonix/pages/liked_songs_screen.dart';
 
 class MyLibrary extends StatefulWidget {
   const MyLibrary({super.key});
@@ -126,10 +129,27 @@ class _MyLibraryState extends State<MyLibrary> {
   @override
   Widget build(BuildContext context) {
     final playlistProvider = Provider.of<PlaylistProvider>(context);
+    final nftProvider = Provider.of<NftProvider>(context);
+    final artistProvider = Provider.of<ArtistProvider>(context);
+    final likedSongsProvider = Provider.of<LikedSongsProvider>(context);
+    
     if (!playlistProvider.hasLoaded && !playlistProvider.isLoading) {
       final user = FirebaseAuth.instance.currentUser;
       playlistProvider.fetchPlaylists(userEmail: user?.email);
     }
+    
+    if (!nftProvider.hasLoaded && !nftProvider.isLoading) {
+      nftProvider.fetchNfts();
+    }
+    
+    if (!artistProvider.hasLoaded && !artistProvider.isLoading) {
+      artistProvider.fetchArtists();
+    }
+    
+    if (!likedSongsProvider.hasLoaded && !likedSongsProvider.isLoading) {
+      likedSongsProvider.startListening();
+    }
+    
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
@@ -179,7 +199,7 @@ class _MyLibraryState extends State<MyLibrary> {
                 Expanded(
                   child: playlistProvider.isLoading && !playlistProvider.hasLoaded
                       ? const Center(child: CircularProgressIndicator())
-                      : _buildSelectedView(playlistProvider.playlists),
+                      : _buildSelectedView(playlistProvider.playlists, nftProvider, artistProvider, likedSongsProvider),
                 ),
               ],
             ),
@@ -209,7 +229,7 @@ class _MyLibraryState extends State<MyLibrary> {
     );
   }
 
-  Widget _buildSelectedView(List<Map<String, dynamic>> playlists) {
+  Widget _buildSelectedView(List<Map<String, dynamic>> playlists, NftProvider nftProvider, ArtistProvider artistProvider, LikedSongsProvider likedSongsProvider) {
     switch (_selectedIndex) {
       case 0:
         return PlaylistView(
@@ -218,9 +238,9 @@ class _MyLibraryState extends State<MyLibrary> {
           isLoadingRecent: _isLoadingRecent,
         );
       case 1:
-        return const SongsView();
+        return SongsView(nftProvider: nftProvider, likedSongsProvider: likedSongsProvider);
       case 2:
-        return const ArtistView();
+        return ArtistView(artistProvider: artistProvider);
       default:
         return PlaylistView(
           playlists: playlists,
@@ -231,8 +251,23 @@ class _MyLibraryState extends State<MyLibrary> {
   }
 }
 
-class SongsView extends StatelessWidget {
-  const SongsView({super.key});
+class SongsView extends StatefulWidget {
+  final NftProvider nftProvider;
+  final LikedSongsProvider likedSongsProvider;
+
+  const SongsView({
+    super.key,
+    required this.nftProvider,
+    required this.likedSongsProvider,
+  });
+
+  @override
+  State<SongsView> createState() => _SongsViewState();
+}
+
+class _SongsViewState extends State<SongsView> {
+  bool _showAllSongs = false;
+  bool _showAllLiked = false;
 
   @override
   Widget build(BuildContext context) {
@@ -240,12 +275,10 @@ class SongsView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildSectionHeader('Most Played song', true),
-          _buildSongList(3),
-          _buildSectionHeader('Liked song', true),
-          _buildSongList(3),
-          _buildSectionHeader('Saved song', true),
-          _buildSongList(3),
+          _buildSectionHeader('Songs', true),
+          _buildAllSongsList(),
+          _buildLikedSongsHeaderWithButton(),
+          _buildLikedSongsList(),
           SizedBox(height: 16),
         ],
       ),
@@ -266,22 +299,117 @@ class SongsView extends StatelessWidget {
               fontWeight: FontWeight.bold,
             ),
           ),
-          if (showViewAll)
-            ElevatedButton(
-              onPressed: () {},
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAllSongsList() {
+    if (widget.nftProvider.isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final allSongs = widget.nftProvider.nfts;
+    final showButton = allSongs.length > 5;
+    final songs = _showAllSongs ? allSongs : allSongs.take(5).toList();
+    return Column(
+      children: [
+        ListView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: songs.length,
+          itemBuilder: (context, index) {
+            final song = songs[index];
+            String imageUrl = song['image']?.toString() ?? '';
+            if (imageUrl.startsWith('ipfs://')) {
+              imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+            }
+            return ListTile(
+              leading: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: imageUrl.isNotEmpty
+                    ? Image.network(
+                        imageUrl,
+                        width: 50,
+                        height: 50,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) {
+                          return Image.asset(
+                            'lib/assets/chaleya.png',
+                            width: 50,
+                            height: 50,
+                            fit: BoxFit.cover,
+                          );
+                        },
+                      )
+                    : Image.asset(
+                        'lib/assets/chaleya.png',
+                        width: 50,
+                        height: 50,
+                        fit: BoxFit.cover,
+                      ),
               ),
-              child: const Text(
-                'View all',
-                style: TextStyle(
-                  color: Colors.black,
-                  fontSize: 12,
+              title: Text(
+                song['name']?.toString() ?? 'Unknown Song',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
                 ),
+              ),
+              subtitle: Text(
+                song['username']?.toString() ?? 'Unknown Artist',
+                style: const TextStyle(
+                  color: Colors.grey,
+                ),
+              ),
+            );
+          },
+        ),
+        if (showButton)
+          TextButton(
+            onPressed: () {
+              setState(() {
+                _showAllSongs = !_showAllSongs;
+              });
+            },
+            child: Text(
+              _showAllSongs ? 'Show Less' : 'Show More',
+              style: const TextStyle(color: Color(0xFFEC8136)),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildLikedSongsHeaderWithButton() {
+    final likedSongIds = widget.likedSongsProvider.likedSongIds.toList();
+    final allLikedSongs = widget.nftProvider.nfts.where((song) =>
+      likedSongIds.contains(song['id']?.toString()) ||
+      likedSongIds.contains(song['_id']?.toString())
+    ).toList();
+    final showButton = allLikedSongs.length > 4;
+    return Padding(
+      padding: const EdgeInsets.only(left: 16, right: 16, top: 16, bottom: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          const Text(
+            'Liked Songs',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          if (showButton)
+            TextButton(
+              onPressed: () {
+                setState(() {
+                  _showAllLiked = !_showAllLiked;
+                });
+              },
+              child: Text(
+                _showAllLiked ? 'Show Less' : 'Show More',
+                style: const TextStyle(color: Color(0xFFEC8136)),
               ),
             ),
         ],
@@ -289,32 +417,70 @@ class SongsView extends StatelessWidget {
     );
   }
 
-  Widget _buildSongList(int count) {
+  Widget _buildLikedSongsList() {
+    if (widget.likedSongsProvider.isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final likedSongIds = widget.likedSongsProvider.likedSongIds.toList();
+    final allLikedSongs = widget.nftProvider.nfts.where((song) =>
+      likedSongIds.contains(song['id']?.toString()) ||
+      likedSongIds.contains(song['_id']?.toString())
+    ).toList();
+    final likedSongs = _showAllLiked ? allLikedSongs : allLikedSongs.take(4).toList();
+    if (likedSongs.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Text(
+          'No liked songs yet',
+          style: TextStyle(color: Colors.grey),
+        ),
+      );
+    }
     return ListView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      itemCount: count,
+      itemCount: likedSongs.length,
       itemBuilder: (context, index) {
+        final song = likedSongs[index];
+        String imageUrl = song['image']?.toString() ?? '';
+        if (imageUrl.startsWith('ipfs://')) {
+          imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+        }
         return ListTile(
           leading: ClipRRect(
             borderRadius: BorderRadius.circular(8),
-            child: Image.asset(
-              'lib/assets/chaleya.png',
-              width: 50,
-              height: 50,
-              fit: BoxFit.cover,
-            ),
+            child: imageUrl.isNotEmpty
+                ? Image.network(
+                    imageUrl,
+                    width: 50,
+                    height: 50,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) {
+                      return Image.asset(
+                        'lib/assets/chaleya.png',
+                        width: 50,
+                        height: 50,
+                        fit: BoxFit.cover,
+                      );
+                    },
+                  )
+                : Image.asset(
+                    'lib/assets/chaleya.png',
+                    width: 50,
+                    height: 50,
+                    fit: BoxFit.cover,
+                  ),
           ),
-          title: const Text(
-            'Song Name',
-            style: TextStyle(
+          title: Text(
+            song['name']?.toString() ?? 'Unknown Song',
+            style: const TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.bold,
             ),
           ),
-          subtitle: const Text(
-            'Artist Name',
-            style: TextStyle(
+          subtitle: Text(
+            song['username']?.toString() ?? 'Unknown Artist',
+            style: const TextStyle(
               color: Colors.grey,
             ),
           ),
@@ -338,6 +504,8 @@ class PlaylistView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final nftProvider = Provider.of<NftProvider>(context);
+    final likedSongsProvider = Provider.of<LikedSongsProvider>(context);
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -401,7 +569,7 @@ class PlaylistView extends StatelessWidget {
             ),
           _buildSectionHeader('My Collection'),
           _buildMyCollection(context),
-          _buildLikedSongsSection(),
+          _buildLikedSongsCollectionCard(context, nftProvider, likedSongsProvider),
           SizedBox(height: 16),
         ],
       ),
@@ -496,42 +664,137 @@ class PlaylistView extends StatelessWidget {
     );
   }
 
-  Widget _buildLikedSongsSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (int i = 0; i < 3; i++)
-          ListTile(
-            leading: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.asset(
-                'lib/assets/goa.jpg',
+  // Single, non-expandable card for Liked Songs
+  Widget _buildLikedSongsCollectionCard(BuildContext context, NftProvider nftProvider, LikedSongsProvider likedSongsProvider) {
+    final likedSongIds = likedSongsProvider.likedSongIds.toList();
+    final likedSongs = nftProvider.nfts.where((song) =>
+      likedSongIds.contains(song['id']?.toString()) ||
+      likedSongIds.contains(song['_id']?.toString())
+    ).toList();
+    String imageUrl = likedSongs.isNotEmpty
+        ? (likedSongs.first['image']?.toString() ?? '')
+        : 'lib/assets/likedsongs.png';
+    if (imageUrl.startsWith('ipfs://')) {
+      imageUrl = imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/');
+    }
+    return ListTile(
+      enabled: likedSongs.isNotEmpty,
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: imageUrl.isNotEmpty
+            ? Image.network(
+                imageUrl,
+                width: 50,
+                height: 50,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) {
+                  return Image.asset(
+                    'lib/assets/likedsongs.png',
+                    width: 50,
+                    height: 50,
+                    fit: BoxFit.cover,
+                  );
+                },
+              )
+            : Image.asset(
+                'lib/assets/likedsongs.png',
                 width: 50,
                 height: 50,
                 fit: BoxFit.cover,
               ),
-            ),
-            title: const Text(
-              'Liked Songs',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            subtitle: const Text(
-              'Playlist | 5 songs',
-              style: TextStyle(
-                color: Colors.grey,
-              ),
-            ),
+      ),
+      title: const Text(
+        'Liked Songs',
+        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+      ),
+      subtitle: Text(
+        likedSongs.isNotEmpty
+          ? 'Collection | ${likedSongs.length} songs'
+          : 'No liked songs yet',
+        style: const TextStyle(color: Colors.grey),
+      ),
+      onTap: likedSongs.isNotEmpty ? () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => LikedSongsScreen(),
           ),
-      ],
+        );
+      } : null,
     );
   }
 }
 
-class ArtistView extends StatelessWidget {
-  const ArtistView({super.key});
+class ArtistView extends StatefulWidget {
+  final ArtistProvider artistProvider;
+
+  const ArtistView({
+    super.key,
+    required this.artistProvider,
+  });
+
+  @override
+  State<ArtistView> createState() => _ArtistViewState();
+}
+
+class _ArtistViewState extends State<ArtistView> {
+  List<Map<String, dynamic>> _superArtists = [];
+  bool _isLoadingSuperArtists = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSuperArtists();
+  }
+
+  Future<void> _loadSuperArtists() async {
+    setState(() {
+      _isLoadingSuperArtists = true;
+    });
+
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        final cosmos = CosmosRestService();
+        
+        // Get user's superfan artists
+        List<String> userSuperfanIds = [];
+        
+        try {
+          final superfanDoc = await cosmos.findOne('superfans', user.uid);
+          if (superfanDoc != null && superfanDoc['artistIds'] != null) {
+            var artistIdsRaw = superfanDoc['artistIds'] ?? [];
+            userSuperfanIds = List<String>.from((artistIdsRaw as List).where((id) => id != null));
+          }
+        } catch (e) {
+          print('Error fetching from superfans collection: $e');
+        }
+        
+        if (userSuperfanIds.isEmpty) {
+          final userDoc = await cosmos.findOne('users', user.uid);
+          var superfansRaw = userDoc?['superfans'] ?? [];
+          userSuperfanIds = List<String>.from((superfansRaw as List).where((id) => id != null));
+        }
+
+        // Get all artists and filter super artists
+        final allArtists = widget.artistProvider.allArtists;
+        final superArtists = allArtists.where((artist) => 
+          userSuperfanIds.contains(artist['id']?.toString()) || 
+          userSuperfanIds.contains(artist['_id']?.toString())
+        ).toList();
+
+        setState(() {
+          _superArtists = superArtists;
+          _isLoadingSuperArtists = false;
+        });
+      }
+    } catch (e) {
+      print('Error loading super artists: $e');
+      setState(() {
+        _isLoadingSuperArtists = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -540,11 +803,11 @@ class ArtistView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildSectionHeader('Your Favorite Artist'),
-          _buildArtistGrid(4),
+          _buildAllArtistsGrid(),
           _buildSectionHeader('Your Super Artist'),
-          _buildArtistGrid(4),
+          _buildSuperArtistsGrid(),
           _buildSectionHeader('Most Famous Artist'),
-          _buildArtistGrid(4),
+          _buildAllArtistsGrid(),
           SizedBox(height: 16),
         ],
       ),
@@ -565,42 +828,169 @@ class ArtistView extends StatelessWidget {
     );
   }
 
-  Widget _buildArtistGrid(int count) {
+  Widget _buildAllArtistsGrid() {
+    if (widget.artistProvider.isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    final allArtists = widget.artistProvider.allArtists.take(10).toList(); // Show first 10 artists
+
     return SizedBox(
       height: 120,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: count,
+        itemCount: allArtists.length,
         itemBuilder: (context, index) {
+          final artist = allArtists[index];
+          String? imageUrl = artist['profilePicture']?.toString();
+          String displayName = artist['stageName']?.toString() ?? 
+                              artist['name']?.toString() ?? 
+                              artist['username']?.toString() ?? 
+                              'Unknown Artist';
+
+          ImageProvider avatarImage;
+          if (imageUrl != null && imageUrl.isNotEmpty) {
+            if (imageUrl.startsWith('http')) {
+              avatarImage = NetworkImage(imageUrl);
+            } else if (imageUrl.startsWith('ipfs://')) {
+              avatarImage = NetworkImage(imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/'));
+            } else {
+              avatarImage = AssetImage('lib/assets/singer.jpeg');
+            }
+          } else {
+            avatarImage = AssetImage('lib/assets/singer.jpeg');
+          }
+
           return Padding(
             padding: const EdgeInsets.only(right: 16),
-            child: Column(
-              children: [
-                ClipOval(
-                  child: Image.asset(
-                    'lib/assets/arijit.jpg',
-                    width: 80,
-                    height: 80,
-                    fit: BoxFit.cover,
+            child: GestureDetector(
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => ArtistDetails(
+                      artistName: displayName,
+                      artistImage: imageUrl ?? '',
+                      artistData: artist,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Arijit Singh',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
+                );
+              },
+              child: Column(
+                children: [
+                  CircleAvatar(
+                    radius: 40,
+                    backgroundImage: avatarImage,
                   ),
-                ),
-                const Text(
-                  'Artist',
-                  style: TextStyle(
-                    color: Colors.grey,
-                    fontSize: 10,
+                  const SizedBox(height: 8),
+                  Text(
+                    displayName,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-              ],
+                  const Text(
+                    'Artist',
+                    style: TextStyle(
+                      color: Colors.grey,
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildSuperArtistsGrid() {
+    if (_isLoadingSuperArtists) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_superArtists.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Text(
+          'No super artists yet',
+          style: TextStyle(color: Colors.grey),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 120,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: _superArtists.length,
+        itemBuilder: (context, index) {
+          final artist = _superArtists[index];
+          String? imageUrl = artist['profilePicture']?.toString();
+          String displayName = artist['stageName']?.toString() ?? 
+                              artist['name']?.toString() ?? 
+                              artist['username']?.toString() ?? 
+                              'Unknown Artist';
+
+          ImageProvider avatarImage;
+          if (imageUrl != null && imageUrl.isNotEmpty) {
+            if (imageUrl.startsWith('http')) {
+              avatarImage = NetworkImage(imageUrl);
+            } else if (imageUrl.startsWith('ipfs://')) {
+              avatarImage = NetworkImage(imageUrl.replaceFirst('ipfs://', 'https://ipfs.io/ipfs/'));
+            } else {
+              avatarImage = AssetImage('lib/assets/singer.jpeg');
+            }
+          } else {
+            avatarImage = AssetImage('lib/assets/singer.jpeg');
+          }
+
+          return Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: GestureDetector(
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => ArtistDetails(
+                      artistName: displayName,
+                      artistImage: imageUrl ?? '',
+                      artistData: artist,
+                    ),
+                  ),
+                );
+              },
+              child: Column(
+                children: [
+                  CircleAvatar(
+                    radius: 40,
+                    backgroundImage: avatarImage,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    displayName,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const Text(
+                    'Artist',
+                    style: TextStyle(
+                      color: Colors.grey,
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ),
             ),
           );
         },

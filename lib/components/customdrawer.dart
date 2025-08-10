@@ -100,39 +100,37 @@ class _CustomdrawerState extends State<Customdrawer> {
               ),
             const SizedBox(height: 10),
             const Divider(color: Colors.grey, thickness: 1),
-            ListTile(
-              title: const Text("User Activity",
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 25,
-                      fontWeight: FontWeight.w700)),
-            ),
-            Material(
-              color: selectedOption == "Recents" ? Color(0xFFEC8136) : Colors.transparent,
-              child: InkWell(
-                onTap: () {
-                  setState(() {
-                    selectedOption = "Recents";
-                  });
-                  Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => RecentHistoryPage(),
-                      ));
-                },
-                splashColor: Colors.white.withOpacity(0.54),
-                highlightColor: Colors.white.withOpacity(0.54),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-                  child: const Text(
-                    "Recents",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w500,
-                      decoration: TextDecoration.underline,
-                      decorationColor: Colors.white,
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+              decoration: BoxDecoration(
+                color: selectedOption == "Recents" ? Color(0xFFEC8136) : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () {
+                    setState(() {
+                      selectedOption = "Recents";
+                    });
+                    Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => RecentHistoryPage(),
+                        ));
+                  },
+                  splashColor: Colors.white.withOpacity(0.54),
+                  highlightColor: Colors.white.withOpacity(0.54),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
+                    child: const Text(
+                      "Recents",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 25,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
@@ -217,228 +215,277 @@ class _CustomdrawerState extends State<Customdrawer> {
               ),
             ),
 
-            Material(
-              color: selectedOption == "Rewards" ? Color(0xFFEC8136) : Colors.transparent,
-              child: InkWell(
-                onTap: () {
-                  setState(() {
-                    selectedOption = "Rewards";
-                  });
-                  Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => RewardPage(),
-                      ));
-                },
-                splashColor: Colors.white.withOpacity(0.54),
-                highlightColor: Colors.white.withOpacity(0.54),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-                  child: const Text(
-                    "Rewards",
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 25,
-                        fontWeight: FontWeight.w700),
-                  ),
-                ),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+              decoration: BoxDecoration(
+                color: selectedOption == "Rewards" ? Color(0xFFEC8136) : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
               ),
-            ),
-            Material(
-              color: selectedOption == "Exclusive drops" ? Color(0xFFEC8136) : Colors.transparent,
-              child: InkWell(
-                onTap: () {
-                  setState(() {
-                    selectedOption = "Exclusive drops";
-                  });
-                  Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => YourExclusiveStreamsScreen(),
-                      ));
-                },
-                splashColor: Colors.white.withOpacity(0.54),
-                highlightColor: Colors.white.withOpacity(0.54),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-                  child: const Text(
-                    "Exclusive drops",
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 25,
-                        fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ),
-            ),
-            Material(
-              color: selectedOption == "New Release" ? Color(0xFFEC8136) : Colors.transparent,
-              child: InkWell(
-                onTap: () {
-                  setState(() {
-                    selectedOption = "New Release";
-                  });
-                  Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => NewReleasesScreen(),
-                      ));
-                },
-                splashColor: Colors.white.withOpacity(0.54),
-                highlightColor: Colors.white.withOpacity(0.54),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-                  child: const Text(
-                    "New Release",
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 25,
-                        fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ),
-            ),
-            Material(
-              color: selectedOption == "Found a Voice?" ? Color(0xFFEC8136) : Colors.transparent,
-              child: InkWell(
-                onTap: () {
-                  setState(() {
-                    selectedOption = "Found a Voice?";
-                  });
-                  Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const FoundAVoicePage(),
-                      ));
-                },
-                splashColor: Colors.white.withOpacity(0.54),
-                highlightColor: Colors.white.withOpacity(0.54),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-                  child: const Text(
-                    "Found a Voice?",
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 25,
-                        fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ),
-            ),
-            Material(
-              color: selectedOption == "Report" ? Color(0xFFEC8136) : Colors.transparent,
-              child: InkWell(
-                onTap: () {
-                  setState(() {
-                    selectedOption = "Report";
-                  });
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const ReportFullScreen(),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () {
+                    setState(() {
+                      selectedOption = "Rewards";
+                    });
+                    Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => RewardPage(),
+                        ));
+                  },
+                  splashColor: Colors.white.withOpacity(0.54),
+                  highlightColor: Colors.white.withOpacity(0.54),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
+                    child: const Text(
+                      "Rewards",
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 25,
+                          fontWeight: FontWeight.w700),
                     ),
-                  );
-                },
-                splashColor: Colors.white.withOpacity(0.54),
-                highlightColor: Colors.white.withOpacity(0.54),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-                  child: const Text(
-                    "Report",
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 25,
-                        fontWeight: FontWeight.w700),
                   ),
                 ),
               ),
             ),
-            Material(
-              color: selectedOption == "Settings" ? Color(0xFFEC8136) : Colors.transparent,
-              child: InkWell(
-                onTap: () {
-                  setState(() {
-                    selectedOption = "Settings";
-                  });
-                  Navigator.push(context, MaterialPageRoute(builder: (context) {
-                    return const SettingsPage();
-                  }));
-                },
-                splashColor: Colors.white.withOpacity(0.54),
-                highlightColor: Colors.white.withOpacity(0.54),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-                  child: const Text(
-                    "Settings",
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 25,
-                        fontWeight: FontWeight.w700),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+              decoration: BoxDecoration(
+                color: selectedOption == "Exclusive drops" ? Color(0xFFEC8136) : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () {
+                    setState(() {
+                      selectedOption = "Exclusive drops";
+                    });
+                    Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => YourExclusiveStreamsScreen(),
+                        ));
+                  },
+                  splashColor: Colors.white.withOpacity(0.54),
+                  highlightColor: Colors.white.withOpacity(0.54),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
+                    child: const Text(
+                      "Exclusive drops",
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 25,
+                          fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ),
               ),
             ),
-            Material(
-              color: selectedOption == "Logout" ? Color(0xFFEC8136) : Colors.transparent,
-              child: InkWell(
-                onTap: () async {
-                  setState(() {
-                    selectedOption = "Logout";
-                  });
-                  try {
-                    // Show a loading indicator
-                    showDialog(
-                      context: context,
-                      barrierDismissible: false,
-                      builder: (context) => const Center(
-                        child: CircularProgressIndicator(),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+              decoration: BoxDecoration(
+                color: selectedOption == "New Release" ? Color(0xFFEC8136) : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () {
+                    setState(() {
+                      selectedOption = "New Release";
+                    });
+                    Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => NewReleasesScreen(),
+                        ));
+                  },
+                  splashColor: Colors.white.withOpacity(0.54),
+                  highlightColor: Colors.white.withOpacity(0.54),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
+                    child: const Text(
+                      "New Release",
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 25,
+                          fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+              decoration: BoxDecoration(
+                color: selectedOption == "Found a Voice?" ? Color(0xFFEC8136) : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () {
+                    setState(() {
+                      selectedOption = "Found a Voice?";
+                    });
+                    Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const FoundAVoicePage(),
+                        ));
+                  },
+                  splashColor: Colors.white.withOpacity(0.54),
+                  highlightColor: Colors.white.withOpacity(0.54),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
+                    child: const Text(
+                      "Found a Voice?",
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 25,
+                          fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+              decoration: BoxDecoration(
+                color: selectedOption == "Report" ? Color(0xFFEC8136) : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () {
+                    setState(() {
+                      selectedOption = "Report";
+                    });
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const ReportFullScreen(),
                       ),
                     );
+                  },
+                  splashColor: Colors.white.withOpacity(0.54),
+                  highlightColor: Colors.white.withOpacity(0.54),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
+                    child: const Text(
+                      "Report",
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 25,
+                          fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+              decoration: BoxDecoration(
+                color: selectedOption == "Settings" ? Color(0xFFEC8136) : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () {
+                    setState(() {
+                      selectedOption = "Settings";
+                    });
+                    Navigator.push(context, MaterialPageRoute(builder: (context) {
+                      return const SettingsPage();
+                    }));
+                  },
+                  splashColor: Colors.white.withOpacity(0.54),
+                  highlightColor: Colors.white.withOpacity(0.54),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
+                    child: const Text(
+                      "Settings",
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 25,
+                          fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+              decoration: BoxDecoration(
+                color: selectedOption == "Logout" ? Color(0xFFEC8136) : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () async {
+                    setState(() {
+                      selectedOption = "Logout";
+                    });
+                    try {
+                      // Show a loading indicator
+                      showDialog(
+                        context: context,
+                        barrierDismissible: false,
+                        builder: (context) => const Center(
+                          child: CircularProgressIndicator(),
+                        ),
+                      );
 
-                    // Step 1: Sign out from Firebase Authentication
-                    final FirebaseAuth _auth = FirebaseAuth.instance;
-                    await _auth.signOut();
+                      // Step 1: Sign out from Firebase Authentication
+                      final FirebaseAuth _auth = FirebaseAuth.instance;
+                      await _auth.signOut();
 
-                    // Step 2: Sign out from Google Sign-In
-                    final GoogleSignIn googleSignIn = GoogleSignIn();
-                    await googleSignIn.signOut();
-                    disposeStreamClient();
+                      // Step 2: Sign out from Google Sign-In
+                      final GoogleSignIn googleSignIn = GoogleSignIn();
+                      await googleSignIn.signOut();
+                      disposeStreamClient();
 
-                    // Close the loading dialog
-                    Navigator.pop(context);
+                      // Close the loading dialog
+                      Navigator.pop(context);
 
-                    // Navigate back to the login/signup page
-                    Navigator.pushAndRemoveUntil(
-                      context,
-                      MaterialPageRoute(builder: (context) => const SignupPage()),
-                      (Route<dynamic> route) => false,
-                    );
-                  } catch (e) {
-                    // Handle any errors
-                    Navigator.pop(context); // Close loading dialog if open
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text("Logout failed: $e")),
-                    );
-                    print("Error during logout: $e");
-                  }
-                },
-                splashColor: Colors.white.withOpacity(0.54),
-                highlightColor: Colors.white.withOpacity(0.54),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-                  child: const Text(
-                    "Logout",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 25,
-                      fontWeight: FontWeight.w700,
+                      // Navigate back to the login/signup page
+                      Navigator.pushAndRemoveUntil(
+                        context,
+                        MaterialPageRoute(builder: (context) => const SignupPage()),
+                        (Route<dynamic> route) => false,
+                      );
+                    } catch (e) {
+                      // Handle any errors
+                      Navigator.pop(context); // Close loading dialog if open
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text("Logout failed: $e")),
+                      );
+                      print("Error during logout: $e");
+                    }
+                  },
+                  splashColor: Colors.white.withOpacity(0.54),
+                  highlightColor: Colors.white.withOpacity(0.54),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
+                    child: const Text(
+                      "Logout",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 25,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),

@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:websonix/services/cosmos_rest_service.dart';
 import 'package:websonix/services/webs_token_service.dart';
+
 import 'package:url_launcher/url_launcher.dart';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:websonix/pages/exclusive_drops/unlock_exclusive_drops_screen.dart';
 
 class ShopsScreen extends StatefulWidget {
   final VoidCallback? onCoinBalanceChanged;
@@ -329,12 +331,12 @@ class CouponUtil {
       return;
     }
     
-    // Check coins
+    // ✅ FIXED: Check coins BEFORE proceeding with any deduction
     int currentCoins = userDoc['exclusive_coins'] ?? 0;
     if (currentCoins < product.bitcoinCost) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Not enough coins to redeem this coupon')));
+        // Show insufficient coins popup with Buy More option
+        await _showInsufficientCoinsPopup(context, product.bitcoinCost, currentCoins);
       }
       return;
     }
@@ -526,11 +528,11 @@ class CouponUtil {
         await showCouponDetails(context, product, unusedCoupon['code']);
         
         // 5. Show success message
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(
-                  'Successfully redeemed ${product.brandName} coupon! Both exclusive coins and WEBS tokens deducted. Check your coupons section.')));
-        }
+                 if (context.mounted) {
+           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+               content: Text(
+                   'Successfully redeemed ${product.brandName} coupon! Both exclusive coins and WEBS tokens deducted. Check your coupons section.')));
+         }
         
         print('[DEBUG] ✅ Purchase completed successfully - UI updated immediately');
       }
@@ -560,6 +562,107 @@ class CouponUtil {
         print('[DEBUG] Context not mounted, skipping SnackBar display');
       }
     }
+  }
+
+  // Show insufficient coins popup with Buy More option
+  static Future<void> _showInsufficientCoinsPopup(BuildContext context, int requiredCoins, int currentCoins) async {
+    return showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (BuildContext context) {
+        return Dialog(
+          backgroundColor: Colors.black,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: Container(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Orange text for insufficient balance
+                Text(
+                  'Insufficient Balance',
+                  style: TextStyle(
+                    color: Color(0xFFEC8136), // Orange color
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                // Current balance info
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Image.asset('lib/assets/coin2.png', width: 20, height: 20),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Current Balance: $currentCoins coins',
+                      style: const TextStyle(color: Colors.white, fontSize: 16),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Required: $requiredCoins coins',
+                  style: const TextStyle(color: Colors.white70, fontSize: 14),
+                ),
+                const SizedBox(height: 24),
+                // Buy More button
+                Container(
+                  width: double.infinity,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(22),
+                    gradient: LinearGradient(
+                      colors: [
+                        Color(0xFFEC8136), // Orange
+                        Color(0xFFEC8136).withOpacity(0.8),
+                      ],
+                    ),
+                  ),
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.transparent,
+                      shadowColor: Colors.transparent,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                    ),
+                    onPressed: () {
+                      Navigator.of(context).pop(); // Close the popup
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const UnlockExclusiveDropsScreen(),
+                        ),
+                      );
+                    },
+                    child: const Text(
+                      'Buy More',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                // Cancel button
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(context).pop(); // Close the popup
+                  },
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(color: Colors.grey, fontSize: 14),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   // Show coupon details for assigned coupon - MINIMAL FIX VERSION
@@ -1015,35 +1118,27 @@ class _ProductCardState extends State<ProductCard> {
                       } else {
                         print('[DEBUG] Context not mounted, cannot show dialog');
                       }
-                    } else {
-                      // Handle new coupon purchase
-                      print('[DEBUG] Starting coupon redemption process...');
-                      print('[DEBUG] About to call handleCouponRedeem for brandId: ${widget.product.brandId}');
-                      // ✅ Call the coupon redeem logic and let it handle the state update
-                      await CouponUtil.handleCouponRedeem(
-                        context,
-                        widget.product,
-                        widget.onCoinBalanceChanged,
-                        widget.onPurchasedCouponsChanged,
-                        widget.onPlayTransactionSound,
-                      );
-                      
-                      // 🚨 CRITICAL: Immediately update UI state here too
-                      if (widget.onPurchasedCouponsChanged != null) {
-                        print('[DEBUG] ProductCard: Calling onPurchasedCouponsChanged for brandId: ${widget.product.brandId}');
-                        await widget.onPurchasedCouponsChanged!(widget.product.brandId);
-                        print('[DEBUG] ProductCard: onPurchasedCouponsChanged completed, forcing rebuild');
-                        // Force a rebuild so isPurchased flips to true
-                        if (mounted) {
-                          setState(() {});
-                        } else {
-                          print('[DEBUG] ProductCard: Widget disposed, skipping setState');
-                        }
-                      }
-                      
-                      print('[DEBUG] Coupon redemption process completed');
-                      print('[DEBUG] handleCouponRedeem completed for brandId: ${widget.product.brandId}');
-                    }
+                                         } else {
+                       // Handle new coupon purchase
+                       print('[DEBUG] Starting coupon redemption process...');
+                       print('[DEBUG] About to call handleCouponRedeem for brandId: ${widget.product.brandId}');
+                       
+                       // ✅ Call the coupon redeem logic and let it handle the state update
+                       // The handleCouponRedeem method will only update UI state if purchase is successful
+                       await CouponUtil.handleCouponRedeem(
+                         context,
+                         widget.product,
+                         widget.onCoinBalanceChanged,
+                         widget.onPurchasedCouponsChanged,
+                         widget.onPlayTransactionSound,
+                       );
+                       
+                       // ✅ REMOVED: Don't force update UI state here - let handleCouponRedeem handle it
+                       // This prevents the button from changing to "Claimed" when purchase fails
+                       
+                       print('[DEBUG] Coupon redemption process completed');
+                       print('[DEBUG] handleCouponRedeem completed for brandId: ${widget.product.brandId}');
+                     }
                   },
                   child: Container(
                     width: double.infinity,

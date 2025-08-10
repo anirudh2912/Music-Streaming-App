@@ -715,16 +715,12 @@ final url = (baseUrl.endsWith('/') ? baseUrl : baseUrl + '/') +
                 fit: BoxFit.fitHeight,
                 // height: 30,
               ),
-              Image.asset(
-                'lib/assets/websonix.png',
-                fit: BoxFit.contain,
-                height: 14,
-              ),
+              // Removed websonix.png logo
             ],
           ),
         ),
         actions: [
-          PremiumButton(),
+          // Removed PremiumButton(),
           Padding(
             padding: const EdgeInsets.all(8.0),
             child: Icon(
