@@ -10,6 +10,7 @@ import 'package:websonix/providers/music_player_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:websonix/services/webs_token_service.dart';
+import 'package:websonix/pages/reward/becomesuperfan.dart';
 
 // Global preview management
 class PreviewManager {
@@ -361,7 +362,17 @@ class _ExclusiveDropsState extends State<ExclusiveDrops> with WidgetsBindingObse
                                     if (!_isSuperfan)
                                       ElevatedButton(
                                         onPressed: () {
-                                          _showArtistSelectionDialog();
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) => const BecomesuperfanPage(),
+                                            ),
+                                          ).then((_) {
+                                            // Refresh relevant data on return
+                                            _loadUserCoins();
+                                            _refreshUserPurchases();
+                                            _refreshTrendingDrops();
+                                          });
                                         },
                                         style: ElevatedButton.styleFrom(
                                           backgroundColor: const Color(0xFF20CF46),
