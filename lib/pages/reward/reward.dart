@@ -19,11 +19,13 @@ class _RewardPageState extends State<RewardPage> {
   // Add a key to force rebuild of coin balance
   Key _coinBalanceKey = UniqueKey();
   
-  // Method to refresh coin balance
+  // Refresh coin balance by updating the key to force FutureBuilder rebuild
   void _refreshCoinBalance() {
+    print('[DEBUG] Refreshing coin balance...');
     setState(() {
       _coinBalanceKey = UniqueKey();
     });
+    print('[DEBUG] ✅ Coin balance key updated, FutureBuilder will rebuild');
   }
 
   @override

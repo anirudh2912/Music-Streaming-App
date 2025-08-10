@@ -31,6 +31,7 @@ class _SignupPageState extends State<SignupPage> {
   bool isLoginMode = false; // Start with signup mode
   bool isVerificationSent = false;
   bool agreedToTerms = false; // Checkbox state for terms and conditions
+  bool _obscurePassword = true; // Password visibility toggle
 
   // Check if user profile exists using SQL query
   Future<bool> _checkProfileExists(String userId) async {
@@ -635,12 +636,23 @@ class _SignupPageState extends State<SignupPage> {
                     onChanged: (value) {
                       password = value;
                     },
-                    obscureText: true,
+                    obscureText: _obscurePassword,
                     style: TextStyle(color: Colors.white),
                     decoration: InputDecoration(
                       hintText: "Password",
                       hintStyle: TextStyle(color: Colors.white70),
                       prefixIcon: Icon(Icons.lock, color: Colors.white70),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscurePassword ? Icons.visibility : Icons.visibility_off,
+                          color: Colors.white70,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _obscurePassword = !_obscurePassword;
+                          });
+                        },
+                      ),
                       border: InputBorder.none,
                       contentPadding:
                           EdgeInsets.symmetric(vertical: 16, horizontal: 10),

@@ -5,16 +5,12 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="ac55c0b7-40a2-4208-ab75-37bc7ea92faa" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/.idea/Websonix_flutter.iml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/Websonix_flutter.iml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.flutter-plugins-dependencies" beforeDir="false" afterPath="$PROJECT_DIR$/.flutter-plugins-dependencies" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/components/customdrawer.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/components/customdrawer.dart" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/lib/pages/exclusive_drops/checkout_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/exclusive_drops/checkout_screen.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/pages/library/my_library.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/library/my_library.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/pages/playlist_detail.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/playlist_detail.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/pages/reward/becomesuperfan.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/reward/becomesuperfan.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/pages/login/signup.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/login/signup.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/pages/reward/reward.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/reward/reward.dart" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/lib/pages/reward/shops_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/reward/shops_screen.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/pages/reward/superartist.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/reward/superartist.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/pages/reward/superfan.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/pages/reward/superfan.dart" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />

@@ -608,28 +608,26 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       'x-ms-documentdb-partitionkey': '["$uid"]'
     });
 
-      // Step 1: Send WEBS tokens to user (this will automatically opt-in if needed and fund their account)
-      print('🪙 Sending WEBS tokens to user...');
-      bool tokenTransferSuccess =
-          await WebsTokenService.sendWebsTokens(uid, exclusiveCoinsToAdd);
-
-      if (!tokenTransferSuccess) {
-        print('❌ Failed to transfer WEBS tokens');
-        _showErrorDialog('Failed to transfer tokens. Please try again.');
-        return;
-      }
-
-      print('✅ WEBS tokens transferred successfully');
-
-      // Step 2: Update exclusive_coins in database (separate from the coins field that WebsTokenService updates)
-      
+      // Step 1: Update exclusive coins (atomic increment)
       await cosmosService.updateOne('users', uid, {
-        'exclusive_coins': exclusiveCoinsToAdd,
+        r'$inc': {'exclusive_coins': exclusiveCoinsToAdd},
       }, extraHeaders: {
         'x-ms-documentdb-partitionkey': '["$uid"]'
       });
 
-      print('✅ Database updated with exclusive coins');
+      // Step 2: Best-effort WEBS tokens to user
+      print('🪙 Sending WEBS tokens to user (best-effort)...');
+      try {
+        bool tokenTransferSuccess =
+            await WebsTokenService.sendWebsTokens(uid, exclusiveCoinsToAdd);
+        if (!tokenTransferSuccess) {
+          print('❌ [WEBS][ERROR] Failed to transfer WEBS tokens (non-blocking)');
+        } else {
+          print('✅ WEBS tokens transferred successfully');
+        }
+      } catch (e) {
+        print('❌ [WEBS][ERROR] Exception while sending WEBS tokens: $e');
+      }
 
       // Step 3: Navigate to payment confirmation screen
       Navigator.pushReplacement(

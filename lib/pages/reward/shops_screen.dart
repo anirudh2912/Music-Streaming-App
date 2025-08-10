@@ -23,6 +23,8 @@ class _ShopsScreenState extends State<ShopsScreen> {
   Set<String> purchasedCoupons = {}; // Track purchased coupons
   final CosmosRestService _cosmosService = CosmosRestService();
   final AudioPlayer _audioPlayer = AudioPlayer();
+  
+
 
   @override
   void initState() {
@@ -126,7 +128,7 @@ class _ShopsScreenState extends State<ShopsScreen> {
     }
   }
 
-  // Method to refresh purchased coupons after purchase
+  // 🚀 PROPER TRIGGER METHOD: Refresh purchased coupons after purchase
   Future<void> _refreshPurchasedCoupons(String? brandId) async {
     print('[DEBUG] _refreshPurchasedCoupons called with brandId: $brandId');
     
@@ -134,14 +136,14 @@ class _ShopsScreenState extends State<ShopsScreen> {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) return;
 
-      // 1. If we have a specific brandId, add it immediately to local state
+      // 1. 🚀 TRIGGER: Immediately update local state and force UI rebuild
       if (brandId != null) {
         if (mounted) {
           setState(() {
             // ✅ CREATE NEW SET REFERENCE - This is critical!
             purchasedCoupons = {...purchasedCoupons, brandId};
           });
-          print('[DEBUG] Immediately added brandId to local state: $brandId');
+          print('[DEBUG] ✅ TRIGGER: Immediately added brandId to local state: $brandId');
         } else {
           print('[DEBUG] ShopsScreen: Widget disposed, skipping immediate brandId update');
         }
@@ -177,12 +179,13 @@ class _ShopsScreenState extends State<ShopsScreen> {
             .toSet();
       }
 
-      // 4. 🚨 FIX: Merge with current local state instead of overwriting
+      // 4. 🚀 TRIGGER: Merge with current local state and force UI rebuild
       if (mounted) {
         setState(() {
           // ✅ MERGE: Combine database data with current local state
           purchasedCoupons = {...purchasedCoupons, ...newPurchasedCoupons};
         });
+        print('[DEBUG] ✅ TRIGGER: Final merge completed');
       } else {
         print('[DEBUG] ShopsScreen: Widget disposed, skipping final merge update');
       }
@@ -192,6 +195,8 @@ class _ShopsScreenState extends State<ShopsScreen> {
       print('[DEBUG] Error refreshing purchased coupons: $e');
     }
   }
+
+
 
   // Method to play transaction sound notification
   Future<void> _playTransactionSound() async {
@@ -341,17 +346,8 @@ class CouponUtil {
       return;
     }
 
-    // Check WEBS tokens (using same amount as product cost)
+    // Best-effort WEBS tokens (no blocking pre-check)
     int websTokensToDeduct = product.bitcoinCost;
-    int currentWebsBalance = await WebsTokenService.getUserWebsBalance(user.uid);
-
-    if (currentWebsBalance < websTokensToDeduct) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Not enough WEBS tokens to redeem this coupon')));
-      }
-      return;
-    }
 
     // Show confirmation dialog
     bool? confirm = await showDialog<bool>(
@@ -403,27 +399,22 @@ class CouponUtil {
       // Step 1: Deduct exclusive coins first
       print('[DEBUG] Deducting exclusive coins...');
       await cosmos.updateOne('users', userDoc['id'], {
-        'exclusive_coins': currentCoins - product.bitcoinCost,
+        r'$inc': {'exclusive_coins': -product.bitcoinCost},
       });
       print('[DEBUG] Exclusive coins deducted successfully. New balance: ${currentCoins - product.bitcoinCost}');
 
-      // Step 2: Deduct WEBS tokens
-      print('[DEBUG] Deducting WEBS tokens...');
-      bool websDeductionSuccess = await WebsTokenService.deductWebsTokens(user.uid, websTokensToDeduct);
-
-      if (!websDeductionSuccess) {
-        // Rollback exclusive coins deduction if WEBS token deduction fails
-        print('[DEBUG] WEBS token deduction failed, rolling back exclusive coins...');
-        await cosmos.updateOne('users', userDoc['id'], {
-          'exclusive_coins': currentCoins,
-        });
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-              content: Text('Failed to deduct WEBS tokens. Transaction cancelled.')));
+      // Step 2: Deduct WEBS tokens (best-effort; log only on failure)
+      print('[DEBUG] Deducting WEBS tokens (best-effort) ...');
+      try {
+        bool websDeductionSuccess = await WebsTokenService.deductWebsTokens(user.uid, websTokensToDeduct);
+        if (!websDeductionSuccess) {
+          print('[WEBS][ERROR] Deduct WEBS failed for user ${user.uid}, brand ${product.brandId}');
+        } else {
+          print('[DEBUG] WEBS tokens deducted successfully');
         }
-        return;
+      } catch (e) {
+        print('[WEBS][ERROR] Exception during WEBS deduction: $e');
       }
-      print('[DEBUG] WEBS tokens deducted successfully');
       
       // Step 3: Assign coupon to user
       print('[DEBUG] Assigning coupon to user...');
@@ -515,23 +506,43 @@ class CouponUtil {
           print('[DEBUG] ✅ Purchased coupons state updated successfully');
         }
         
-        // 2. Update coin balance
-        print('[DEBUG] Updating coin balance...');
-        onCoinBalanceChanged?.call();
+        // 2. 🚀 TEAM LEAD'S SUGGESTION: Fetch updated data immediately after purchase
+        print('[DEBUG] Fetching updated data immediately after purchase...');
+        try {
+          // Fetch fresh user data to get updated coin balance
+          final updatedUsers = await cosmos.find('users', {'uid': user.uid});
+          final updatedUserDoc = updatedUsers.isNotEmpty ? updatedUsers.first : null;
+          
+          if (updatedUserDoc != null) {
+            print('[DEBUG] ✅ Successfully fetched updated user data');
+            // Trigger coin balance refresh with fresh data
+            onCoinBalanceChanged?.call();
+          }
+        } catch (fetchError) {
+          print('[DEBUG] Error fetching updated data: $fetchError');
+          // Fallback to existing method
+          await Future.delayed(const Duration(milliseconds: 100));
+          onCoinBalanceChanged?.call();
+        }
         
-        // 3. Play transaction sound
+        // 3. Additional refresh after a longer delay to ensure consistency
+        Future.delayed(const Duration(milliseconds: 500), () {
+          onCoinBalanceChanged?.call();
+        });
+        
+        // 4. Play transaction sound
         print('[DEBUG] Playing transaction sound after successful purchase...');
         await onPlayTransactionSound?.call();
         
-        // 4. Show coupon details popup
+        // 5. Show coupon details popup
         print('[DEBUG] Showing coupon details popup');
         await showCouponDetails(context, product, unusedCoupon['code']);
         
-        // 5. Show success message
+        // 6. Show success message
                  if (context.mounted) {
            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                content: Text(
-                   'Successfully redeemed ${product.brandName} coupon! Both exclusive coins and WEBS tokens deducted. Check your coupons section.')));
+                   'Successfully redeemed ${product.brandName} coupon! Exclusive coins deducted. Check your coupons section.')));
          }
         
         print('[DEBUG] ✅ Purchase completed successfully - UI updated immediately');
@@ -852,6 +863,9 @@ class _ProductGridState extends State<ProductGrid> {
   Key _rebuildKey = UniqueKey();
   Map<String, bool> _brandCouponExhausted = {};
   Future? _exhaustionFuture; // Track in-flight exhaustion check
+  
+  // 🚀 PROPER TRIGGERS: Add trigger keys
+  Key _productCardTriggerKey = UniqueKey();
 
   @override
   void initState() {
@@ -913,11 +927,14 @@ class _ProductGridState extends State<ProductGrid> {
     }
   }
 
+  // 🚀 PROPER TRIGGER METHOD: Force rebuild with all keys
   void _forceRebuild() {
     if (mounted) {
       setState(() {
         _rebuildKey = UniqueKey();
+        _productCardTriggerKey = UniqueKey();
       });
+      print('[DEBUG] 🚀 TRIGGER: ProductGrid force rebuild executed');
     } else {
       print('[DEBUG] ProductGrid: Widget disposed, skipping force rebuild');
     }
@@ -944,22 +961,22 @@ class _ProductGridState extends State<ProductGrid> {
         final isExhausted = _brandCouponExhausted[product.brandId] ?? false;
         print('[DEBUG][ProductGrid] purchasedCoupons: ${widget.purchasedCoupons}, checking product.brandId: ${product.brandId}, isPurchased: ${isPurchased}');
         
-        return ProductCard(
-          key: ValueKey('${product.brandId}_${isPurchased}'), // Key based on purchase state
-          product: product,
-          onCoinBalanceChanged: widget.onCoinBalanceChanged,
-          onPurchasedCouponsChanged: (String? brandId) async {
-            print('[DEBUG] ProductCard onPurchasedCouponsChanged called with brandId: $brandId');
-            // Call the parent callback to update the purchasedCoupons set immediately
-            await widget.onPurchasedCouponsChanged?.call(brandId);
-            // Force refresh the entire grid to ensure UI is updated
-            _forceRebuild();
-            await _checkCouponExhaustion();
-          },
-          onPlayTransactionSound: widget.onPlayTransactionSound,
-          isPurchased: isPurchased,
-          isExhausted: isExhausted,
-        );
+                 return ProductCard(
+           key: ValueKey('${product.brandId}_${isPurchased}_${_productCardTriggerKey.hashCode}'), // Enhanced key with trigger
+           product: product,
+           onCoinBalanceChanged: widget.onCoinBalanceChanged,
+           onPurchasedCouponsChanged: (String? brandId) async {
+             print('[DEBUG] 🚀 TRIGGER: ProductCard onPurchasedCouponsChanged called with brandId: $brandId');
+             // Call the parent callback to update the purchasedCoupons set immediately
+             await widget.onPurchasedCouponsChanged?.call(brandId);
+             // 🚀 TRIGGER: Force refresh the entire grid to ensure UI is updated
+             _forceRebuild();
+             await _checkCouponExhaustion();
+           },
+           onPlayTransactionSound: widget.onPlayTransactionSound,
+           isPurchased: isPurchased,
+           isExhausted: isExhausted,
+         );
       },
     );
   }
@@ -988,9 +1005,25 @@ class ProductCard extends StatefulWidget {
 }
 
 class _ProductCardState extends State<ProductCard> {
+  bool _claimedLocal = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _claimedLocal = widget.isPurchased;
+  }
+
+  @override
+  void didUpdateWidget(covariant ProductCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isPurchased && !_claimedLocal) {
+      _claimedLocal = true; // sync to claimed if parent says purchased
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final bool isClaimed = _claimedLocal || widget.isPurchased;
     return Container(
       decoration: BoxDecoration(
         color: Colors.black,
@@ -1095,7 +1128,7 @@ class _ProductCardState extends State<ProductCard> {
                     : InkWell(
                   onTap: () async {
                     print('[DEBUG] Button clicked - isPurchased: ${widget.isPurchased}, product.brandId: ${widget.product.brandId}');
-                    if (widget.isPurchased) {
+                    if (isClaimed) {
                       // 🚨 OPTIMIZATION: Pass coupon code directly to avoid database call
                       print('[DEBUG] Showing coupon details for claimed coupon...');
                       
@@ -1110,6 +1143,13 @@ class _ProductCardState extends State<ProductCard> {
                         }
                       } catch (e) {
                         print('[DEBUG] Error fetching coupon code: $e');
+                      }
+                      // Ensure UI shows claimed immediately as well
+                      try {
+                        await widget.onPurchasedCouponsChanged?.call(widget.product.brandId);
+                        if (mounted) setState(() { _claimedLocal = true; });
+                      } catch (e) {
+                        print('[DEBUG] onPurchasedCouponsChanged error (claimed path): $e');
                       }
                       
                       // 🚨 CRITICAL: Check context before showing dialog
@@ -1135,6 +1175,7 @@ class _ProductCardState extends State<ProductCard> {
                        
                        // ✅ REMOVED: Don't force update UI state here - let handleCouponRedeem handle it
                        // This prevents the button from changing to "Claimed" when purchase fails
+                       // The state will be updated by the callback if purchase is successful
                        
                        print('[DEBUG] Coupon redemption process completed');
                        print('[DEBUG] handleCouponRedeem completed for brandId: ${widget.product.brandId}');
@@ -1144,13 +1185,13 @@ class _ProductCardState extends State<ProductCard> {
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     decoration: BoxDecoration(
-                      color: widget.isPurchased ? Colors.green : Colors.black,
+                      color: isClaimed ? Colors.green : Colors.black,
                       borderRadius: BorderRadius.circular(4),
-                      border: Border.all(color: widget.isPurchased ? Colors.green : Colors.grey.shade700),
+                      border: Border.all(color: isClaimed ? Colors.green : Colors.grey.shade700),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
-                      children: widget.isPurchased 
+                      children: isClaimed 
                         ? [
                             Icon(Icons.check_circle, color: Colors.white, size: 16),
                             const SizedBox(width: 4),
