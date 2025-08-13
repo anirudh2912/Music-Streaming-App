@@ -272,6 +272,48 @@ Future<void> fetchArtistCollectibles() async {
     }
   }
 
+  Future<void> _handlePlaceholderBuyNow(Map<String, dynamic> item) async {
+    try {
+      // Navigate to payment page with placeholder data
+      final result = await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (context) => CollectiblePaymentPage(
+            id: item['id'] ?? '',
+            title: item['name']?.toString() ?? 'Collectible',
+            artistName: 'Artist Name',
+            imageUrl: item['mediaUrl']?.toString() ?? '',
+            itemPrice: (item['price'] as num?)?.toDouble() ?? 99.99,
+            tax: 5.99,
+            shipping: 2.99,
+            total: ((item['price'] as num?)?.toDouble() ?? 99.99) + 5.99 + 2.99,
+          ),
+        ),
+      );
+
+      if (result == true) {
+        // Show success message for placeholder purchase
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Placeholder collectible purchased successfully!'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      print('[Collectibles] Error handling placeholder purchase: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to process placeholder purchase: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
   Future<Map<String, dynamic>> getClaimedCollectibleDetails(
       String collectibleId, Map<String, dynamic> claimedDoc) async {
     // If we already have the necessary details, return them
@@ -311,7 +353,9 @@ Future<void> fetchArtistCollectibles() async {
               builder: (context) => Scaffold(
                 backgroundColor: Colors.white,
                 body: SfcsContent(artistId: widget.artistId),
-                bottomNavigationBar: SfcsBottomNavBar(artistId: widget.artistId ?? ''),
+                bottomNavigationBar: widget.showBottomNav
+                    ? _BottomNavBar(selectedIndex: 2, artistId: widget.artistId!)
+                    : null,
               ),
             ),
           ),
@@ -333,7 +377,7 @@ Future<void> fetchArtistCollectibles() async {
             margin: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: Colors.grey[200],
-              borderRadius: BorderRadius.circular(25),
+              borderRadius: BorderRadius.circular(24),
             ),
             child: Row(
               children: [
@@ -361,56 +405,25 @@ Future<void> fetchArtistCollectibles() async {
     );
   }
 
-  Widget _buildContent() {
-    if (selectedTab == 0) {
-      // Normal Collectibles - empty for now
-      return const Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.card_giftcard,
-              size: 64,
-              color: Colors.grey,
-            ),
-            SizedBox(height: 16),
-            Text(
-              'No normal collectibles available',
-              style: TextStyle(
-                fontSize: 18,
-                color: Colors.grey,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
+  // Placeholder items to display Figma-like grid when backend has no data
+  List<Map<String, dynamic>> _placeholderItems() {
+    final now = DateTime.now();
+    return List.generate(8, (i) => {
+          '__placeholder__': true,
+          'id': 'placeholder_$i',
+          'name': i % 2 == 0 ? 'Soundcheck Pass - June 2025' : 'Backstage Pass - July 2025',
+          'mediaUrl': '',
+          'editionType': i % 3 == 0 ? 'Platinum' : 'Standard',
+          'dropTime': now.add(Duration(days: 7 + i)),
+          'createdAt': now.subtract(Duration(days: 2 + i)),
+        });
+  }
 
-    // Artist Collectibles
-    if (artistCollectibles.isEmpty) {
-      return const Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.card_giftcard,
-              size: 64,
-              color: Colors.grey,
-            ),
-            SizedBox(height: 16),
-            Text(
-              'No artist collectibles available',
-              style: TextStyle(
-                fontSize: 18,
-                color: Colors.grey,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
+  Widget _buildContent() {
+    // Always show the grid UI per Figma. If no data, fill with placeholders.
+    final items = selectedTab == 0
+        ? _placeholderItems()
+        : (artistCollectibles.isEmpty ? _placeholderItems() : artistCollectibles);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -418,16 +431,17 @@ Future<void> fetchArtistCollectibles() async {
         padding: const EdgeInsets.only(bottom: 16),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          childAspectRatio: 0.68,
+          crossAxisSpacing: 16,
+          mainAxisSpacing: 16,
+          childAspectRatio: 0.75,
         ),
-        itemCount: artistCollectibles.length,
+        itemCount: items.length,
         itemBuilder: (context, index) {
-          final item = artistCollectibles[index];
+          final item = items[index];
           final editionType = item['editionType'] ?? '';
           final badge = editionType == 'Platinum' ? 'Rare' : 'Common';
-          final isClaimed = claimedCollectibles.contains(item['id']);
+          final isPlaceholder = item['__placeholder__'] == true;
+          final isClaimed = !isPlaceholder && claimedCollectibles.contains(item['id']);
           final dropTime = item['dropTime'] as DateTime?;
           final createdAt = item['createdAt'] as DateTime?;
           final now = DateTime.now();
@@ -459,19 +473,19 @@ Future<void> fetchArtistCollectibles() async {
                       child: item['mediaUrl'] != null && item['mediaUrl'].toString().isNotEmpty
                           ? Image.network(
                               item['mediaUrl'],
-                              height: 100,
+                              height: 110,
                               width: double.infinity,
                               fit: BoxFit.cover,
                               errorBuilder: (context, error, stackTrace) {
                                 return Container(
-                                  height: 100,
+                                  height: 110,
                                   color: Colors.grey[300],
                                   child: const Icon(Icons.image_not_supported, size: 40),
                                 );
                               },
                             )
                           : Container(
-                              height: 100,
+                              height: 110,
                               width: double.infinity,
                               color: Colors.grey[300],
                               child: const Icon(Icons.image, size: 40),
@@ -483,7 +497,7 @@ Future<void> fetchArtistCollectibles() async {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
-                          color: badge == 'Rare' ? Colors.purple : Colors.grey[600],
+                          color: badge == 'Rare' ? Color(0xFF7E57C2) : Colors.grey[600],
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
@@ -507,8 +521,8 @@ Future<void> fetchArtistCollectibles() async {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         // Name
-                        Text(
-                          item['name'] ?? 'Unnamed Collectible',
+                         Text(
+                           item['name'] ?? 'Soundcheck Pass - June 2025',
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
@@ -519,35 +533,18 @@ Future<void> fetchArtistCollectibles() async {
                         
                         const SizedBox(height: 6),
                         
-                        // Date info
-                        if (dropTime != null && !isAvailable)
-                          Text(
-                            'Available ${_formatDate(dropTime)}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.orange[700],
-                              fontWeight: FontWeight.w500,
-                            ),
-                          )
-                        else if (createdAt != null)
-                          Text(
-                            'Created ${_formatDate(createdAt)}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey[600],
-                            ),
+                        // Single availability line like Figma
+                        Text(
+                          dropTime != null
+                              ? 'Available ${_formatDate(dropTime)}'
+                              : createdAt != null
+                                  ? 'Available ${_formatDate(createdAt)}'
+                                  : 'Available soon',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey[600],
                           ),
-                        
-                        if (dropTime != null) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            'Drop: ${_formatDate(dropTime)}',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: Colors.black87,
-                            ),
-                          ),
-                        ],
+                        ),
                         
                         // Price
                         if (item['price'] != null) ...[
@@ -568,7 +565,31 @@ Future<void> fetchArtistCollectibles() async {
                         SizedBox(
                           width: double.infinity,
                           height: 36,
-                          child: isClaimed
+                          child: isPlaceholder
+                              ? GestureDetector(
+                                  onTap: () => _handlePlaceholderBuyNow(item),
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: const LinearGradient(
+                                        colors: [Color(0xFF36215A), Color(0xFFEC8136)],
+                                        begin: Alignment.centerLeft,
+                                        end: Alignment.centerRight,
+                                      ),
+                                      borderRadius: BorderRadius.circular(18),
+                                    ),
+                                    child: const Center(
+                                      child: Text(
+                                        'Buy Now',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : isClaimed
                               ? ElevatedButton(
                                   onPressed: null,
                                   style: ElevatedButton.styleFrom(
@@ -590,18 +611,34 @@ Future<void> fetchArtistCollectibles() async {
                               : ElevatedButton(
                                   onPressed: isAvailable ? () => _handleBuyNow(item) : null,
                                   style: ElevatedButton.styleFrom(
-                                    backgroundColor: isAvailable ? Colors.pink : Colors.grey[400],
+                                    backgroundColor: Colors.transparent,
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(18),
                                     ),
                                     elevation: 0,
                                   ),
-                                  child: Text(
-                                    isAvailable ? 'Buy Now' : 'Coming Soon',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
+                                  child: Ink(
+                                    decoration: BoxDecoration(
+                                      gradient: isAvailable
+                                          ? const LinearGradient(
+                                              colors: [Color(0xFF36215A), Color(0xFFEC8136)],
+                                              begin: Alignment.centerLeft,
+                                              end: Alignment.centerRight,
+                                            )
+                                          : null,
+                                      color: isAvailable ? null : Colors.grey[400],
+                                      borderRadius: BorderRadius.circular(18),
+                                    ),
+                                    child: Container(
+                                      alignment: Alignment.center,
+                                      child: Text(
+                                        isAvailable ? 'Buy Now' : 'Coming Soon',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -631,15 +668,24 @@ Future<void> fetchArtistCollectibles() async {
           height: 40,
           margin: const EdgeInsets.all(2),
           decoration: BoxDecoration(
-            color: isSelected ? Colors.pink : Colors.transparent,
+            color: isSelected ? Colors.white : Colors.transparent,
             borderRadius: BorderRadius.circular(20),
+            boxShadow: isSelected
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.08),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : null,
           ),
           child: Center(
             child: Text(
               label,
               style: TextStyle(
-                color: isSelected ? Colors.white : Colors.black,
-                fontWeight: FontWeight.w600,
+                color: isSelected ? Colors.black : Colors.black87,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
                 fontSize: 14,
               ),
             ),
